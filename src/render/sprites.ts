@@ -330,6 +330,25 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('beacon', makeBeaconGlow());
   scene.textures.addCanvas('tankstelle', makeStationIcon());
   scene.textures.addCanvas('biogas', makeBiogasIcon());
+  scene.textures.addCanvas('rathaus', makeTownhallIcon());
+}
+
+/** Kartensymbol des Rathauses: Giebelhaus mit Säulen und Fahne im runden Schild. */
+function makeTownhallIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 80 });
+  rc.line(32, 7, 32, 20, { stroke: INK, strokeWidth: 2, roughness: 0.4, seed: 81 }); // Fahnenmast
+  rc.polygon([[32, 7], [43, 10.5], [32, 14]], { fill: '#2f5fa8', fillStyle: 'solid', stroke: INK, strokeWidth: 1.2, roughness: 0.4, seed: 82 });
+  rc.polygon([[11, 28], [32, 17], [53, 28]], { fill: '#b8322a', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.5, seed: 83 }); // Giebel
+  box(rc, 14, 28, 36, 20, '#f0e4c4', 84, 0.5, 2); // Hauswand
+  for (const x of [17, 26, 38, 46]) box(rc, x - 1.5, 30, 3.5, 16, '#d9cba5', 85 + x, 0.3, 1.2); // Säulen
+  box(rc, 28.5, 36, 7, 12, '#7a5a3a', 90, 0.3, 1.5); // Tür
+  box(rc, 11, 48, 42, 4, '#9c9c9c', 91, 0.4, 1.5); // Stufen
+  return canvas;
 }
 
 /** Kartensymbol der Biogasanlage: Fermenter-Kuppel mit Flamme im runden Schild. */

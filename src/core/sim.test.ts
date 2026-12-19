@@ -34,7 +34,7 @@ describe('Ernte', () => {
     expect(gain).toBe(1650); // Fahren und Arbeiten kosten nichts, nur das Tanken
     expect(fs.crop).toBeNull();
     expect(fs.lockedBy).toBeNull();
-    const [px, py] = parkPosition(store.map.hof, m.parkSlot);
+    const [px, py] = parkPosition(store.hof, m.parkSlot);
     expect(m.x).toBeCloseTo(px, 6);
     expect(m.y).toBeCloseTo(py, 6);
     expect(m.job).toBeNull();

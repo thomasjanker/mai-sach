@@ -1,4 +1,5 @@
-import { CROPS, MACHINES, type ActionId } from '../config/balance';
+import { CROPS, DAYS_PER_MONTH, MACHINES, type ActionId, type CropId } from '../config/balance';
+import { formatDate, monthName } from '../core/clock';
 import type { FieldDef } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
 import type { FieldStage, FieldState, MachineState } from '../core/types';
@@ -10,6 +11,15 @@ export const ACTION_LABEL: Record<ActionId, string> = {
 export const ACTION_VERB: Record<ActionId, string> = {
   saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab', duengen: 'Düngt', transport: 'Liefert Mais',
 };
+
+/** Mouse-over: wie lange eine Frucht bis zur Ernte braucht. `sowDay`: Aussaat an diesem Tag, `sowMonth`: Aussaat irgendwann in diesem Monat (0–11). */
+export function growTitle(crop: CropId, when?: { sowDay?: number; sowMonth?: number }): string {
+  const c = CROPS[crop];
+  let t = `${c.name}: reift ${c.growDays} Tage nach der Aussaat (ca. ${Math.round(c.growDays / DAYS_PER_MONTH)} Monate)`;
+  if (when?.sowDay !== undefined) t += `\nBei Aussaat heute erntereif ab ${formatDate(when.sowDay + c.growDays)}`;
+  else if (when?.sowMonth !== undefined) t += `\nBei Aussaat im ${monthName(when.sowMonth)} erntereif ab ${monthName((when.sowMonth + Math.floor(c.growDays / DAYS_PER_MONTH)) % 12)}`;
+  return t;
+}
 
 export function stageLabel(def: FieldDef, stage: FieldStage, fs: FieldState | undefined): string {
   const crop = fs?.crop ? ` (${CROPS[fs.crop].name})` : '';

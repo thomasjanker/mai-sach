@@ -8,14 +8,21 @@ const map = JSON.parse(readFileSync('public/map/maisach.json', 'utf8')) as MapDa
 const graph = new RoadGraph(map.graph);
 
 describe('maisach.json', () => {
+  it('hat Höfe, Maisach zuerst', () => {
+    expect(map.hoefe.length).toBeGreaterThanOrEqual(10);
+    expect(map.hoefe[0]!.place).toBe('Maisach');
+    expect(new Set(map.hoefe.map((h) => h.id)).size).toBe(map.hoefe.length);
+  });
   it('hat genug Felder', () => {
     expect(map.fields.length).toBeGreaterThanOrEqual(300);
   });
   it('Startfelder sind Äcker und vom Hof erreichbar', () => {
-    for (const id of map.startFieldIds) {
-      const f = map.fields.find((x) => x.id === id);
-      expect(f?.kind).toBe('acker');
-      expect(graph.findPath(map.hof.node, f!.node)).not.toBeNull();
+    for (const hof of map.hoefe) {
+      for (const id of hof.startFieldIds) {
+        const f = map.fields.find((x) => x.id === id);
+        expect(f?.kind).toBe('acker');
+        expect(graph.findPath(hof.node, f!.node)).not.toBeNull();
+      }
     }
   });
   it('jedes Feld liefert mindestens eine Spur', () => {

@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const saved = load(map);
   const choice = await showStartScreen(ui, saved, map);
   ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
-  const state = choice === 'weiter' && saved ? saved : createNewGame(map);
+  const state = choice.kind === 'weiter' && saved ? saved : createNewGame(map, choice.kind === 'neu' ? choice.hofId : undefined);
   if (state !== saved) save(state); // alter Spielstand ist ab jetzt ersetzt
   const store = new GameStore(state, map);
 

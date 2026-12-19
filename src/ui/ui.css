@@ -117,6 +117,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #start .menu button.primary { background: #e0cf9c; }
 #start .confirm { margin-top: 14px; padding: 10px 12px; border: 2px dashed #b8322a; border-radius: 12px; }
 #start .confirm .buttons { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
+#start .hofcard { width: 900px; max-width: 96vw; text-align: left; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+#start .hofcard .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #b9a98a; padding-bottom: 6px; margin-bottom: 4px; }
+#start .hofcard h2 { margin: 0; font-size: 30px; }
+#start .hofcard .sub { margin: 4px 0 10px; }
+#start .hofcard .menu { margin-top: 12px; }
+#start .hofbody { display: flex; gap: 14px; min-height: 0; flex: 1; }
+#start .hoflist { width: 300px; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px 6px 4px 2px; max-height: 52vh; }
+#start .hofopt { text-align: left; padding: 5px 10px; }
+#start .hofopt .name { display: block; font-size: 20px; }
+#start .hofopt .detail { display: block; font-size: 14px; color: #8a7d68; }
+#start .hofopt.sel { background: #e0cf9c; box-shadow: 0 0 0 3px #2f5fa8; }
+#start .hofmap { flex: 1; min-width: 0; align-self: center; max-height: 52vh; border: 2px solid #4a3b28; border-radius: 12px; background: #efe6cf; }
+#start .hofmap .dot { fill: #b8322a; stroke: #fbf6ea; stroke-width: 25; cursor: pointer; }
+#start .hofmap .dot.sel { fill: #2f5fa8; r: 140; }
+#start .hofmap .dotname { font-family: inherit; font-size: 260px; fill: #4a3b28; stroke: #fbf6ea; stroke-width: 70px; paint-order: stroke; pointer-events: none; }
 #start .helpcard { width: 640px; text-align: left; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 #start .helpcard .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #b9a98a; padding-bottom: 6px; margin-bottom: 8px; }
 #start .helpcard h2 { margin: 0; font-size: 30px; }

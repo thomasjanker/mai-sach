@@ -18,11 +18,11 @@ export function parkPosition(hof: { x: number; y: number }, slot: number): [numb
 }
 
 /** Neue Maschine, vollgetankt und leer, auf ihrem Parkplatz am Hof. */
-export function createMachine(type: MachineTypeId, id: string, slot: number, map: Pick<MapData, 'hof' | 'biogas'>): MachineState {
-  const [x, y] = parkPosition(map.hof, slot);
+export function createMachine(type: MachineTypeId, id: string, slot: number, hof: { x: number; y: number }, biogas: MapData['biogas']): MachineState {
+  const [x, y] = parkPosition(hof, slot);
   return {
     id, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot, usage: emptyUsage(),
-    cargo: { mais: 0, duenger: 0 }, autoDeliver: false, deliverTo: map.biogas.map((b) => b.id), lastDelivery: null, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
+    cargo: { mais: 0, duenger: 0 }, autoDeliver: false, deliverTo: biogas.map((b) => b.id), lastDelivery: null, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
   };
 }
 
@@ -97,8 +97,8 @@ function finishRefuel(store: GameStore, m: MachineState): void {
 }
 
 function startReturn(store: GameStore, m: MachineState): void {
-  const [px, py] = parkPosition(store.map.hof, m.parkSlot);
-  m.path = roadTriples(store, m.x, m.y, store.map.hof.node);
+  const [px, py] = parkPosition(store.hof, m.parkSlot);
+  m.path = roadTriples(store, m.x, m.y, store.hof.node);
   m.path.push(px, py, 0);
   m.status = 'rueckfahrt';
 }

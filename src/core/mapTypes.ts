@@ -39,6 +39,24 @@ export interface Biogas {
   node: number;
 }
 
+export interface Townhall {
+  name: string;
+  address: string;
+  x: number;
+  y: number;
+}
+
+/** Wählbarer Startort: ein Hof pro Dorf oder Weiler mit zwei Äckern in der Nähe. */
+export interface HofDef {
+  id: string;
+  place: string;
+  ring: Ring;
+  x: number;
+  y: number;
+  node: number;
+  startFieldIds: [string, string];
+}
+
 export interface MapData {
   version: 1;
   origin: { lat: number; lon: number };
@@ -52,8 +70,8 @@ export interface MapData {
   places: { name: string; kind: string; x: number; y: number }[];
   stations: Station[];
   biogas: Biogas[];
+  townhall: Townhall;
   fields: FieldDef[];
   graph: { nodes: number[]; edges: number[] }; // nodes [x,y,...], edges [a,b,...]
-  hof: { ring: Ring; x: number; y: number; node: number };
-  startFieldIds: [string, string];
+  hoefe: HofDef[]; // Maisach zuerst
 }

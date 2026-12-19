@@ -7,7 +7,8 @@ import { formatDate, yearOf } from './clock';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
 import { PLAN_YEARS, checkPlan, emptyPlan, resizePlan } from './plan';
 import { formatEuro } from './format';
-import type { Biogas, FieldDef, MapData } from './mapTypes';
+import { hofOf } from './hof';
+import type { Biogas, FieldDef, HofDef, MapData } from './mapTypes';
 import { RoadGraph } from './roads';
 import { abortJob, createMachine, startJob, startTransport } from './sim';
 import type { FieldState, GameState, MachineState, MailMessage, Result } from './types';
@@ -27,6 +28,11 @@ export class GameStore {
   readonly graph: RoadGraph;
   selection: Selection = null;
   private listeners = new Map<StoreEvent, Set<Listener>>();
+
+  /** Der Hof dieses Spiels. */
+  get hof(): HofDef {
+    return hofOf(this.map, this.state.hofId);
+  }
 
   constructor(public state: GameState, public map: MapData) {
     for (const f of map.fields) this.fieldById.set(f.id, f);
@@ -134,7 +140,7 @@ export class GameStore {
     let slot = 0;
     while (used.has(slot)) slot++;
     this.state.money -= spec.price;
-    this.state.machines.push(createMachine(type, `m${this.state.nextMachineId++}`, slot, this.map));
+    this.state.machines.push(createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof, this.map.biogas));
     this.addMail(`${spec.name} wurde auf deinen Hof geliefert.`);
     this.emit('money');
     this.emit('machines');

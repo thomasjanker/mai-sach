@@ -1,5 +1,6 @@
-import { CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, MACHINES, MAIS_DELIVERY_PRICE_PER_T, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
+import { CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, MACHINES, MAIS_DELIVERY_PRICE_PER_T, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
+import type { FieldState } from '../core/types';
 import { actionsForKind, checkAction, fieldStage, harvestTonnes, leaseYearEnd, ripeDay, rentPerYear, revenueFor, yieldFactor } from '../core/fields';
 import { formatEuro, formatHa } from '../core/format';
 import { seedShortages } from '../core/auto';
@@ -7,7 +8,7 @@ import { parseBiogasTarget, type GameStore } from '../core/store';
 import type { FieldKind } from '../core/mapTypes';
 import type { GameApi } from '../game';
 import { button, el, setClickHook } from './dom';
-import { ACTION_LABEL, KIND_LABEL, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
+import { ACTION_LABEL, KIND_LABEL, fuelText, growTitle, machineLabel, machineStatus, stageLabel } from './labels';
 import { checkPlan, occupancy, planIndex, planYears } from '../core/plan';
 import { utilization } from '../core/usage';
 import { planPie } from './pie';
@@ -144,7 +145,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   root.appendChild(el('div', { id: 'nav', class: 'panel' }, miniWrap,
     el('div', { class: 'buttons' },
       button('+', () => api.zoomBy(1.4)), button('−', () => api.zoomBy(1 / 1.4)),
-      button('Hof', () => api.centerOn(store.map.hof.x, store.map.hof.y, 1.5)))));
+      button('Hof', () => api.centerOn(store.hof.x, store.hof.y, 1.5)))));
   const tickView = () => {
     const v = api.getView();
     const w = b.maxX - b.minX, h = b.maxY - b.minY;
@@ -164,6 +165,18 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   const sel = el('div', { id: 'selpanel', class: 'panel', style: 'display:none' });
   root.appendChild(sel);
   let machineStatusEl: HTMLElement | null = null;
+  let ripeEl: HTMLElement | null = null;
+  const ripeText = (fs: FieldState): string => {
+    const day = store.state.day;
+    const left = ripeDay(fs) - day;
+    const days = (n: number): string => `${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
+    if (left > 0) {
+      const pct = Math.round(Math.min(1, (day - fs.sownAt) / CROPS[fs.crop!].growDays) * 100);
+      return `Reift in ${days(left)} (${pct} %), erntereif ab ${formatDate(ripeDay(fs))}`;
+    }
+    const full = OVERRIPE_AFTER_DAYS + left;
+    return full > 0 ? `Erntereif seit ${days(-left)}, voller Ertrag noch ${days(full)}` : `Überreif seit ${days(-left - OVERRIPE_AFTER_DAYS)}`;
+  };
   let machineFuelEl: HTMLElement | null = null;
   let machineUsage: ReturnType<typeof usageView> | null = null;
   let machineShown: { id: string; status: string } | null = null;
@@ -192,7 +205,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     }
     box.appendChild(planPie(fs.plan, view, view === curYear ? monthOf(day) : null, planMonth, (m) => { planMonth = planMonth === m ? null : m; api.playSfx('select'); renderSelection(); }));
     box.appendChild(el('div', { class: 'chips' }, ...CROP_IDS.map((id) =>
-      el('span', { class: 'chip' }, el('i', { style: `background:${CROPS[id].planColor}` }), `${CROPS[id].name}: ${formatMonths(CROPS[id].sowMonths)}`))));
+      el('span', { class: 'chip', title: growTitle(id) }, el('i', { style: `background:${CROPS[id].planColor}` }), `${CROPS[id].name}: ${formatMonths(CROPS[id].sowMonths)}`))));
     box.appendChild(el('div', { class: 'muted' }, 'Kräftige Farbe: Aussaat · helle Farbe: belegt bis zur Ernte (E)'));
     if (planMonth === null) {
       box.appendChild(el('div', { class: 'muted' }, fs.plan.some((c) => c) ? 'Tippe einen Monat an, um den Plan zu ändern. Freie Monate kannst du jederzeit verplanen.' : 'Tippe einen Monat an und lege fest, was dann gesät wird. Das Feld ist dann gleich bis zur Ernte belegt.'));
@@ -216,9 +229,10 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
           if (!r.ok) { msg.textContent = r.reason; select.value = fs.plan[pos] ?? ''; }
         } }, el('option', { value: '' }, 'frei (noch offen)'), ...options.map((id) => {
           const fits = id === fs.plan[pos] || checkPlan(fs.plan, pos, id).ok;
-          return el('option', { value: id }, `${CROPS[id].name} säen${fits ? '' : ' (belegt)'}`);
+          return el('option', { value: id, title: growTitle(id, { sowMonth: m }) }, `${CROPS[id].name} säen${fits ? '' : ' (belegt)'}`);
         }));
         select.value = fs.plan[pos] ?? '';
+        select.title = options.map((id) => growTitle(id, { sowMonth: m })).join('\n\n');
         box.appendChild(el('label', {}, `${monthName(m)}:`, select));
         box.appendChild(msg);
         if (!options.length) box.appendChild(el('div', { class: 'muted' }, 'In diesem Monat kann nichts gesät werden.'));
@@ -325,6 +339,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     sel.replaceChildren();
     shownSig = selectionSig();
     machineStatusEl = null;
+    ripeEl = null;
     machineFuelEl = null;
     machineUsage = null;
     machineShown = null;
@@ -401,7 +416,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
       if (def.street) sel.appendChild(el('div', { class: 'muted' }, `bei ${def.street}`));
       sel.appendChild(el('div', {}, `Zustand: ${stageLabel(def, stage, fs)}`));
       if (def.kind === 'acker' && fs?.owned && fs.crop) {
-        sel.appendChild(el('div', {}, `Erntereif ab ${formatDate(ripeDay(fs))}`));
+        ripeEl = el('div', {}, ripeText(fs));
+        sel.appendChild(ripeEl);
         const f = yieldFactor(fs, day);
         if (f < 1) sel.appendChild(el('div', { class: 'neg' }, `Ertrag: ${Math.round(f * 100)} %`));
         if (fs.fertilized) sel.appendChild(el('div', { class: 'good' }, `Gedüngt: +${Math.round((FERT_YIELD_BONUS - 1) * 100)} % Ertrag`));
@@ -423,7 +439,12 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   };
   store.on('selection', () => { planMonth = null; planYearView = null; renderSelection(); });
   store.on('fields', () => { if (store.selection?.type === 'field') refreshSelection(); });
-  store.on('day', () => { if (store.selection?.type === 'field' && selectionSig() !== shownSig) refreshSelection(); });
+  store.on('day', () => {
+    if (store.selection?.type !== 'field') return;
+    if (selectionSig() !== shownSig) { refreshSelection(); return; }
+    const fs = store.state.fields[store.selection.id];
+    if (ripeEl && fs?.crop) ripeEl.textContent = ripeText(fs);
+  });
   store.on('storage', () => {
     const s = store.selection;
     if (s?.type === 'machine' && MACHINES[store.state.machines.find((x) => x.id === s.id)?.type ?? 'traktor_saat_klein'].actions.includes('transport')) renderSelection();
@@ -455,6 +476,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     popupOff = null;
     return true;
   }
+  api.openTownhall = () => { if (win?.id !== 'rathaus') openWindow('rathaus'); };
   api.onActionRequest = (machineId, fieldId, cx, cy) => {
     closePopup();
     closeWindow();
@@ -493,6 +515,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
       } else {
         const actions = spec.actions.filter((a) => actionsForKind(def.kind).includes(a));
         const entry = (label: string, action: ActionId, crop: CropId | null) => {
+          const hint = action === 'saeen' && crop ? growTitle(crop, { sowDay: store.state.day }) : undefined;
           const chk = busy
             ? { ok: false as const, reason: 'Maschine ist beschäftigt – erst abbrechen' }
             : checkAction(def, fs, m.type, action, crop, store.state);
@@ -500,7 +523,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
             const r = store.assignJob(m.id, fieldId, crop, action);
             if (r.ok) { api.playSfx('confirm'); closePopup(); }
             else { api.playSfx('error'); msg.textContent = r.reason; }
-          }, { disabled: !chk.ok }));
+          }, { disabled: !chk.ok, title: hint }));
+          if (hint) row.title = hint;
           if (!chk.ok) row.appendChild(el('div', { class: 'reason' }, chk.reason));
           p.appendChild(row);
         };

@@ -5,7 +5,7 @@ import polygonClipping from 'polygon-clipping';
 import { mergeAdjacent } from './merge-fields';
 import { loadRaw } from './osm-source';
 import { RoadGraph } from '../src/core/roads';
-import type { AreaKind, FieldDef, FieldKind, MapData, Ring } from '../src/core/mapTypes';
+import type { AreaKind, FieldDef, FieldKind, HofDef, MapData, Ring } from '../src/core/mapTypes';
 
 const args = process.argv.slice(2);
 const raw = await loadRaw({ offline: args.includes('--offline'), geofabrik: args.includes('--geofabrik') });
@@ -256,7 +256,7 @@ function areaKindOf(p: any): AreaKind | null {
   return null;
 }
 
-// Hof zuerst: Farmyards und Dorfknoten
+// Farmyards und Dorfknoten für die Höfe (Auswahl weiter unten, wenn Gebäude und Felder feststehen)
 const farmyards: { id: string; poly: Poly; cx: number; cy: number }[] = [];
 for (const f of features) {
   if (f.properties?.landuse !== 'farmyard') continue;
@@ -268,11 +268,6 @@ for (const f of features) {
 const villageNode = features.find((f) => f.properties?.place === 'village' && f.properties?.name === 'Maisach');
 if (!villageNode) throw new Error('place=village Maisach nicht gefunden');
 const vx = px(villageNode.geometry.coordinates[0]), vy = py(villageNode.geometry.coordinates[1]);
-farmyards.sort((a, b) => Math.hypot(a.cx - vx, a.cy - vy) - Math.hypot(b.cx - vx, b.cy - vy));
-const hofYard = farmyards[0];
-if (!hofYard) throw new Error('Kein Hof (landuse=farmyard) gefunden');
-const hof = { ring: hofYard.poly.ring, x: r1(hofYard.cx), y: r1(hofYard.cy), node: rg.nearestNode(hofYard.cx, hofYard.cy) };
-console.log(`Hof: ${hofYard.id} bei (${hof.x}, ${hof.y}), ${(Math.hypot(hof.x - vx, hof.y - vy)).toFixed(0)} m vom Dorfzentrum`);
 
 const farmyardBoxes = farmyards.map((f) => ({ ring: f.poly.ring, bb: bboxOf(f.poly.ring) }));
 function inFarmyard(x: number, y: number): boolean {
@@ -448,7 +443,7 @@ function accessNode(ring: Ring): number {
 const fields: FieldDef[] = [];
 for (const kind of ['acker', 'wiese', 'wald'] as FieldKind[]) {
   const label = kind === 'acker' ? 'Acker' : kind === 'wiese' ? 'Wiese' : 'Wald';
-  const list = pieces.filter((p) => p.kind === kind).sort((a, b) => Math.hypot(a.cx - hof.x, a.cy - hof.y) - Math.hypot(b.cx - hof.x, b.cy - hof.y));
+  const list = pieces.filter((p) => p.kind === kind).sort((a, b) => Math.hypot(a.cx - vx, a.cy - vy) - Math.hypot(b.cx - vx, b.cy - vy));
   list.forEach((p, i) => {
     const def: FieldDef = {
       id: p.id, kind, name: `${label} Nr. ${i + 1}`, ring: p.poly.ring,
@@ -461,12 +456,6 @@ for (const kind of ['acker', 'wiese', 'wald'] as FieldKind[]) {
   });
 }
 
-const startCands = fields
-  .filter((f) => f.kind === 'acker' && f.areaHa >= 2 && f.areaHa <= 12)
-  .sort((a, b) => Math.hypot(a.cx - hof.x, a.cy - hof.y) - Math.hypot(b.cx - hof.x, b.cy - hof.y));
-if (startCands.length < 2) throw new Error('Weniger als 2 Startfelder');
-const startFieldIds: [string, string] = [startCands[0]!.id, startCands[1]!.id];
-
 // ---------- Orte ----------
 const places: MapData['places'] = [];
 for (const f of features) {
@@ -474,6 +463,48 @@ for (const f of features) {
   if (f.geometry.type !== 'Point' || !p.place || !p.name) continue;
   places.push({ name: p.name, kind: p.place, x: r1(px(f.geometry.coordinates[0])), y: r1(py(f.geometry.coordinates[1])) });
 }
+
+// ---------- Höfe ----------
+// Pro Dorf und Weiler in der Gemeinde ein Hof in der Nähe: bevorzugt ein Farmyard, sonst das nächste Hofgebäude.
+const HOF_MAX_DIST = 1200; // m vom Ortsmittelpunkt
+const slug = (n: string) => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const hofCands: { ring: Ring; x: number; y: number; bonus: number }[] = [
+  ...farmyards.map((f) => ({ ring: f.poly.ring, x: f.cx, y: f.cy, bonus: 200 })),
+  ...buildings.filter((b) => b.kind === 'farm').map((b) => { const [x, y] = centroid(b.ring); return { ring: b.ring, x, y, bonus: 0 }; }),
+];
+const usedCands = new Set<number>();
+const ackerStart = fields.filter((f) => f.kind === 'acker' && f.areaHa >= 2 && f.areaHa <= 10);
+const hoefe: HofDef[] = [];
+const hofPlaces = places
+  .filter((p) => (p.kind === 'village' || p.kind === 'hamlet') && boundary.some((r) => pip(r, p.x, p.y)))
+  .sort((a, b) => (a.name === 'Maisach' ? -1 : b.name === 'Maisach' ? 1 : a.name.localeCompare(b.name, 'de')));
+for (const p of hofPlaces) {
+  const ranked = hofCands
+    .map((c, i) => ({ c, i, d: Math.hypot(c.x - p.x, c.y - p.y) }))
+    .filter((e) => !usedCands.has(e.i) && e.d <= HOF_MAX_DIST)
+    .sort((a, b) => a.d - b.d - (a.c.bonus - b.c.bonus));
+  let made = false;
+  for (const e of ranked.slice(0, 5)) {
+    const node = rg.nearestNode(e.c.x, e.c.y);
+    if (Math.hypot(rg.nodeX(node) - e.c.x, rg.nodeY(node) - e.c.y) > 150) continue;
+    const near = ackerStart
+      .map((f) => ({ f, d: Math.hypot(f.cx - e.c.x, f.cy - e.c.y) }))
+      .filter((a) => a.d <= 3000)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 2);
+    if (near.length < 2) continue;
+    usedCands.add(e.i);
+    hoefe.push({
+      id: slug(p.name), place: p.name, ring: e.c.ring, x: r1(e.c.x), y: r1(e.c.y), node,
+      startFieldIds: [near[0]!.f.id, near[1]!.f.id],
+    });
+    console.log(`Hof ${p.name}: ${Math.round(e.d)} m vom Ortskern, Startfelder ${near[0]!.f.areaHa} ha (${Math.round(near[0]!.d)} m) und ${near[1]!.f.areaHa} ha (${Math.round(near[1]!.d)} m)`);
+    made = true;
+    break;
+  }
+  if (!made) console.log(`Kein Hof für ${p.name}`);
+}
+if (hoefe[0]?.place !== 'Maisach') throw new Error('Kein Hof in Maisach gefunden');
 
 // ---------- Tankstellen ----------
 // Adresse fehlt in OSM bei der BK-Tankstelle; laut Betreiberseite (benzin-kontor.de/BK/maisach): Hauptstraße 9, 82216 Maisach.
@@ -508,9 +539,17 @@ const biogas: MapData['biogas'] = BIOGAS_SITES.map((s) => {
   return { id: s.id, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
 });
 
+// ---------- Rathaus ----------
+// OSM-Knoten 339339768 (amenity=townhall, „Rathaus Maisach“), Gebäude Way 77182688; liegt nicht im Overpass-Abruf und steht deshalb fest hier.
+const townhall: MapData['townhall'] = {
+  name: 'Rathaus Maisach', address: 'Schulstraße 1, 82216 Maisach',
+  x: r1(px(11.2577712)), y: r1(py(48.21705)),
+};
+console.log(`${townhall.name}: ${townhall.address} (${townhall.x}, ${townhall.y})`);
+
 const map: MapData = {
-  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations, biogas,
-  fields, graph, hof, startFieldIds,
+  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations, biogas, townhall,
+  fields, graph, hoefe,
 };
 
 const count = (k: FieldKind) => fields.filter((f) => f.kind === k).length;
@@ -521,4 +560,4 @@ const size = statSync('public/map/maisach.json').size;
 console.log(`Felder: ${fields.length} (Acker ${count('acker')}, Wiese ${count('wiese')}, Wald ${count('wald')})`);
 console.log(`Areas ${areas.length}, Gebäude ${buildings.length}, Straßen ${roads.length}, Gewässer ${waterways.length}, Orte ${places.length}`);
 console.log(`Graph: ${NN} Knoten, ${graph.edges.length / 2} Kanten; Datei ${(size / 1e6).toFixed(2)} MB`);
-console.log(`Startfelder: ${startFieldIds.join(', ')} (${startCands[0]!.areaHa} ha, ${startCands[1]!.areaHa} ha)`);
+console.log(`Höfe: ${hoefe.length}`);

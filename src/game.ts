@@ -14,5 +14,7 @@ export interface GameApi {
   getView(): Rect;
   playSfx(name: SfxName): void;
   /** Wird von der UI gesetzt: Aktions-Popup für Maschine → Feld an Bildschirmposition. */
+  /** Wird von der UI gesetzt: Rathaus auf der Karte angeklickt. */
+  openTownhall: (() => void) | null;
   onActionRequest: ((machineId: string, fieldId: string, clientX: number, clientY: number) => void) | null;
 }

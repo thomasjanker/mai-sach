@@ -82,6 +82,7 @@ export interface MailMessage {
 
 export interface GameState {
   version: 1;
+  hofId: string;
   day: number;
   dayFrac: number;
   speed: 0 | 1 | 2 | 4 | 10;

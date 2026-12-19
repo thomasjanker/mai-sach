@@ -37,6 +37,7 @@ export class WorldScene extends Phaser.Scene {
   private badges: { img: Phaser.GameObjects.Image; fx: number; fy: number; dx: number }[] = [];
   private badgeSig = '';
   private biogasIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
+  private townhallIcon: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text } | null = null;
   private stationIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   private selRing!: Phaser.GameObjects.Image;
   private hofFlag!: Phaser.GameObjects.Image;
@@ -75,7 +76,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.outline = this.add.graphics().setDepth(30);
     this.selRing = this.add.image(0, 0, 'sel_ring').setDepth(39).setVisible(false);
-    this.hofFlag = this.add.image(map.hof.x, map.hof.y, 'hof_flagge').setOrigin(0.2, 1).setDepth(45);
+    this.hofFlag = this.add.image(this.store.hof.x, this.store.hof.y, 'hof_flagge').setOrigin(0.2, 1).setDepth(45);
     this.createLabels();
     this.syncMachines();
     store.on('machines', () => this.syncMachines());
@@ -141,6 +142,7 @@ export class WorldScene extends Phaser.Scene {
       },
       playSfx: (n: SfxName) => this.audio.sfx(n),
       onActionRequest: null,
+      openTownhall: null,
     };
   }
 
@@ -239,6 +241,12 @@ export class WorldScene extends Phaser.Scene {
       this.audio.sfx('select');
       return;
     }
+    const th = store.map.townhall;
+    if (store.selection?.type !== 'machine' && Math.hypot(th.x - wx, th.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom) {
+      this.api.openTownhall?.();
+      this.audio.sfx('select');
+      return;
+    }
     const plant = store.map.biogas.find((b) => Math.hypot(b.x - wx, b.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
     if (plant) {
       const sel = store.selection;
@@ -281,12 +289,17 @@ export class WorldScene extends Phaser.Scene {
       const label = this.add.text(s.x, s.y, `Tankstelle ${s.name}`, style(16)).setOrigin(0.5, 0).setDepth(50);
       this.stationIcons.push({ img, label, x: s.x, y: s.y });
     }
+    const th = this.store.map.townhall;
+    this.townhallIcon = {
+      img: this.add.image(th.x, th.y, 'rathaus').setDepth(37),
+      label: this.add.text(th.x, th.y, th.name, style(16)).setOrigin(0.5, 0).setDepth(50),
+    };
     for (const b of this.store.map.biogas) {
       const img = this.add.image(b.x, b.y, 'biogas').setDepth(37);
       const label = this.add.text(b.x, b.y, b.label, style(16)).setOrigin(0.5, 0).setDepth(50);
       this.biogasIcons.push({ img, label, x: b.x, y: b.y });
     }
-    const hof = this.store.map.hof;
+    const hof = this.store.hof;
     const t = this.add.text(hof.x, hof.y + 8, 'Dein Hof', style(18)).setOrigin(0.5, 0).setDepth(50);
     this.labels.push({ text: t, minZoom: 0.3 });
   }
@@ -429,6 +442,11 @@ export class WorldScene extends Phaser.Scene {
       for (const b of this.biogasIcons) {
         b.img.setScale(STATION_PX / b.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);
         b.label.setScale(1 / zoom).setPosition(b.x, b.y + (STATION_PX / 2 + 2) / zoom).setVisible(zoom >= STATION_LABEL_MIN_ZOOM);
+      }
+      if (this.townhallIcon) {
+        const th = this.store.map.townhall;
+        this.townhallIcon.img.setScale(STATION_PX / this.townhallIcon.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);
+        this.townhallIcon.label.setScale(1 / zoom).setPosition(th.x, th.y + (STATION_PX / 2 + 2) / zoom).setVisible(zoom >= STATION_LABEL_MIN_ZOOM);
       }
       for (const s of this.stationIcons) {
         s.img.setScale(STATION_PX / s.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);

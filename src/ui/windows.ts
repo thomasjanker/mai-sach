@@ -113,7 +113,7 @@ export function townHallWindow(ctx: Ctx): WindowContent {
   let tab: 'verfuegbar' | 'meine' = 'verfuegbar';
   let filter: FieldKind | 'alle' = 'alle';
   let page = 0;
-  const hof = store.map.hof;
+  const hof = store.hof;
   // Preis aufsteigend, bei gleichem Preis das nähere Feld zuerst
   const sorted = store.map.fields
     .map((f) => ({ f, d: Math.hypot(f.cx - hof.x, f.cy - hof.y), rent: rentPerYear(f) }))
@@ -354,7 +354,7 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
   const { store, api } = ctx;
   let filter: 'alle' | 'auto' | 'hand' = 'alle';
   const content = el('div');
-  const hof = store.map.hof;
+  const hof = store.hof;
 
   /** Neuzeichnen nie unter einer offenen Auswahlliste weg und bei unverändertem Inhalt gar nicht (schnelle Zeit). */
   let pending = false;

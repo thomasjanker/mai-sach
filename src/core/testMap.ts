@@ -27,7 +27,7 @@ export function makeTestMap(): MapData {
       { id: 'nord', label: 'Biogasanlage Nord', name: 'Testgas Nord', address: 'Gasweg 2', x: 200, y: 30, node: 2 },
       { id: 'sued', label: 'Biogasanlage Süd', name: 'Testgas Süd', address: 'Gasweg 9', x: 150, y: 25, node: 1 },
     ],
-    hof: { ring: rect(-20, -20, 40, 40), x: 0, y: 0, node: 0 },
-    startFieldIds: ['a1', 'a2'],
+    townhall: { name: 'Rathaus Testdorf', address: 'Rathausweg 1', x: -40, y: 30 },
+    hoefe: [{ id: 'testdorf', place: 'Testdorf', ring: rect(-20, -20, 40, 40), x: 0, y: 0, node: 0, startFieldIds: ['a1', 'a2'] }],
   };
 }

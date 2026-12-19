@@ -1,5 +1,6 @@
 import { MACHINES } from '../config/balance';
 import { yearOf } from './clock';
+import { hofOf } from './hof';
 import { emptyPlan } from './plan';
 import { createMachine, parkPosition } from './sim';
 import { emptyUsage } from './usage';
@@ -80,11 +81,13 @@ export function load(map?: MapData): GameState | null {
     }
   }
   if (map) {
+    const hof = hofOf(map, state.hofId);
+    state.hofId = hof.id;
     const known = new Set(map.fields.map((f) => f.id));
     for (const id of Object.keys(state.fields)) if (!known.has(id)) delete state.fields[id];
     for (const m of state.machines) {
       if (m.job && m.job.action !== 'transport' && !known.has(m.job.fieldId)) {
-        const [x, y] = parkPosition(map.hof, m.parkSlot);
+        const [x, y] = parkPosition(hof, m.parkSlot);
         Object.assign(m, { x, y, status: 'bereit', job: null, path: [], tankStop: null, tankLeft: 0 });
       }
     }
@@ -94,7 +97,7 @@ export function load(map?: MapData): GameState | null {
     const used = new Set(state.machines.map((m) => m.parkSlot));
     let slot = 0;
     while (used.has(slot)) slot++;
-    state.machines.push(createMachine('traktor_anhaenger', `m${state.nextMachineId++}`, slot, map));
+    state.machines.push(createMachine('traktor_anhaenger', `m${state.nextMachineId++}`, slot, hofOf(map, state.hofId), map.biogas));
     state.mail.unshift({
       id: state.nextMailId++, day: state.day, read: false,
       text: 'Neu auf dem Hof: ein Traktor mit Anhänger, gratis. Er fährt Mais aus dem neuen Lager zur Biogasanlage und bringt Dünger zurück. Mais bringt beim Ernten kein Geld mehr, er wird erst an der Biogasanlage bezahlt.',

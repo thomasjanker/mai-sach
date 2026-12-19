@@ -2,6 +2,7 @@
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import osmtogeojson from 'osmtogeojson';
 import polygonClipping from 'polygon-clipping';
+import { mergeAdjacent } from './merge-fields';
 import { loadRaw } from './osm-source';
 import { RoadGraph } from '../src/core/roads';
 import type { AreaKind, FieldDef, FieldKind, MapData, Ring } from '../src/core/mapTypes';
@@ -332,7 +333,8 @@ for (const f of features) {
 // ---------- Felder ----------
 const AREA_KIND_OF_FIELD: Record<FieldKind, AreaKind> = { acker: 'farmland', wiese: 'meadow', wald: 'forest' };
 const CELL_M = 300;
-const MAX_HA = 20;
+const MAX_HA = 60; // einzelne OSM-Flächen darüber werden in Kacheln zerlegt
+const MERGE_MAX_HA = 30; // so groß darf ein aus mehreren Flurstücken zusammengefasstes Feld höchstens werden
 const MIN_HA = 0.3;
 
 function toPC(poly: Poly): any {
@@ -374,7 +376,28 @@ interface Piece { id: string; kind: FieldKind; poly: Poly; ha: number; cx: numbe
 const pieces: Piece[] = [];
 const idCount = new Map<string, number>();
 const multiCounter = new Map<string, number>();
-for (const c of candidates) {
+
+// Benachbarte Flächen gleicher Art zu größeren Feldern zusammenfassen: Grenzen bleiben nur an Straßen und beim Wechsel der Art.
+const mergeIn = candidates.filter((c) => inBoundary(...centroid(c.poly.ring)));
+const outside = candidates.filter((c) => !inBoundary(...centroid(c.poly.ring)));
+const merged = mergeAdjacent(
+  mergeIn.map((c) => ({ id: c.id, kind: c.kind, poly: c.poly, ha: polyAreaM2(c.poly) / 10000, fromMulti: c.fromMulti })),
+  {
+    // Straßen, Gewässer und Bahn trennen Felder; Feldwege (track) und Pfade nicht
+    barriers: [
+      ...roads.filter((r) => r.cls === 'major' || r.cls === 'minor' || r.cls === 'service').map((r) => r.pts),
+      ...waterways.filter((w) => w.cls === 'river').map((w) => w.pts),
+      ...railways.map((r) => r.pts),
+    ],
+    maxHa: MERGE_MAX_HA,
+  },
+);
+const meanHa = (l: { ha: number }[]) => (l.reduce((s, x) => s + x.ha, 0) / Math.max(1, l.length)).toFixed(1);
+console.log(`Flächen vor dem Zusammenfassen: ${mergeIn.length} (Ø ${meanHa(mergeIn.map((c) => ({ ha: polyAreaM2(c.poly) / 10000 })))} ha), danach: ${merged.length} (Ø ${meanHa(merged)} ha)`);
+const finalCands: Cand[] = [...outside];
+for (const m of merged) for (const poly of m.poly) finalCands.push({ id: m.id, kind: m.kind as FieldKind, poly, fromMulti: m.fromMulti });
+
+for (const c of finalCands) {
   const [cx, cy] = centroid(c.poly.ring);
   const addArea = (poly: Poly) => {
     const a: MapData['areas'][number] = { kind: AREA_KIND_OF_FIELD[c.kind], ring: poly.ring };
@@ -491,7 +514,7 @@ const map: MapData = {
 };
 
 const count = (k: FieldKind) => fields.filter((f) => f.kind === k).length;
-if (fields.length < 500) throw new Error(`Nur ${fields.length} Felder (<500)`);
+if (fields.length < 250) throw new Error(`Nur ${fields.length} Felder (<250)`);
 mkdirSync('public/map', { recursive: true });
 writeFileSync('public/map/maisach.json', JSON.stringify(map));
 const size = statSync('public/map/maisach.json').size;

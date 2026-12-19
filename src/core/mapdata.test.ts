@@ -9,7 +9,7 @@ const graph = new RoadGraph(map.graph);
 
 describe('maisach.json', () => {
   it('hat genug Felder', () => {
-    expect(map.fields.length).toBeGreaterThanOrEqual(500);
+    expect(map.fields.length).toBeGreaterThanOrEqual(300);
   });
   it('Startfelder sind Äcker und vom Hof erreichbar', () => {
     for (const id of map.startFieldIds) {

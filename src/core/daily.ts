@@ -1,7 +1,8 @@
 import { CROPS, DISPO_LIMIT, HARVEST_REMINDER_DAYS, LEASE_YEAR_DAYS, OVERRIPE_AFTER_DAYS } from '../config/balance';
 import { dispatchAll } from './auto';
 import { formatDate } from './clock';
-import { emptyPlan, fieldStage, rentPerYear, ripeDay } from './fields';
+import { fieldStage, rentPerYear, ripeDay } from './fields';
+import { emptyPlan } from './plan';
 import { formatEuro } from './format';
 import type { GameStore } from './store';
 

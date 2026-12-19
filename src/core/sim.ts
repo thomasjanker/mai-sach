@@ -7,6 +7,7 @@ import { runDailyTick } from './daily';
 import { checkAction, fertilizerFactor, harvestTonnes, revenueFor, yieldFactor } from './fields';
 import { formatEuro } from './format';
 import { getLanes } from './lanes';
+import { addUsage, emptyUsage, rollUsage } from './usage';
 import type { MapData } from './mapTypes';
 import type { GameStore } from './store';
 import type { MachineState, Result } from './types';
@@ -20,7 +21,7 @@ export function parkPosition(hof: { x: number; y: number }, slot: number): [numb
 export function createMachine(type: MachineTypeId, id: string, slot: number, map: Pick<MapData, 'hof' | 'biogas'>): MachineState {
   const [x, y] = parkPosition(map.hof, slot);
   return {
-    id, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot,
+    id, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot, usage: emptyUsage(),
     cargo: { mais: 0, duenger: 0 }, autoDeliver: false, deliverTo: map.biogas.map((b) => b.id), lastDelivery: null, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
   };
 }
@@ -302,13 +303,16 @@ export class Simulation {
       while (st.dayFrac >= 1) {
         st.dayFrac -= 1;
         st.day++;
+        for (const m of st.machines) rollUsage(m);
         runDailyTick(this.store, st.day);
       }
       this.store.emit('day');
+      this.dirty = true; // Auslastungsanzeigen auffrischen
     }
 
     let active = false;
     for (const m of st.machines) {
+      addUsage(m, simDt / DAY_SECONDS);
       if (m.status === 'bereit') continue;
       active = true;
       this.move(m, simDt);

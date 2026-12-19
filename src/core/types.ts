@@ -15,8 +15,10 @@ export interface FieldState {
   fertilized: boolean;
   /** Dauerhaft zugeordnete Maschine je Aufgabe; sie fährt automatisch los, sobald die Arbeit möglich ist. */
   assigned: Partial<Record<ActionId, string>>;
-  /** Anbauplan: Frucht, die in diesem Monat (0 = Januar) gesät wird, sobald das Feld brach ist; null = noch frei. */
+  /** Anbauplan (Fruchtfolge über 1 oder 3 Jahre): Frucht, die in diesem Monat (0 = Januar) des Planjahres gesät wird, sobald das Feld brach ist; null = noch frei. */
   plan: (CropId | null)[];
+  /** Spieljahr, in dem Planjahr 1 der Fruchtfolge läuft (danach reihum). */
+  planStart: number;
   /** Tag der letzten „Saatgut fehlt“-Meldung der Automatik. */
   autoWarnDay: number;
 }
@@ -43,6 +45,12 @@ export interface TankStop {
   station: number; // Index in map.stations
 }
 
+/** Zeitanteile in Spieltagen: [Arbeit, Fahrt, Tanken, Stillstand]; `days` = abgeschlossene Tage, `today` = laufender Tag. */
+export interface Usage {
+  days: [number, number, number, number][];
+  today: [number, number, number, number];
+}
+
 export interface MachineState {
   id: string;
   type: MachineTypeId;
@@ -53,6 +61,7 @@ export interface MachineState {
   job: Job | null;
   path: number[]; // verbleibende Wegpunkte als Tripel [x, y, w, ...]; w = 1 → Segment bis hierher ist Feldarbeit
   parkSlot: number;
+  usage: Usage; // Auslastung der letzten Tage
   cargo: { mais: number; duenger: number }; // Ladung des Anhängers in t
   autoDeliver: boolean; // Mais aus dem Lager automatisch zur Biogasanlage fahren
   deliverTo: string[]; // Biogasanlagen, die dieser Transporter beliefert; bei mehreren abwechselnd

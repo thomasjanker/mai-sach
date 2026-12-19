@@ -3,9 +3,9 @@ import {
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
-import { formatDate } from './clock';
-import { actionsForKind, emptyPlan, leaseYearEnd, newFieldState, rentPerYear } from './fields';
-import { checkPlan } from './plan';
+import { formatDate, yearOf } from './clock';
+import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
+import { PLAN_YEARS, checkPlan, emptyPlan, resizePlan } from './plan';
 import { formatEuro } from './format';
 import type { Biogas, FieldDef, MapData } from './mapTypes';
 import { RoadGraph } from './roads';
@@ -84,6 +84,7 @@ export class GameStore {
       fs.endsAt = null;
       fs.assigned = {};
       fs.plan = emptyPlan();
+      fs.planStart = yearOf(this.state.day);
     } else {
       this.state.fields[id] = newFieldState(this.state.day);
     }
@@ -238,18 +239,33 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Anbauplan: Frucht festlegen, die in diesem Monat gesät wird (null = Monat bleibt frei). */
-  setPlanMonth(fieldId: string, month: number, crop: CropId | null): Result {
+  /** Anbauplan: Frucht festlegen, die an dieser Stelle der Zeitleiste gesät wird (Monat 0–11, bei Fruchtfolge bis 35; null = bleibt frei). */
+  setPlanMonth(fieldId: string, pos: number, crop: CropId | null): Result {
     const def = this.fieldById.get(fieldId);
     const fs = this.state.fields[fieldId];
     if (!def || !fs?.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
     if (def.kind !== 'acker') return { ok: false, reason: 'Nur auf Äckern kann gesät werden' };
-    if (!Number.isInteger(month) || month < 0 || month > 11) return { ok: false, reason: 'Unbekannter Monat' };
+    if (!Number.isInteger(pos) || pos < 0 || pos >= fs.plan.length) return { ok: false, reason: 'Unbekannter Monat' };
     if (crop) {
-      const chk = checkPlan(fs.plan, month, crop);
+      const chk = checkPlan(fs.plan, pos, crop);
       if (!chk.ok) return chk;
     }
-    fs.plan[month] = crop;
+    fs.plan[pos] = crop;
+    this.emit('fields', { ids: [fieldId], ownership: false } satisfies FieldsEvent);
+    dispatchAll(this);
+    return { ok: true };
+  }
+
+  /** Fruchtfolge: nur dieses Jahr (1) oder drei Jahre reihum (3). Das laufende Jahr wird Planjahr 1. */
+  setPlanYears(fieldId: string, years: number): Result {
+    const def = this.fieldById.get(fieldId);
+    const fs = this.state.fields[fieldId];
+    if (!def || !fs?.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
+    if (def.kind !== 'acker') return { ok: false, reason: 'Nur auf Äckern kann gesät werden' };
+    if (!PLAN_YEARS.includes(years as 1 | 3)) return { ok: false, reason: 'Die Fruchtfolge dauert 1 oder 3 Jahre' };
+    const r = resizePlan(fs, years, this.state.day);
+    fs.plan = r.plan;
+    fs.planStart = r.planStart;
     this.emit('fields', { ids: [fieldId], ownership: false } satisfies FieldsEvent);
     dispatchAll(this);
     return { ok: true };

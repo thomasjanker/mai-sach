@@ -11,7 +11,9 @@ import type { GameStore } from '../core/store';
 import type { GameApi } from '../game';
 import { getSpriteCanvas } from '../render/sprites';
 import { append, button, el } from './dom';
+import { planYears } from '../core/plan';
 import { helpContent } from './help';
+import { usageView } from './usage';
 import { ACTION_LABEL, KIND_LABEL, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
 
 export interface WindowContent {
@@ -264,11 +266,13 @@ export function fleetWindow(ctx: Ctx): WindowContent {
   };
   const statusEls = new Map<string, HTMLElement>();
   const fuelEls = new Map<string, HTMLElement>();
+  const usageEls = new Map<string, ReturnType<typeof usageView>>();
 
   const render = () => {
     content.replaceChildren();
     statusEls.clear();
     fuelEls.clear();
+    usageEls.clear();
     const machines = store.state.machines;
     shownIds = machines.map((m) => m.id).join(',');
     if (!machines.length) content.appendChild(el('p', {}, 'Du besitzt keine Maschinen. Beim Maschinenhändler kannst du welche kaufen.'));
@@ -286,6 +290,8 @@ export function fleetWindow(ctx: Ctx): WindowContent {
       statusEls.set(m.id, status);
       const fuel = el('div', { class: 'muted' }, fuelLine(m));
       fuelEls.set(m.id, fuel);
+      const usage = usageView(m);
+      usageEls.set(m.id, usage);
       const fields = store.fieldsOfMachine(m.id);
       const list = el('div', { class: 'fleetfields' });
       if (!fields.length) list.appendChild(el('div', { class: 'muted' }, 'Keinem Feld dauerhaft zugeordnet'));
@@ -293,7 +299,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
         const fs = store.state.fields[f.id]!;
         const acts = (Object.entries(fs.assigned) as [ActionId, string][]).filter(([, id]) => id === m.id).map(([a]) => a);
         const detail = f.kind === 'acker' && acts.includes('saeen')
-          ? ` · ${fs.plan.filter((c) => c).length} von 12 Monaten verplant`
+          ? ` · ${fs.plan.filter((c) => c).length} Aussaaten verplant${planYears(fs.plan) > 1 ? ' (Fruchtfolge über 3 Jahre)' : ''}`
           : '';
         list.appendChild(el('div', { class: 'fleetfield' },
           el('span', {}, `${f.name} (${formatHa(f.areaHa)} ha, ${acts.map((a) => ACTION_LABEL[a]).join(', ')})${detail}`),
@@ -315,7 +321,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
             el('b', {}, machineLabel(m)),
             el('span', { class: 'muted' }, spec.actions.map((a) => ACTION_LABEL[a]).join(' · ')),
             button('Details', details, { title: 'Maschine auf der Karte zeigen und Details öffnen' })),
-          status, fuel, list)));
+          status, fuel, usage.el, list)));
     }
     for (const s of store.map.stations) {
       stationList.appendChild(el('div', { class: 'fleetfield' },
@@ -336,6 +342,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
       if (e) e.textContent = machineStatus(store, m);
       const f = fuelEls.get(m.id);
       if (f) f.textContent = fuelLine(m);
+      usageEls.get(m.id)?.update(m);
     }
   };
   return { title: 'Fuhrpark', body: content, dispose: subs(store, [['fields', render], ['machines', refreshStatus]]) };
@@ -394,7 +401,8 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
         auto.appendChild(el('div', {}, el('span', { class: 'muted' }, `${ACTION_LABEL[action]}: `), m ? machineLabel(m) : el('span', { class: 'muted' }, 'von Hand')));
       }
       if (def.kind === 'acker') {
-        const plan = fs.plan.flatMap((c, m) => (c ? [`${CROPS[c].name} (${monthName(m).slice(0, 3)})`] : []));
+        const years = planYears(fs.plan);
+        const plan = fs.plan.flatMap((c, i) => (c ? [`${CROPS[c].name} (${monthName(i % 12).slice(0, 3)}${years > 1 ? `, J${Math.floor(i / 12) + 1}` : ''})`] : []));
         auto.appendChild(el('div', { class: plan.length || !fs.assigned.saeen ? 'muted' : 'neg' },
           plan.length ? `Plan: ${plan.join(', ')}` : fs.assigned.saeen ? 'Kein Anbauplan, es wird nicht gesät' : 'Kein Anbauplan'));
       }

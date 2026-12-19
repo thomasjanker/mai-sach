@@ -207,7 +207,7 @@ describe('alter Spielstand', () => {
     const state = createNewGame(map) as any;
     delete state.storage;
     state.machines = state.machines.filter((m: any) => m.type !== 'traktor_anhaenger');
-    for (const m of state.machines) { delete m.cargo; delete m.autoDeliver; delete m.deliverTo; delete m.lastDelivery; }
+    for (const m of state.machines) { delete m.cargo; delete m.autoDeliver; delete m.deliverTo; delete m.lastDelivery; delete m.usage; }
     for (const f of Object.values<any>(state.fields)) delete f.fertilized;
     (globalThis as any).localStorage = { getItem: () => JSON.stringify(state), setItem() {}, removeItem() {} };
     const loaded = load(map)!;
@@ -215,6 +215,7 @@ describe('alter Spielstand', () => {
     expect(loaded.machines.some((m) => m.type === 'traktor_anhaenger')).toBe(true);
     expect(loaded.machines.every((m) => m.cargo && m.autoDeliver === false && m.lastDelivery === null)).toBe(true);
     expect(loaded.machines.every((m) => m.deliverTo.join() === 'nord,sued')).toBe(true);
+    expect(loaded.machines.every((m) => m.usage.days.length === 0)).toBe(true);
     expect(loaded.fields['a1']!.fertilized).toBe(false);
     expect(loaded.mail[0]!.text).toContain('Traktor mit Anhänger');
     void SAVE_KEY;

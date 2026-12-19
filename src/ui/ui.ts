@@ -8,8 +8,10 @@ import type { FieldKind } from '../core/mapTypes';
 import type { GameApi } from '../game';
 import { button, el, setClickHook } from './dom';
 import { ACTION_LABEL, KIND_LABEL, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
-import { checkPlan, occupancy } from '../core/plan';
+import { checkPlan, occupancy, planIndex, planYears } from '../core/plan';
+import { utilization } from '../core/usage';
 import { planPie } from './pie';
+import { usageMini, usageView } from './usage';
 import {
   fieldOverviewWindow, fleetWindow, helpWindow, machineShopWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
   type Ctx, type WindowContent, type WindowId,
@@ -163,6 +165,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   root.appendChild(sel);
   let machineStatusEl: HTMLElement | null = null;
   let machineFuelEl: HTMLElement | null = null;
+  let machineUsage: ReturnType<typeof usageView> | null = null;
   let machineShown: { id: string; status: string } | null = null;
 
   const machineStatusText = (): string => {
@@ -172,12 +175,22 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   };
 
   let planMonth: number | null = null; // im Anbauplan angewählter Monat
+  let planYearView: number | null = null; // angezeigtes Planjahr der Fruchtfolge (null = laufendes)
 
   const planSection = (fieldId: string): HTMLElement => {
     const fs = store.state.fields[fieldId]!;
-    const month = monthOf(store.state.day);
-    const box = el('div', { class: 'plan' }, el('h4', {}, 'Anbauplan (Aussaat nach Monaten)'));
-    box.appendChild(planPie(fs.plan, month, planMonth, (m) => { planMonth = planMonth === m ? null : m; api.playSfx('select'); renderSelection(); }));
+    const day = store.state.day;
+    const years = planYears(fs.plan);
+    const curYear = Math.floor(planIndex(fs, day) / 12);
+    const view = Math.min(planYearView ?? curYear, years - 1);
+    const base = view * 12;
+    const multi = years > 1;
+    const box = el('div', { class: 'plan' }, el('h4', {}, multi ? 'Fruchtfolge (Aussaat nach Monaten)' : 'Anbauplan (Aussaat nach Monaten)'));
+    if (multi) {
+      box.appendChild(el('div', { class: 'tabs small' }, ...Array.from({ length: years }, (_, y) =>
+        button(`Jahr ${y + 1}${y === curYear ? ' (jetzt)' : ''}`, () => { planYearView = y; planMonth = null; renderSelection(); }, { class: y === view ? 'active' : '' }))));
+    }
+    box.appendChild(planPie(fs.plan, view, view === curYear ? monthOf(day) : null, planMonth, (m) => { planMonth = planMonth === m ? null : m; api.playSfx('select'); renderSelection(); }));
     box.appendChild(el('div', { class: 'chips' }, ...CROP_IDS.map((id) =>
       el('span', { class: 'chip' }, el('i', { style: `background:${CROPS[id].planColor}` }), `${CROPS[id].name}: ${formatMonths(CROPS[id].sowMonths)}`))));
     box.appendChild(el('div', { class: 'muted' }, 'Kräftige Farbe: Aussaat · helle Farbe: belegt bis zur Ernte (E)'));
@@ -185,10 +198,12 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
       box.appendChild(el('div', { class: 'muted' }, fs.plan.some((c) => c) ? 'Tippe einen Monat an, um den Plan zu ändern. Freie Monate kannst du jederzeit verplanen.' : 'Tippe einen Monat an und lege fest, was dann gesät wird. Das Feld ist dann gleich bis zur Ernte belegt.'));
     } else {
       const m = planMonth;
-      const o = occupancy(fs.plan)[m];
-      if (o && fs.plan[m] === null) {
-        box.appendChild(el('div', {}, `${monthName(m)}: ${CROPS[o.crop].name} wächst${o.harvest ? ', Ernte' : ''} (Aussaat im ${monthName(o.sowMonth)})`));
-        box.appendChild(button(`Aussaat im ${monthName(o.sowMonth)} entfernen`, () => {
+      const pos = base + m;
+      const o = occupancy(fs.plan)[pos];
+      const when = (i: number) => `${monthName(i % 12)}${multi ? `, Jahr ${Math.floor(i / 12) + 1}` : ''}`;
+      if (o && fs.plan[pos] === null) {
+        box.appendChild(el('div', {}, `${when(pos)}: ${CROPS[o.crop].name} wächst${o.harvest ? ', Ernte' : ''} (Aussaat ${when(o.sowMonth)})`));
+        box.appendChild(button(`Aussaat ${when(o.sowMonth)} entfernen`, () => {
           const r = store.setPlanMonth(fieldId, o.sowMonth, null);
           api.playSfx(r.ok ? 'confirm' : 'error');
         }));
@@ -196,20 +211,41 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
         const options = CROP_IDS.filter((id) => CROPS[id].sowMonths.includes(m));
         const msg = el('div', { class: 'err' });
         const select = el('select', { onchange: (e: Event) => {
-          const r = store.setPlanMonth(fieldId, m, ((e.target as HTMLSelectElement).value || null) as CropId | null);
+          const r = store.setPlanMonth(fieldId, pos, ((e.target as HTMLSelectElement).value || null) as CropId | null);
           api.playSfx(r.ok ? 'confirm' : 'error');
-          if (!r.ok) { msg.textContent = r.reason; select.value = fs.plan[m] ?? ''; }
+          if (!r.ok) { msg.textContent = r.reason; select.value = fs.plan[pos] ?? ''; }
         } }, el('option', { value: '' }, 'frei (noch offen)'), ...options.map((id) => {
-          const fits = id === fs.plan[m] || checkPlan(fs.plan, m, id).ok;
+          const fits = id === fs.plan[pos] || checkPlan(fs.plan, pos, id).ok;
           return el('option', { value: id }, `${CROPS[id].name} säen${fits ? '' : ' (belegt)'}`);
         }));
-        select.value = fs.plan[m] ?? '';
+        select.value = fs.plan[pos] ?? '';
         box.appendChild(el('label', {}, `${monthName(m)}:`, select));
         box.appendChild(msg);
         if (!options.length) box.appendChild(el('div', { class: 'muted' }, 'In diesem Monat kann nichts gesät werden.'));
       }
     }
     if (fs.assigned.saeen && !fs.plan.some((c) => c)) box.appendChild(el('div', { class: 'err' }, 'Ohne Plan wird nicht gesät.'));
+    // Fruchtfolge: ein Jahr oder drei Jahre reihum
+    if (!multi) {
+      box.appendChild(el('div', { class: 'muted' }, 'Optional kannst du die Fruchtfolge um zwei Jahre erweitern: Jedes der drei Jahre bekommt dann seinen eigenen Anbau.'));
+      box.appendChild(button('Fruchtfolge über 3 Jahre aktivieren', () => {
+        const r = store.setPlanYears(fieldId, 3);
+        api.playSfx(r.ok ? 'confirm' : 'error');
+        planYearView = null;
+        planMonth = null;
+        renderSelection();
+      }));
+    } else {
+      box.appendChild(el('div', { class: 'muted' }, `Die drei Jahre laufen reihum und wiederholen sich. Jetzt läuft Jahr ${curYear + 1}.`));
+      box.appendChild(button('Auf ein Jahr verkürzen', () => {
+        if (!confirm('Fruchtfolge auf ein Jahr verkürzen? Es bleibt nur der Plan des laufenden Jahres, die anderen beiden Jahre gehen verloren.')) return;
+        const r = store.setPlanYears(fieldId, 1);
+        api.playSfx(r.ok ? 'confirm' : 'error');
+        planYearView = null;
+        planMonth = null;
+        renderSelection();
+      }));
+    }
     return box;
   };
 
@@ -238,10 +274,21 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
         box.appendChild(el('div', { class: 'muted' }, `${ACTION_LABEL[action]}: keine passende Maschine`));
         continue;
       }
-      const select = el('select', { onchange: (e: Event) => done(store.assignMachine(fieldId, action, (e.target as HTMLSelectElement).value || null)) },
-        el('option', { value: '' }, 'von Hand'), ...machines.map((x) => el('option', { value: x.id }, machineLabel(x))));
-      select.value = fs.assigned[action] ?? '';
-      box.appendChild(el('label', {}, `${ACTION_LABEL[action]}:`, select));
+      // Auswahl als Liste mit Auslastung statt Dropdown: der Vergleich der Maschinen steht gleich daneben
+      const current = fs.assigned[action] ?? '';
+      const option = (id: string, content: (Node | string)[]) =>
+        button(el('span', { class: 'opt-row' }, el('span', { class: 'opt-mark' }, current === id ? '●' : '○'), ...content),
+          () => done(store.assignMachine(fieldId, action, id || null)), { class: 'opt' + (current === id ? ' sel' : '') });
+      box.appendChild(el('div', { class: 'picker' },
+        el('div', { class: 'picker-label' }, `${ACTION_LABEL[action]}:`),
+        option('', [el('span', { class: 'opt-name' }, 'von Hand')]),
+        ...machines.map((x) => {
+          const n = store.fieldsOfMachine(x.id).length;
+          return option(x.id, [
+            el('span', { class: 'opt-name' }, machineLabel(x), n ? el('span', { class: 'opt-sub' }, `${n} ${n === 1 ? 'Feld' : 'Felder'} zugeordnet`) : null),
+            usageMini(x),
+          ]);
+        })));
     }
     if (kind === 'acker') box.appendChild(planSection(fieldId));
     return box;
@@ -256,8 +303,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     const fs = store.state.fields[s.id];
     const day = store.state.day;
     return JSON.stringify([
-      fieldStage(def, fs, day), fs ? Math.round(yieldFactor(fs, day) * 100) : 0, fs?.crop, fs?.fertilized, fs?.owned, fs?.endsAt, fs?.assigned, fs?.plan,
-      monthOf(day), planMonth, store.state.machines.map((m) => m.id),
+      fieldStage(def, fs, day), fs ? Math.round(yieldFactor(fs, day) * 100) : 0, fs?.crop, fs?.fertilized, fs?.owned, fs?.endsAt, fs?.assigned, fs?.plan, fs?.planStart,
+      monthOf(day), planMonth, planYearView,
+      store.state.machines.map((m) => [m.id, Math.round(utilization(m).auslastung * 100), store.fieldsOfMachine(m.id).length]),
     ]);
   };
   let shownSig = '';
@@ -278,6 +326,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     shownSig = selectionSig();
     machineStatusEl = null;
     machineFuelEl = null;
+    machineUsage = null;
     machineShown = null;
     const s = store.selection;
     if (!s) { sel.style.display = 'none'; return; }
@@ -292,6 +341,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
       const mine = store.fieldsOfMachine(m.id);
       sel.append(el('h3', {}, spec.name), machineStatusEl,
         el('div', { class: 'row' }, el('span', {}, 'Tank'), machineFuelEl),
+        (machineUsage = usageView(m)).el,
         el('div', {}, mine.length ? `Automatisch auf: ${mine.map((f) => f.name).join(', ')}` : 'Keinem Feld dauerhaft zugeordnet'));
       const hauler = spec.actions.includes('transport');
       if (m.cargo.mais + m.cargo.duenger > 0) {
@@ -371,7 +421,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
       }
     }
   };
-  store.on('selection', () => { planMonth = null; renderSelection(); });
+  store.on('selection', () => { planMonth = null; planYearView = null; renderSelection(); });
   store.on('fields', () => { if (store.selection?.type === 'field') refreshSelection(); });
   store.on('day', () => { if (store.selection?.type === 'field' && selectionSig() !== shownSig) refreshSelection(); });
   store.on('storage', () => {
@@ -385,6 +435,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     if (!m || !machineShown || machineShown.id !== m.id || machineShown.status !== m.status) renderSelection();
     else if (machineStatusEl) {
       machineStatusEl.textContent = machineStatusText();
+      machineUsage?.update(m);
       if (machineFuelEl) {
         machineFuelEl.textContent = fuelText(m);
         machineFuelEl.className = m.fuel / MACHINES[m.type].tank < 0.2 ? 'neg' : '';

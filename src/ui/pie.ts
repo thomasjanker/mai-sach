@@ -25,13 +25,14 @@ const point = (month: number, r: number, frac = 0.5): [number, number] => {
  * freie Monate sind hell und können jederzeit verplant werden.
  */
 export function planPie(
-  plan: (CropId | null)[], currentMonth: number, selected: number | null, onPick: (month: number) => void,
+  plan: (CropId | null)[], year: number, currentMonth: number | null, selected: number | null, onPick: (month: number) => void,
 ): SVGSVGElement {
   const svg = node('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, class: 'pie', role: 'img', 'aria-label': 'Anbauplan nach Monaten' });
   const occ = occupancy(plan);
+  const base = year * MONTHS_PER_YEAR;
   for (let m = 0; m < MONTHS_PER_YEAR; m++) {
-    const o = occ[m] ?? null;
-    const sowing = !!plan[m];
+    const o = occ[base + m] ?? null;
+    const sowing = !!plan[base + m];
     const [x0, y0] = point(m, R_OUT, 0);
     const [x1, y1] = point(m, R_OUT, 1);
     const slice = node('path', {
@@ -48,7 +49,7 @@ export function planPie(
     slice.appendChild(title);
     svg.appendChild(slice);
 
-    const mark = sowing ? CROPS[plan[m]!].name[0]! : o?.harvest ? 'E' : '';
+    const mark = sowing ? CROPS[plan[base + m]!].name[0]! : o?.harvest ? 'E' : '';
     if (mark) {
       const [tx, ty] = point(m, R_OUT * 0.62);
       const t = node('text', { x: tx, y: ty, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: sowing ? 'crop' : 'crop harvest' });
@@ -60,10 +61,12 @@ export function planPie(
     label.textContent = monthName(m).slice(0, 1);
     svg.appendChild(label);
   }
-  // Markierung des aktuellen Monats
-  const [mx, my] = point(currentMonth, R_OUT + 2);
-  const [bx, by] = point(currentMonth, R_OUT + 8);
-  svg.appendChild(node('line', { x1: mx, y1: my, x2: bx, y2: by, stroke: '#b8322a', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+  // Markierung des aktuellen Monats (nur im laufenden Planjahr)
+  if (currentMonth !== null) {
+    const [mx, my] = point(currentMonth, R_OUT + 2);
+    const [bx, by] = point(currentMonth, R_OUT + 8);
+    svg.appendChild(node('line', { x1: mx, y1: my, x2: bx, y2: by, stroke: '#b8322a', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+  }
   // selected slice outline last so it is not covered by neighbours
   if (selected !== null) {
     const [x0, y0] = point(selected, R_OUT, 0);

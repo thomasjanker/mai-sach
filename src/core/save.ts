@@ -1,6 +1,8 @@
 import { MACHINES } from '../config/balance';
-import { emptyPlan } from './fields';
+import { yearOf } from './clock';
+import { emptyPlan } from './plan';
 import { createMachine, parkPosition } from './sim';
+import { emptyUsage } from './usage';
 import type { MapData } from './mapTypes';
 import type { GameState } from './types';
 
@@ -47,6 +49,7 @@ export function load(map?: MapData): GameState | null {
     // Spielstände vor Lager und Transport
     m.cargo ??= { mais: 0, duenger: 0 };
     m.autoDeliver ??= false;
+    m.usage ??= emptyUsage();
     m.deliverTo = Array.isArray(m.deliverTo) ? m.deliverTo : map?.biogas.map((b) => b.id) ?? [];
     m.lastDelivery ??= null;
     const job = m.job as (typeof m.job & { seedReserved?: number }) | null;
@@ -69,7 +72,8 @@ export function load(map?: MapData): GameState | null {
     fs.assigned ??= {};
     fs.endsAt ??= null;
     fs.fertilized ??= false;
-    fs.plan = Array.isArray(fs.plan) && fs.plan.length === 12 ? fs.plan : emptyPlan();
+    fs.plan = Array.isArray(fs.plan) && (fs.plan.length === 12 || fs.plan.length === 36) ? fs.plan : emptyPlan();
+    fs.planStart ??= yearOf(state.day);
     fs.autoWarnDay ??= -9999;
     for (const [action, id] of Object.entries(fs.assigned)) {
       if (!machineIds.has(id)) delete fs.assigned[action as keyof typeof fs.assigned];

@@ -1,8 +1,9 @@
 import {
-  CROPS, FERT_PER_HA, FERT_YIELD_BONUS, GRAS, LEASE_YEAR_DAYS, MACHINES, MONTHS_PER_YEAR, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
+  CROPS, FERT_PER_HA, FERT_YIELD_BONUS, GRAS, LEASE_YEAR_DAYS, MACHINES, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
-import { formatMonths, monthOf } from './clock';
+import { formatMonths, monthOf, yearOf } from './clock';
+import { emptyPlan } from './plan';
 import type { FieldDef } from './mapTypes';
 import type { FieldStage, FieldState, GameState } from './types';
 
@@ -47,12 +48,10 @@ export function fieldStage(def: FieldDef, fs: FieldState | undefined, day: numbe
   return def.kind === 'wiese' ? wieseStage(fs, day) : waldStage(fs, day);
 }
 
-export const emptyPlan = (): (CropId | null)[] => Array<CropId | null>(MONTHS_PER_YEAR).fill(null);
-
 export function newFieldState(day: number): FieldState {
   return {
     owned: true, leasedAt: day, endsAt: null, reminded: false,
-    crop: null, sownAt: 0, lastCut: -9999, clearedAt: null, lockedBy: null, fertilized: false, assigned: {}, plan: emptyPlan(), autoWarnDay: -9999,
+    crop: null, sownAt: 0, lastCut: -9999, clearedAt: null, lockedBy: null, fertilized: false, assigned: {}, plan: emptyPlan(), planStart: yearOf(day), autoWarnDay: -9999,
   };
 }
 

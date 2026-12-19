@@ -156,6 +156,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 .chip-auto { display: inline-block; padding: 0 8px; border: 1.5px solid #9a9080; border-radius: 10px; color: #8a7d68; font-size: 14px; }
 .chip-auto.on { border-color: #3a7a2a; background: #dff0c8; color: #2d5f20; font-weight: bold; }
 
+/* Maschinenauswahl mit Auslastung */
+#selpanel .picker { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 4px; }
+#selpanel .picker-label { font-weight: bold; }
+#selpanel .picker .opt { width: 100%; text-align: left; padding: 2px 8px; font-size: 16px; }
+#selpanel .picker .opt.sel { background: #e0cf9c; border-color: #3a7a2a; }
+.opt-row { display: flex; align-items: center; gap: 6px; }
+.opt-mark { flex: none; font-size: 14px; }
+.opt-name { flex: 1; min-width: 0; line-height: 1.1; }
+.opt-sub { display: block; color: #8a7d68; font-size: 13px; }
+.usage-mini { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.usage-mini .usage-bar { width: 54px; height: 8px; border-width: 1px; border-radius: 4px; }
+.usage-mini .pct { font-size: 14px; min-width: 32px; text-align: right; }
+
+/* Auslastung */
+.usage { margin: 3px 0; }
+.usage-bar { display: flex; height: 10px; border: 1.5px solid #4a3b28; border-radius: 6px; overflow: hidden; background: #d8d0bc; }
+.usage-bar .seg { display: block; height: 100%; }
+.usage-bar .arbeit { background: #5aa845; }
+.usage-bar .fahrt { background: #5b8fd0; }
+.usage-bar .tanken { background: #e0a020; }
+.usage-bar .steht { background: #e6dfca; }
+.usage-text { font-size: 14px; color: #6a5d48; margin-top: 2px; }
+
 /* Fuhrpark */
 .fleetrow { display: flex; gap: 12px; padding: 8px 0; border-top: 1px dotted #c9b99a; }
 .fleetrow:first-child { border-top: 0; }
@@ -167,6 +190,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 .fleetfields { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
 .fleetfield { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .fleetfield .btnrow { flex: none; }
+
+.tabs.small { display: flex; gap: 4px; margin: 0 0 2px; flex-wrap: wrap; }
+.tabs.small button { padding: 0 8px; font-size: 15px; }
 
 /* Lager */
 #leftbar .stock.one { grid-template-columns: 1fr; }

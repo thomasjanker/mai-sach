@@ -1,0 +1,353 @@
+import Phaser from 'phaser';
+import rough from 'roughjs';
+import type { RoughCanvas } from 'roughjs/bin/canvas';
+
+export const SPRITE_LENGTH_M = 28;
+const canvases = new Map<string, HTMLCanvasElement>();
+
+export const getSpriteCanvas = (key: string): HTMLCanvasElement | undefined => canvases.get(key);
+
+const INK = '#2b2b2b';
+const GLASS = '#a9dcf2';
+const ROOF = '#f8f4e6';
+const BEACON = '#ffb300';
+
+type Ctx = CanvasRenderingContext2D;
+type Painter = (rc: RoughCanvas, w: number, h: number, ctx: Ctx) => void;
+
+interface SpriteSpec {
+  w: number;
+  h: number;
+  paint: Painter;
+  /** Position der Rundumleuchte in Sprite-Pixeln (leuchtet, solange die Maschine unterwegs ist). */
+  beacon?: [number, number];
+  /** Hintergrundfarbe des Feld-Symbols. */
+  badge?: string;
+  /** Länge auf der Karte relativ zu SPRITE_LENGTH_M (Standard 1). */
+  scale?: number;
+}
+
+function box(rc: RoughCanvas, x: number, y: number, w: number, h: number, fill: string, seed: number, rough_ = 0.7, stroke = 1.5): void {
+  rc.rectangle(x, y, w, h, { fill, fillStyle: 'solid', stroke: INK, strokeWidth: stroke, roughness: rough_, seed });
+}
+
+/** Weicher Schatten rund um den Rumpf. */
+function halo(ctx: Ctx, x: number, y: number, w: number, h: number): void {
+  ctx.save();
+  ctx.fillStyle = 'rgba(40, 30, 10, 0.2)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, Math.min(w, h) / 2.5);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Reifen in der Draufsicht: dunkles Profil, Stollen und bunte Felge am Außenrand. */
+function tire(rc: RoughCanvas, ctx: Ctx, x: number, y: number, w: number, h: number, rim: string, outer: 'top' | 'bottom', seed: number): void {
+  box(rc, x, y, w, h, '#2e2e2e', seed, 0.5);
+  ctx.save();
+  ctx.strokeStyle = '#6a6a6a';
+  ctx.lineWidth = 1.2;
+  for (let tx = x + 3; tx < x + w - 1; tx += 4) {
+    ctx.beginPath();
+    ctx.moveTo(tx, y + 2);
+    ctx.lineTo(tx, y + h - 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = rim;
+  const rh = Math.max(2.5, h * 0.18);
+  ctx.fillRect(x + 2, outer === 'top' ? y + 1 : y + h - 1 - rh, w - 4, rh);
+  ctx.restore();
+}
+
+function glassRoof(rc: RoughCanvas, x: number, y: number, w: number, h: number, seed: number): void {
+  box(rc, x, y, w, h, GLASS, seed);
+  box(rc, x + w * 0.12, y + h * 0.14, w * 0.76, h * 0.72, ROOF, seed + 1, 0.5, 1.2);
+}
+
+function headlight(rc: RoughCanvas, x: number, y: number, seed: number): void {
+  rc.circle(x, y, 5, { fill: '#fff3a0', fillStyle: 'solid', stroke: INK, strokeWidth: 1, roughness: 0.3, seed });
+}
+
+function beaconDot(rc: RoughCanvas, x: number, y: number, seed: number): void {
+  rc.circle(x, y, 7, { fill: BEACON, fillStyle: 'solid', stroke: INK, strokeWidth: 1.2, roughness: 0.3, seed });
+}
+
+interface TractorLook {
+  body: string;
+  stripe: string;
+  rim: string;
+  rear: 'saat' | 'maeh';
+  rearWide: number;
+}
+
+function tractor(look: TractorLook): Painter {
+  return (rc, w, h, ctx) => {
+    const cy = h / 2;
+    halo(ctx, 2, 3, w - 4, h - 6);
+    // Heckgerät unter dem Rumpf
+    if (look.rear === 'saat') {
+      const rw = look.rearWide;
+      box(rc, 1, cy - rw / 2, w * 0.16, rw, '#6f7f8c', 7);
+      box(rc, 4, cy - rw / 2 + 3, w * 0.07, rw - 6, '#e0a526', 8, 0.5, 1.2); // Saatkasten
+      ctx.save();
+      ctx.strokeStyle = '#b8322a';
+      ctx.lineWidth = 2;
+      for (let y = cy - rw / 2 + 4; y < cy + rw / 2 - 2; y += 6) {
+        ctx.beginPath();
+        ctx.moveTo(w * 0.16, y);
+        ctx.lineTo(w * 0.22, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      rc.line(w * 0.42, cy + h * 0.2, w * 0.4, h - 11, { stroke: INK, strokeWidth: 2.5, roughness: 0.5, seed: 9 });
+      box(rc, w * 0.1, h - 12, w * 0.6, 10, '#ee5a24', 10);
+      ctx.save();
+      ctx.fillStyle = '#ffd23f';
+      for (let x = w * 0.1 + 4; x < w * 0.7 - 6; x += 12) ctx.fillRect(x, h - 10, 5, 6);
+      ctx.restore();
+    }
+    // Reifen
+    tire(rc, ctx, w * 0.16, 1, w * 0.3, h * 0.26, look.rim, 'top', 1);
+    tire(rc, ctx, w * 0.16, h - 1 - h * 0.26, w * 0.3, h * 0.26, look.rim, 'bottom', 2);
+    tire(rc, ctx, w * 0.7, h * 0.09, w * 0.16, h * 0.2, look.rim, 'top', 3);
+    tire(rc, ctx, w * 0.7, h - h * 0.09 - h * 0.2, w * 0.16, h * 0.2, look.rim, 'bottom', 4);
+    // Motorhaube mit Streifen, Kühlergrill, Scheinwerfern
+    box(rc, w * 0.4, cy - h * 0.19, w * 0.55, h * 0.38, look.body, 5);
+    ctx.save();
+    ctx.fillStyle = look.stripe;
+    ctx.fillRect(w * 0.43, cy - 2.5, w * 0.44, 5);
+    ctx.fillStyle = '#2b2b2b';
+    ctx.fillRect(w * 0.9, cy - h * 0.15, w * 0.04, h * 0.3);
+    ctx.strokeStyle = '#9a9a9a';
+    ctx.lineWidth = 1;
+    for (let y = cy - h * 0.12; y <= cy + h * 0.12; y += 4) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.9, y);
+      ctx.lineTo(w * 0.94, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    headlight(rc, w * 0.93, cy - h * 0.13, 6);
+    headlight(rc, w * 0.93, cy + h * 0.13, 7);
+    rc.circle(w * 0.6, cy - h * 0.12, 5, { fill: '#555', fillStyle: 'solid', stroke: INK, strokeWidth: 1, roughness: 0.3, seed: 8 }); // Auspuff
+    // Kabine
+    glassRoof(rc, w * 0.2, cy - h * 0.3, w * 0.3, h * 0.6, 11);
+    beaconDot(rc, w * 0.27, cy, 13);
+  };
+}
+
+interface CombineLook {
+  body: string;
+  trim: string;
+  headerW: number;
+  headerH: number;
+}
+
+function combine(look: CombineLook): Painter {
+  return (rc, w, h, ctx) => {
+    const cy = h / 2;
+    halo(ctx, 2, 3, w - 4, h - 6);
+    // Entladeschnecke
+    rc.line(w * 0.34, cy - h * 0.16, w * 0.1, 3, { stroke: INK, strokeWidth: 6, roughness: 0.4, seed: 20 });
+    rc.line(w * 0.34, cy - h * 0.16, w * 0.1, 3, { stroke: look.trim, strokeWidth: 3.5, roughness: 0.4, seed: 21 });
+    // Räder: groß vorn, klein hinten
+    tire(rc, ctx, w * 0.5, 1, w * 0.28, h * 0.2, look.trim, 'top', 1);
+    tire(rc, ctx, w * 0.5, h - 1 - h * 0.2, w * 0.28, h * 0.2, look.trim, 'bottom', 2);
+    tire(rc, ctx, w * 0.04, h * 0.1, w * 0.14, h * 0.15, look.trim, 'top', 3);
+    tire(rc, ctx, w * 0.04, h - h * 0.1 - h * 0.15, w * 0.14, h * 0.15, look.trim, 'bottom', 4);
+    // Motorblock hinten und Rumpf
+    box(rc, w * 0.04, cy - h * 0.22, w * 0.2, h * 0.44, look.trim, 5);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1.2;
+    for (let y = cy - h * 0.16; y <= cy + h * 0.16; y += 5) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.07, y);
+      ctx.lineTo(w * 0.21, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    box(rc, w * 0.2, cy - h * 0.3, w * 0.6, h * 0.6, look.body, 6);
+    // Korntank mit goldenem Getreide
+    box(rc, w * 0.26, cy - h * 0.22, w * 0.34, h * 0.44, '#f0cd5c', 7, 0.9);
+    ctx.save();
+    ctx.strokeStyle = '#c9a032';
+    ctx.lineWidth = 1.2;
+    for (let x = w * 0.29; x < w * 0.58; x += 4) {
+      ctx.beginPath();
+      ctx.moveTo(x, cy - h * 0.17);
+      ctx.lineTo(x + 2, cy + h * 0.17);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Kabine vorn
+    glassRoof(rc, w * 0.62, cy - h * 0.2, w * 0.2, h * 0.4, 8);
+    beaconDot(rc, w * 0.72, cy, 9);
+    // Schneidwerk mit Haspel
+    const hx = w - look.headerW;
+    box(rc, hx, cy - look.headerH / 2, look.headerW, look.headerH, '#f4c20d', 10);
+    ctx.save();
+    ctx.strokeStyle = '#b98a00';
+    ctx.lineWidth = 1.6;
+    for (let y = cy - look.headerH / 2 + 4; y < cy + look.headerH / 2 - 1; y += 6) {
+      ctx.beginPath();
+      ctx.moveTo(hx + 2, y);
+      ctx.lineTo(w - 2, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = look.trim;
+    ctx.fillRect(hx, cy - look.headerH / 2, look.headerW, 3);
+    ctx.fillRect(hx, cy + look.headerH / 2 - 3, look.headerW, 3);
+    ctx.restore();
+  };
+}
+
+interface HarvesterLook {
+  body: string;
+  crane: string;
+  rim: string;
+}
+
+const harvester = (look: HarvesterLook): Painter => (rc, w, h, ctx) => {
+  const cy = h / 2;
+  halo(ctx, 2, 3, w - 4, h - 6);
+  // Stammstapel hinten
+  for (const [x, y] of [[0.05, -0.18], [0.05, 0.0], [0.05, 0.18]] as const) {
+    rc.circle(w * x + 6, cy + h * y, 9, { fill: '#a8743a', fillStyle: 'solid', stroke: INK, strokeWidth: 1.2, roughness: 0.4, seed: 30 });
+    rc.circle(w * x + 6, cy + h * y, 4, { fill: '#d9ab6a', fillStyle: 'solid', stroke: '#6b4721', strokeWidth: 0.8, roughness: 0.3, seed: 31 });
+  }
+  for (const [x, y, o] of [[0.2, 0.02, 'top'], [0.2, 0.74, 'bottom'], [0.56, 0.02, 'top'], [0.56, 0.74, 'bottom']] as const)
+    tire(rc, ctx, w * x, h * y, w * 0.22, h * 0.24, look.rim, o, 1);
+  box(rc, w * 0.14, cy - h * 0.28, w * 0.6, h * 0.56, look.body, 2);
+  ctx.save();
+  ctx.fillStyle = '#2b2b2b';
+  ctx.fillRect(w * 0.16, cy - 2.5, w * 0.34, 5);
+  ctx.restore();
+  glassRoof(rc, w * 0.5, cy - h * 0.22, w * 0.22, h * 0.44, 3);
+  beaconDot(rc, w * 0.58, cy, 4);
+  // Kranarm mit Greifer
+  rc.line(w * 0.72, cy, w * 0.9, h * 0.16, { stroke: INK, strokeWidth: 7, roughness: 0.4, seed: 5 });
+  rc.line(w * 0.72, cy, w * 0.9, h * 0.16, { stroke: look.crane, strokeWidth: 4, roughness: 0.4, seed: 6 });
+  rc.line(w * 0.9, h * 0.16, w * 0.97, h * 0.34, { stroke: INK, strokeWidth: 6, roughness: 0.4, seed: 7 });
+  rc.line(w * 0.9, h * 0.16, w * 0.97, h * 0.34, { stroke: look.crane, strokeWidth: 3, roughness: 0.4, seed: 8 });
+  rc.circle(w * 0.97, h * 0.36, 9, { fill: '#555', fillStyle: 'solid', stroke: INK, strokeWidth: 1.5, roughness: 0.4, seed: 9 });
+};
+
+const SPRITES: Record<string, SpriteSpec> = {
+  traktor_klein: {
+    w: 96, h: 56, beacon: [96 * 0.27, 28], badge: '#e6d3a3',
+    paint: tractor({ body: '#33b24a', stripe: '#ffd60a', rim: '#ffd60a', rear: 'saat', rearWide: 44 }),
+  },
+  traktor_gross: {
+    w: 112, h: 64, beacon: [112 * 0.27, 32], badge: '#e6d3a3',
+    paint: tractor({ body: '#e3342b', stripe: '#2b2b2b', rim: '#f4f1e8', rear: 'saat', rearWide: 58 }),
+  },
+  maehdrescher_klein: {
+    w: 112, h: 72, beacon: [112 * 0.72, 36], badge: '#f3dc8a',
+    paint: combine({ body: '#33b24a', trim: '#f08a1c', headerW: 14, headerH: 66 }),
+  },
+  maehdrescher_gross: {
+    w: 128, h: 88, beacon: [128 * 0.72, 44], badge: '#f3dc8a',
+    paint: combine({ body: '#e3342b', trim: '#2b8fd9', headerW: 16, headerH: 84 }),
+  },
+  traktor_maehwerk: {
+    w: 96, h: 64, beacon: [96 * 0.27, 32], badge: '#cfe3a1',
+    paint: tractor({ body: '#ee7d1a', stripe: '#f8f4e6', rim: '#2b8fd9', rear: 'maeh', rearWide: 0 }),
+  },
+  traktor_maehwerk_klein: {
+    w: 80, h: 56, beacon: [80 * 0.27, 28], badge: '#cfe3a1', scale: 0.8,
+    paint: tractor({ body: '#8fc93a', stripe: '#f8f4e6', rim: '#ee7d1a', rear: 'maeh', rearWide: 0 }),
+  },
+  harvester_klein: {
+    w: 96, h: 56, beacon: [96 * 0.58, 28], badge: '#d7bf93', scale: 0.8,
+    paint: harvester({ body: '#4c9a4a', crane: '#ffd60a', rim: '#ffd60a' }),
+  },
+  harvester: { w: 112, h: 64, beacon: [112 * 0.58, 32], badge: '#d7bf93', paint: harvester({ body: '#f2b81c', crane: '#ee6a1f', rim: '#d93a2b' }) },
+  hof_flagge: {
+    w: 48, h: 64,
+    paint: (rc) => {
+      rc.line(10, 60, 10, 4, { stroke: '#5a3b1e', strokeWidth: 4, roughness: 0.6, seed: 1 });
+      rc.polygon([[12, 6], [44, 16], [12, 28]], { fill: '#2f5fa8', fillStyle: 'solid', stroke: INK, strokeWidth: 1.5, roughness: 0.8, seed: 2 });
+    },
+  },
+};
+
+/** Länge des Sprites auf der Karte in Metern. */
+export const spriteLength = (key: string): number => SPRITE_LENGTH_M * (SPRITES[key]?.scale ?? 1);
+
+/** Versatz der Rundumleuchte vom Spritemittelpunkt in Sprite-Pixeln. */
+export function beaconOffset(key: string): [number, number] | null {
+  const s = SPRITES[key];
+  if (!s?.beacon) return null;
+  return [s.beacon[0] - s.w / 2, s.beacon[1] - s.h / 2];
+}
+
+export const badgeKey = (spriteKey: string): string => `badge_${spriteKey}`;
+export const BADGE_TEXTURE_PX = 64;
+
+export function createSprites(scene: Phaser.Scene): void {
+  createSelectionRing(scene);
+  for (const [key, p] of Object.entries(SPRITES)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = p.w;
+    canvas.height = p.h;
+    p.paint(rough.canvas(canvas), p.w, p.h, canvas.getContext('2d')!);
+    canvases.set(key, canvas);
+    scene.textures.addCanvas(key, canvas);
+    if (p.badge) scene.textures.addCanvas(badgeKey(key), makeBadge(canvas, p.badge));
+  }
+  scene.textures.addCanvas('beacon', makeBeaconGlow());
+  scene.textures.addCanvas('tankstelle', makeStationIcon());
+}
+
+/** Kartensymbol einer Tankstelle: Zapfsäule im runden Schild. */
+function makeStationIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 50 });
+  box(rc, 19, 14, 20, 34, '#d9382b', 51); // Säule
+  box(rc, 22, 18, 14, 9, '#cfe9f4', 52, 0.4, 1.2); // Anzeige
+  rc.line(39, 24, 47, 24, { stroke: INK, strokeWidth: 2.5, roughness: 0.4, seed: 53 }); // Schlauch
+  rc.line(47, 24, 47, 38, { stroke: INK, strokeWidth: 2.5, roughness: 0.4, seed: 54 });
+  box(rc, 14, 47, 30, 5, '#4a4a4a', 55, 0.4, 1.2); // Sockel
+  return canvas;
+}
+
+/** Rundes Feld-Symbol mit der Maschine darin. */
+function makeBadge(sprite: HTMLCanvasElement, bg: string): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  rough.canvas(canvas).circle(S / 2, S / 2, S - 6, { fill: bg, fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 40 });
+  const k = (S - 20) / Math.max(sprite.width, sprite.height);
+  const w = sprite.width * k, h = sprite.height * k;
+  canvas.getContext('2d')!.drawImage(sprite, (S - w) / 2, (S - h) / 2, w, h);
+  return canvas;
+}
+
+function makeBeaconGlow(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255, 190, 40, 0.95)');
+  g.addColorStop(0.35, 'rgba(255, 170, 20, 0.45)');
+  g.addColorStop(1, 'rgba(255, 170, 20, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return canvas;
+}
+
+export function createSelectionRing(scene: Phaser.Scene): void {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 110;
+  rough.canvas(canvas).ellipse(80, 55, 148, 96, { stroke: '#ffffff', strokeWidth: 5, roughness: 1.2, seed: 7 });
+  scene.textures.addCanvas('sel_ring', canvas);
+}

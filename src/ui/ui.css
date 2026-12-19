@@ -1,0 +1,146 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
+#game { position: fixed; inset: 0; }
+#game canvas { display: block; }
+#ui {
+  position: fixed; inset: 0; pointer-events: none; z-index: 10;
+  font-family: "Patrick Hand", "Comic Sans MS", cursive; font-size: 18px; color: #4a3b28; user-select: none;
+}
+#ui * { box-sizing: border-box; }
+#ui .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; background: #efe6cf; pointer-events: auto; }
+
+.panel, .window, .popup {
+  pointer-events: auto; background: #f7f0dc; border: 2px solid #4a3b28;
+  border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; box-shadow: 3px 4px 0 rgba(74, 59, 40, 0.25);
+}
+#ui button {
+  font: inherit; color: inherit; background: #f7f0dc; border: 2px solid #4a3b28; padding: 3px 12px; cursor: pointer;
+  border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; box-shadow: 2px 3px 0 rgba(74, 59, 40, 0.25); position: relative;
+}
+#ui button:hover:not(:disabled) { background: #efe2bf; }
+#ui button:active:not(:disabled) { transform: translate(1px, 2px); box-shadow: 1px 1px 0 rgba(74, 59, 40, 0.25); }
+#ui button:disabled { color: #9a9080; border-color: #9a9080; cursor: default; box-shadow: none; }
+#ui button.active { background: #e0cf9c; font-weight: bold; }
+#ui input[type="number"] { font: inherit; width: 70px; background: #fffaf0; border: 2px solid #4a3b28; border-radius: 8px; padding: 2px 4px; color: inherit; }
+#ui select { font: inherit; background: #fffaf0; border: 2px solid #4a3b28; border-radius: 8px; color: inherit; }
+.muted { color: #8a7d68; font-size: 15px; }
+.neg { color: #b8322a; }
+.err { color: #b8322a; min-height: 22px; }
+
+#topbar {
+  position: absolute; top: 0; left: 0; right: 0; height: 48px; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px; border-radius: 0 0 20px 20px / 0 0 12px 12px; gap: 16px; white-space: nowrap;
+}
+#topbar .title { font-size: 26px; font-weight: bold; }
+#topbar .mid, #topbar .right { display: flex; align-items: center; gap: 10px; }
+#topbar .date { min-width: 190px; text-align: center; font-size: 20px; }
+#topbar .money { font-size: 22px; font-weight: bold; min-width: 130px; text-align: right; }
+
+#leftbar { position: absolute; top: 60px; left: 8px; width: 150px; padding: 10px; display: flex; flex-direction: column; gap: 10px; border-radius: 15px 40px 15px 40px / 40px 15px 40px 15px; }
+#leftbar button { width: 100%; padding: 8px 10px; font-size: 20px; text-align: left; }
+.badge { display: inline-block; min-width: 22px; padding: 0 6px; margin-left: 6px; background: #b8322a; color: #fff; border-radius: 12px; text-align: center; font-size: 15px; }
+.badge:empty { display: none; }
+
+#nav { position: absolute; left: 8px; bottom: 8px; width: 264px; padding: 12px; border-radius: 15px 40px 15px 40px / 40px 15px 40px 15px; }
+#nav .mini { position: relative; width: 240px; border: 2px solid #4a3b28; cursor: crosshair; line-height: 0; background: #efe6cf; }
+#nav canvas { width: 240px; display: block; }
+#nav .view { position: absolute; border: 2px solid #d02020; pointer-events: none; }
+#nav .buttons { display: flex; gap: 8px; margin-top: 8px; }
+#nav .buttons button { flex: 1; padding: 2px 6px; font-size: 20px; }
+
+#attribution { position: absolute; right: 8px; bottom: 6px; font-size: 14px; background: rgba(247, 240, 220, 0.85); padding: 1px 8px; border-radius: 8px; pointer-events: auto; }
+
+#selpanel { position: absolute; top: 60px; right: 8px; width: 300px; max-height: calc(100vh - 72px); overflow-y: auto; padding: 14px 16px; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; display: flex; flex-direction: column; gap: 6px; }
+#selpanel h3 { margin: 0 0 2px; font-size: 22px; }
+#selpanel .row { display: flex; justify-content: space-between; gap: 8px; }
+#selpanel .buttons { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+.window { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 560px; max-width: 96vw; max-height: 70vh; display: flex; flex-direction: column; }
+.window .head { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px 6px; border-bottom: 2px dashed #b9a98a; }
+.window .head h2 { margin: 0; font-size: 26px; }
+.window .body { padding: 10px 16px 14px; overflow-y: auto; }
+.window table { border-collapse: collapse; width: 100%; }
+.window td, .window th { padding: 5px 6px; text-align: left; vertical-align: middle; }
+.window th { font-weight: normal; color: #8a7d68; font-size: 15px; }
+.window tr + tr td { border-top: 1px dotted #c9b99a; }
+.window .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+.window .filters { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.window .pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 8px; }
+.window .num { text-align: right; white-space: nowrap; }
+.window .mail { padding: 6px 0; border-top: 1px dotted #c9b99a; }
+.window .mail.unread { font-weight: bold; }
+.window .mail .date { color: #8a7d68; font-size: 14px; font-weight: normal; }
+.window .mail .btns { margin-top: 4px; display: flex; gap: 8px; }
+.window .setting { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.window .credits { margin-top: 12px; font-size: 14px; color: #6a5d48; line-height: 1.35; }
+.window canvas.preview { width: 72px; height: auto; display: block; }
+
+.popup { position: fixed; min-width: 230px; max-width: 340px; padding: 10px 14px; z-index: 30; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
+.popup h4 { margin: 0 0 6px; font-size: 20px; }
+.popup .entry { margin: 4px 0; }
+.popup .entry button { width: 100%; text-align: left; }
+.popup .reason { font-size: 14px; color: #8a7d68; margin: 0 0 4px 6px; }
+.window .btnrow { display: flex; gap: 6px; }
+.window .btnrow button { padding: 2px 8px; font-size: 16px; }
+.window .body { overflow-x: hidden; }
+.window button { white-space: nowrap; }
+
+/* Automatik im Auswahlfeld */
+#selpanel .auto { margin-top: 6px; padding-top: 6px; border-top: 2px dashed #b9a98a; display: flex; flex-direction: column; gap: 4px; }
+#selpanel .auto h4, .popup h4.sub { margin: 0; font-size: 18px; }
+.popup h4.sub { margin-top: 8px; padding-top: 6px; border-top: 2px dashed #b9a98a; }
+#selpanel .auto label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#selpanel .auto select { flex: 1; min-width: 0; max-width: 190px; padding: 1px 4px; }
+
+/* Anleitung */
+.help { max-width: 100%; line-height: 1.35; }
+.help h3 { margin: 14px 0 4px; font-size: 22px; }
+.help section:first-child h3 { margin-top: 0; }
+.help p { margin: 4px 0; }
+.help ul { margin: 4px 0; padding-left: 22px; }
+.help li { margin: 3px 0; }
+
+/* Startbildschirm */
+#start {
+  position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center; overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(255, 250, 230, 0.9), rgba(239, 230, 207, 0) 70%),
+    repeating-linear-gradient(100deg, #cfdc9a 0 38px, #d9e3a8 38px 76px, #e6dcae 76px 112px, #c7d690 112px 150px);
+}
+#start .card { width: 460px; max-width: 94vw; margin: 24px; padding: 26px 30px 24px; text-align: center; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
+#start h1 { margin: 0; font-size: 56px; line-height: 1; }
+#start .sub { margin: 6px 0 22px; color: #8a7d68; }
+#start .menu { display: flex; flex-direction: column; gap: 12px; }
+#start .menu button { font-size: 24px; padding: 8px 14px; }
+#start .menu .detail { display: block; font-size: 15px; color: #8a7d68; margin-top: 2px; }
+#start .menu button.primary { background: #e0cf9c; }
+#start .confirm { margin-top: 14px; padding: 10px 12px; border: 2px dashed #b8322a; border-radius: 12px; }
+#start .confirm .buttons { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
+#start .helpcard { width: 640px; text-align: left; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+#start .helpcard .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #b9a98a; padding-bottom: 6px; margin-bottom: 8px; }
+#start .helpcard h2 { margin: 0; font-size: 30px; }
+#start .helpcard .scroll { overflow-y: auto; padding-right: 6px; }
+
+/* Anbauplan (Kuchendiagramm) */
+#selpanel .plan { display: flex; flex-direction: column; gap: 4px; }
+#selpanel .plan .pie { width: 210px; align-self: center; }
+.pie .slice { cursor: pointer; }
+.pie .slice:hover { filter: brightness(1.08); }
+.pie text { font-family: inherit; fill: #4a3b28; pointer-events: none; }
+.pie text.month { font-size: 13px; fill: #8a7d68; }
+.pie text.month.now { font-size: 15px; font-weight: bold; fill: #b8322a; }
+.pie text.crop { font-size: 17px; font-weight: bold; fill: #3a2d1a; }
+.pie text.crop.harvest { font-size: 13px; fill: #6a5d48; }
+#selpanel .plan .chips { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 14px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.chip i { display: inline-block; width: 11px; height: 11px; border: 1.5px solid #4a3b28; border-radius: 3px; }
+#selpanel .plan label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#selpanel .plan select { flex: 1; max-width: 190px; padding: 1px 4px; }
+
+/* Fuhrpark */
+.fleetrow { display: flex; gap: 12px; padding: 8px 0; border-top: 1px dotted #c9b99a; }
+.fleetrow:first-child { border-top: 0; }
+.fleetinfo { flex: 1; min-width: 0; }
+.fleethead { display: flex; justify-content: space-between; gap: 8px; }
+.fleetfields { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+.fleetfield { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.fleetfield .btnrow { flex: none; }

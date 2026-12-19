@@ -1,0 +1,44 @@
+import { CROPS, MACHINES, type ActionId } from '../config/balance';
+import type { FieldDef } from '../core/mapTypes';
+import type { GameStore } from '../core/store';
+import type { FieldStage, FieldState, MachineState } from '../core/types';
+
+export const KIND_LABEL = { acker: 'Acker', wiese: 'Wiese', wald: 'Wald' } as const;
+export const ACTION_LABEL: Record<ActionId, string> = { saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen' };
+export const ACTION_VERB: Record<ActionId, string> = { saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab' };
+
+export function stageLabel(def: FieldDef, stage: FieldStage, fs: FieldState | undefined): string {
+  const crop = fs?.crop ? ` (${CROPS[fs.crop].name})` : '';
+  switch (stage) {
+    case 'brach': return 'Brach';
+    case 'gesaet': return 'Gesät' + crop;
+    case 'wachsend': return def.kind === 'acker' ? 'Wächst' + crop : 'Wächst';
+    case 'reif': return def.kind === 'acker' ? 'Erntereif' + crop : def.kind === 'wiese' ? 'Mähbereit' : 'Schlagreif';
+    case 'ueberreif': return 'Überreif' + crop;
+    case 'fremd': return 'Nicht gepachtet';
+    case 'gemaeht': return 'Gemäht';
+    case 'kahl': return 'Kahlschlag';
+    case 'jung': return 'Junger Wald';
+  }
+}
+
+export const machineLabel = (m: { id: string; type: keyof typeof MACHINES }): string => `${MACHINES[m.type].name} Nr. ${m.id.slice(1)}`;
+
+export const machineName = (type: keyof typeof MACHINES): string => MACHINES[type].name;
+
+export function machineStatus(store: GameStore, m: MachineState): string {
+  const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';
+  switch (m.status) {
+    case 'bereit': return 'Bereit am Hof';
+    case 'anfahrt': return `Fährt zu ${fname}`;
+    case 'arbeit': return `${ACTION_VERB[m.job!.action]} ${fname} – ${Math.min(100, Math.round((m.job!.workDone / Math.max(1, m.job!.workTotal)) * 100))} %`;
+    case 'rueckfahrt': return 'Fährt zum Hof';
+    case 'zurTankstelle': return `Tank leer – fährt zur Tankstelle${m.tankStop ? ' ' + store.map.stations[m.tankStop.station]?.name : ''}`;
+    case 'tankt': return `Tankt bei ${m.tankStop ? store.map.stations[m.tankStop.station]?.name : 'der Tankstelle'}`;
+  }
+}
+
+export const fuelText = (m: MachineState): string => {
+  const tank = MACHINES[m.type].tank;
+  return `${Math.round((m.fuel / tank) * 100)} % (${Math.round(m.fuel)} von ${tank} l)`;
+};

@@ -1,0 +1,426 @@
+import Phaser from 'phaser';
+import { AUDIO_FILES, AudioManager } from '../audio/audio';
+import { actionsForKind } from '../core/fields';
+import { pointInField } from '../core/geom';
+import { MACHINES } from '../config/balance';
+import type { FieldDef } from '../core/mapTypes';
+import { save } from '../core/save';
+import { Simulation } from '../core/sim';
+import type { GameStore } from '../core/store';
+import type { GameApi, SfxName } from '../game';
+import { ChunkManager } from '../render/chunks';
+import { MapRenderer } from '../render/drawMap';
+import { FieldOverlays } from '../render/fieldOverlay';
+import { FONT, HOVER_OUTLINE, TEXT_COLOR, TEXT_HALO } from '../render/palette';
+import { badgeKey, beaconOffset, createSprites, spriteLength } from '../render/sprites';
+import type { Rect } from '../render/spatialIndex';
+
+const MAX_ZOOM = 3;
+const PAN_SPEED = 800;
+const CLICK_RADIUS_PX = 16;
+const WHEEL_ZOOM_PER_PX = 0.0006; // Mausrad: ein Raster (≈100) ergibt ca. 6 % Zoom
+const BADGE_PX = 34; // Feld-Symbole: konstante Bildschirmgröße
+const BADGE_GAP_PX = 38;
+const BADGE_MIN_ZOOM = 0.45;
+const STATION_PX = 38;
+const STATION_MIN_ZOOM = 0.3;
+const STATION_LABEL_MIN_ZOOM = 0.9;
+
+export class WorldScene extends Phaser.Scene {
+  private sim!: Simulation;
+  private mapRenderer!: MapRenderer;
+  private chunks!: ChunkManager;
+  private overlays!: FieldOverlays;
+  private audio!: AudioManager;
+  private machineSprites = new Map<string, Phaser.GameObjects.Image>();
+  private beacons = new Map<string, Phaser.GameObjects.Image>();
+  private badges: { img: Phaser.GameObjects.Image; fx: number; fy: number; dx: number }[] = [];
+  private badgeSig = '';
+  private stationIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
+  private selRing!: Phaser.GameObjects.Image;
+  private hofFlag!: Phaser.GameObjects.Image;
+  private labels: { text: Phaser.GameObjects.Text; minZoom: number }[] = [];
+  private outline!: Phaser.GameObjects.Graphics;
+  private outlineKey = '';
+  private hoverId: string | null = null;
+  private keys = new Set<string>();
+  private lastScale = -1;
+  private camSaveAcc = 0;
+  private api!: GameApi;
+
+  constructor(private store: GameStore, private onReady: (api: GameApi) => void) {
+    super('world');
+  }
+
+  preload(): void {
+    for (const [key, path] of Object.entries(AUDIO_FILES)) this.load.audio(key, import.meta.env.BASE_URL + path);
+  }
+
+  create(): void {
+    const store = this.store;
+    const map = store.map;
+    const cam = this.cameras.main;
+    createSprites(this);
+    this.mapRenderer = new MapRenderer(map, store);
+    this.chunks = new ChunkManager(this, store, this.mapRenderer);
+    this.overlays = new FieldOverlays(this, store, this.chunks);
+    this.sim = new Simulation(store);
+    this.audio = new AudioManager(this, store);
+
+    const b = map.bounds;
+    cam.setBounds(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+    cam.setZoom(Phaser.Math.Clamp(store.state.camera.zoom, this.minZoom(), MAX_ZOOM));
+    cam.centerOn(store.state.camera.x, store.state.camera.y);
+
+    this.outline = this.add.graphics().setDepth(30);
+    this.selRing = this.add.image(0, 0, 'sel_ring').setDepth(39).setVisible(false);
+    this.hofFlag = this.add.image(map.hof.x, map.hof.y, 'hof_flagge').setOrigin(0.2, 1).setDepth(45);
+    this.createLabels();
+    this.syncMachines();
+    store.on('machines', () => this.syncMachines());
+    this.syncBadges();
+    store.on('fields', () => this.syncBadges());
+
+    this.setupInput();
+    this.api = this.makeApi();
+    this.onReady(this.api);
+
+    this.time.addEvent({ delay: 30000, loop: true, callback: () => this.persist() });
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.persist());
+    window.addEventListener('pagehide', () => this.persist());
+    this.scale.on('resize', () => this.clampZoom());
+  }
+
+  persist(): void {
+    this.saveCamera();
+    save(this.store.state);
+  }
+
+  private saveCamera(): void {
+    const cam = this.cameras.main;
+    const c = this.store.state.camera;
+    c.x = cam.scrollX + cam.width / 2;
+    c.y = cam.scrollY + cam.height / 2;
+    c.zoom = cam.zoom;
+  }
+
+  minZoom(): number {
+    const b = this.store.map.bounds;
+    return Math.min(this.scale.width / (b.maxX - b.minX), this.scale.height / (b.maxY - b.minY));
+  }
+
+  private clampZoom(): void {
+    const cam = this.cameras.main;
+    cam.setZoom(Phaser.Math.Clamp(cam.zoom, this.minZoom(), MAX_ZOOM));
+  }
+
+  private makeApi(): GameApi {
+    const cam = this.cameras.main;
+    return {
+      l0Canvas: this.chunks.l0Canvas,
+      minZoom: () => this.minZoom(),
+      maxZoom: MAX_ZOOM,
+      centerOn: (x, y, zoom) => {
+        if (zoom !== undefined) cam.setZoom(Phaser.Math.Clamp(zoom, this.minZoom(), MAX_ZOOM));
+        cam.centerOn(x, y);
+      },
+      zoomBy: (f) => this.zoomAt(cam.width / 2, cam.height / 2, f),
+      showField: (id) => {
+        const def = this.store.fieldById.get(id);
+        if (!def) return;
+        const size = Math.max(def.bbox[2] - def.bbox[0], def.bbox[3] - def.bbox[1]);
+        const z = Phaser.Math.Clamp(Math.min(cam.width, cam.height) / (size * 1.8), 1.3, 2.5);
+        cam.setZoom(Phaser.Math.Clamp(z, this.minZoom(), MAX_ZOOM));
+        cam.centerOn(def.cx, def.cy);
+        this.store.select({ type: 'field', id });
+      },
+      getView: (): Rect => {
+        const v = cam.worldView;
+        return { minX: v.x, minY: v.y, maxX: v.x + v.width, maxY: v.y + v.height };
+      },
+      playSfx: (n: SfxName) => this.audio.sfx(n),
+      onActionRequest: null,
+    };
+  }
+
+  // ---------- Eingabe ----------
+  private zoomAt(px: number, py: number, factor: number): void {
+    const cam = this.cameras.main;
+    const z0 = cam.zoom;
+    const z1 = Phaser.Math.Clamp(z0 * factor, this.minZoom(), MAX_ZOOM);
+    if (z1 === z0) return;
+    const wx = cam.scrollX + cam.width / 2 + (px - cam.width / 2) / z0;
+    const wy = cam.scrollY + cam.height / 2 + (py - cam.height / 2) / z0;
+    cam.setZoom(z1);
+    cam.scrollX = wx - cam.width / 2 - (px - cam.width / 2) / z1;
+    cam.scrollY = wy - cam.height / 2 - (py - cam.height / 2) / z1;
+  }
+
+  private toWorld(px: number, py: number): [number, number] {
+    const cam = this.cameras.main;
+    return [cam.scrollX + cam.width / 2 + (px - cam.width / 2) / cam.zoom, cam.scrollY + cam.height / 2 + (py - cam.height / 2) / cam.zoom];
+  }
+
+  private fieldAt(x: number, y: number): FieldDef | null {
+    for (const f of this.mapRenderer.fields.query({ minX: x, minY: y, maxX: x, maxY: y })) {
+      if (pointInField(f.def, x, y)) return f.def;
+    }
+    return null;
+  }
+
+  private setupInput(): void {
+    const cam = this.cameras.main;
+    const input = this.input;
+    input.mouse?.disableContextMenu();
+    let down: { x: number; y: number; sx: number; sy: number; moved: boolean } | null = null;
+
+    input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.button !== 0) return;
+      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false };
+    });
+    input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (down && p.isDown) {
+        const dx = p.x - down.x, dy = p.y - down.y;
+        if (!down.moved && Math.hypot(dx, dy) >= 5) down.moved = true;
+        if (down.moved) {
+          cam.scrollX = down.sx - dx / cam.zoom;
+          cam.scrollY = down.sy - dy / cam.zoom;
+        }
+        return;
+      }
+      const [wx, wy] = this.toWorld(p.x, p.y);
+      this.hoverId = this.fieldAt(wx, wy)?.id ?? null;
+    });
+    input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.button !== 0 || !down) return;
+      const wasClick = !down.moved;
+      down = null;
+      if (wasClick) this.handleClick(p);
+    });
+    input.on('gameout', () => (this.hoverId = null));
+    input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      this.zoomAt(p.x, p.y, Math.exp(-Phaser.Math.Clamp(dy, -150, 150) * WHEEL_ZOOM_PER_PX));
+    });
+
+    const typing = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    };
+    window.addEventListener('keydown', (e) => {
+      if (typing(e)) return;
+      const k = e.key.toLowerCase();
+      if (k === ' ') {
+        e.preventDefault();
+        if (!e.repeat) this.store.setSpeed(this.store.state.speed === 0 ? 1 : 0);
+      } else if (k === '+' || k === '=') this.zoomAt(cam.width / 2, cam.height / 2, 1.15);
+      else if (k === '-') this.zoomAt(cam.width / 2, cam.height / 2, 1 / 1.15);
+      else if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(k)) {
+        if (k.startsWith('arrow')) e.preventDefault();
+        this.keys.add(k);
+      }
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  private handleClick(p: Phaser.Input.Pointer): void {
+    const store = this.store;
+    const [wx, wy] = this.toWorld(p.x, p.y);
+    const radius = CLICK_RADIUS_PX / this.cameras.main.zoom;
+    let best: string | null = null;
+    let bestD = radius;
+    for (const m of store.state.machines) {
+      const d = Math.hypot(m.x - wx, m.y - wy);
+      if (d <= bestD) { bestD = d; best = m.id; }
+    }
+    if (best) {
+      store.select({ type: 'machine', id: best });
+      this.audio.sfx('select');
+      return;
+    }
+    const field = this.fieldAt(wx, wy);
+    if (field) {
+      const sel = store.selection;
+      if (sel?.type === 'machine') {
+        const ev = p.event as MouseEvent;
+        this.api.onActionRequest?.(sel.id, field.id, ev.clientX, ev.clientY);
+      } else {
+        store.select({ type: 'field', id: field.id });
+        this.audio.sfx('select');
+      }
+      return;
+    }
+    store.select(null);
+  }
+
+  // ---------- Darstellung ----------
+  private createLabels(): void {
+    const style = (px: number): Phaser.Types.GameObjects.Text.TextStyle => ({
+      fontFamily: FONT.replace(/"/g, ''), fontSize: `${px}px`, color: TEXT_COLOR, stroke: TEXT_HALO, strokeThickness: 5,
+    });
+    for (const p of this.store.map.places) {
+      const village = p.kind === 'village';
+      const t = this.add.text(p.x, p.y, p.name, style(village ? 28 : 18)).setOrigin(0.5).setDepth(50);
+      this.labels.push({ text: t, minZoom: village ? 0 : 0.3 });
+    }
+    for (const s of this.store.map.stations) {
+      const img = this.add.image(s.x, s.y, 'tankstelle').setDepth(37);
+      const label = this.add.text(s.x, s.y, `Tankstelle ${s.name}`, style(16)).setOrigin(0.5, 0).setDepth(50);
+      this.stationIcons.push({ img, label, x: s.x, y: s.y });
+    }
+    const hof = this.store.map.hof;
+    const t = this.add.text(hof.x, hof.y + 8, 'Dein Hof', style(18)).setOrigin(0.5, 0).setDepth(50);
+    this.labels.push({ text: t, minZoom: 0.3 });
+  }
+
+  private syncMachines(): void {
+    const machines = this.store.state.machines;
+    const ids = new Set(machines.map((m) => m.id));
+    for (const [id, img] of this.machineSprites) {
+      if (!ids.has(id)) {
+        img.destroy();
+        this.machineSprites.delete(id);
+        this.beacons.get(id)?.destroy();
+        this.beacons.delete(id);
+      }
+    }
+    for (const m of machines) {
+      if (this.machineSprites.has(m.id)) continue;
+      const img = this.add.image(m.x, m.y, MACHINES[m.type].sprite).setDepth(40);
+      this.machineSprites.set(m.id, img);
+      this.beacons.set(m.id, this.add.image(m.x, m.y, 'beacon').setDepth(41).setBlendMode(Phaser.BlendModes.ADD).setVisible(false));
+    }
+  }
+
+  /** Symbole auf zugeordneten Feldern: welche Maschine übernimmt dort die Arbeit. */
+  private syncBadges(): void {
+    const st = this.store.state;
+    const items: { id: string; cx: number; cy: number; keys: string[] }[] = [];
+    for (const [id, fs] of Object.entries(st.fields)) {
+      if (!fs.owned) continue;
+      const def = this.store.fieldById.get(id);
+      if (!def) continue;
+      const keys: string[] = [];
+      for (const action of actionsForKind(def.kind)) {
+        const m = st.machines.find((x) => x.id === fs.assigned[action]);
+        if (m) keys.push(badgeKey(MACHINES[m.type].sprite));
+      }
+      if (keys.length) items.push({ id, cx: def.cx, cy: def.cy, keys });
+    }
+    const sig = items.map((i) => `${i.id}:${i.keys.join(',')}`).join('|');
+    if (sig === this.badgeSig) return;
+    this.badgeSig = sig;
+    for (const b of this.badges) b.img.destroy();
+    this.badges = [];
+    for (const it of items) {
+      it.keys.forEach((key, k) => {
+        const img = this.add.image(it.cx, it.cy, key).setDepth(38);
+        this.badges.push({ img, fx: it.cx, fy: it.cy, dx: (k - (it.keys.length - 1) / 2) * BADGE_GAP_PX });
+      });
+    }
+    this.lastScale = -1; // Größe/Sichtbarkeit im nächsten Frame setzen
+  }
+
+  private drawOutline(): void {
+    const sel = this.store.selection;
+    const ids: string[] = [];
+    if (sel?.type === 'field') ids.push(sel.id);
+    if (this.hoverId && !ids.includes(this.hoverId)) ids.push(this.hoverId);
+    const zoom = this.cameras.main.zoom;
+    const key = ids.join('|') + '@' + zoom.toFixed(3);
+    if (key === this.outlineKey) return;
+    this.outlineKey = key;
+    const g = this.outline;
+    g.clear();
+    g.lineStyle(3 / zoom, Phaser.Display.Color.HexStringToColor(HOVER_OUTLINE).color, 1);
+    for (const id of ids) {
+      const def = this.store.fieldById.get(id);
+      if (!def) continue;
+      for (const r of [def.ring, ...(def.holes ?? [])]) {
+        g.beginPath();
+        g.moveTo(r[0]!, r[1]!);
+        for (let i = 2; i < r.length; i += 2) g.lineTo(r[i]!, r[i + 1]!);
+        g.closePath();
+        g.strokePath();
+      }
+    }
+  }
+
+  update(): void {
+    // rawDelta: Phaser glättet `delta` bei < 5 fps auf 16 ms, das würde die Simulation verlangsamen
+    const dt = this.game.loop.rawDelta / 1000;
+    const cam = this.cameras.main;
+    const store = this.store;
+
+    // Tastatur-Verschieben
+    if (this.keys.size) {
+      const v = (PAN_SPEED * dt) / cam.zoom;
+      if (this.keys.has('arrowleft') || this.keys.has('a')) cam.scrollX -= v;
+      if (this.keys.has('arrowright') || this.keys.has('d')) cam.scrollX += v;
+      if (this.keys.has('arrowup') || this.keys.has('w')) cam.scrollY -= v;
+      if (this.keys.has('arrowdown') || this.keys.has('s')) cam.scrollY += v;
+    }
+
+    this.sim.update(dt);
+    this.chunks.update();
+    this.overlays.update();
+    this.audio.update();
+    this.drawOutline();
+
+    // Sprites
+    const zoom = cam.zoom;
+    const extra = Phaser.Math.Clamp(1 / zoom, 1, 3);
+    const sel = store.selection;
+    this.selRing.setVisible(false);
+    const t = this.time.now / 1000;
+    const running = store.state.speed > 0;
+    for (const m of store.state.machines) {
+      const img = this.machineSprites.get(m.id);
+      if (!img) continue;
+      const length = spriteLength(MACHINES[m.type].sprite);
+      const s = (length / img.width) * extra;
+      const active = m.status !== 'bereit' && running;
+      // leichtes Rütteln bei der Fahrt, stärker bei der Feldarbeit
+      const shake = active ? Math.sin(t * (m.status === 'arbeit' ? 26 : 16) + m.parkSlot) * (m.status === 'arbeit' ? 0.022 : 0.01) : 0;
+      img.setPosition(m.x, m.y).setRotation(m.heading + shake).setScale(s);
+      if (sel?.type === 'machine' && sel.id === m.id) {
+        this.selRing.setVisible(true).setPosition(m.x, m.y).setRotation(m.heading).setScale((length / img.width) * extra * 1.25);
+      }
+      const beacon = this.beacons.get(m.id);
+      const off = beaconOffset(MACHINES[m.type].sprite);
+      if (beacon && off) {
+        beacon.setVisible(m.status !== 'bereit');
+        if (m.status !== 'bereit') {
+          const k = s;
+          const c = Math.cos(m.heading), sn = Math.sin(m.heading);
+          beacon.setPosition(m.x + (off[0] * c - off[1] * sn) * k, m.y + (off[0] * sn + off[1] * c) * k);
+          beacon.setScale((18 / beacon.width) * extra);
+          beacon.setAlpha(running ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7)) : 0.6);
+        }
+      }
+    }
+    this.hofFlag.setScale((24 / this.hofFlag.height) * extra);
+
+    // Beschriftungen konstant groß
+    if (zoom !== this.lastScale) {
+      this.lastScale = zoom;
+      for (const l of this.labels) {
+        l.text.setScale(1 / zoom);
+        l.text.setVisible(zoom >= l.minZoom);
+      }
+      for (const s of this.stationIcons) {
+        s.img.setScale(STATION_PX / s.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);
+        s.label.setScale(1 / zoom).setPosition(s.x, s.y + (STATION_PX / 2 + 2) / zoom).setVisible(zoom >= STATION_LABEL_MIN_ZOOM);
+      }
+      for (const b of this.badges) {
+        b.img.setScale(BADGE_PX / b.img.width / zoom).setPosition(b.fx + b.dx / zoom, b.fy).setVisible(zoom >= BADGE_MIN_ZOOM);
+      }
+    }
+
+    this.camSaveAcc += dt;
+    if (this.camSaveAcc >= 1) {
+      this.camSaveAcc = 0;
+      this.saveCamera();
+    }
+  }
+}

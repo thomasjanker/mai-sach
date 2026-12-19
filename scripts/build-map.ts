@@ -1,0 +1,486 @@
+// Erzeugt public/map/maisach.json aus OpenStreetMap-Daten (einmalig beim Entwickeln).
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import osmtogeojson from 'osmtogeojson';
+import polygonClipping from 'polygon-clipping';
+import { loadRaw } from './osm-source';
+import { RoadGraph } from '../src/core/roads';
+import type { AreaKind, FieldDef, FieldKind, MapData, Ring } from '../src/core/mapTypes';
+
+const args = process.argv.slice(2);
+const raw = await loadRaw({ offline: args.includes('--offline'), geofabrik: args.includes('--geofabrik') });
+const gj: any = (osmtogeojson as any)(raw, { flatProperties: true });
+const features: any[] = gj.features;
+console.log(`GeoJSON-Features: ${features.length}`);
+
+// ---------- Projektion ----------
+const boundaryFeature = features.find((f) => f.id === 'relation/933500');
+if (!boundaryFeature) throw new Error('Gemeindegrenze (Relation 933500) fehlt');
+type LL = [number, number];
+const boundaryLL: LL[][] = (
+  boundaryFeature.geometry.type === 'Polygon' ? [boundaryFeature.geometry.coordinates[0]] : boundaryFeature.geometry.coordinates.map((p: any) => p[0])
+);
+let bMinLat = Infinity, bMaxLat = -Infinity, bMinLon = Infinity, bMaxLon = -Infinity;
+for (const ring of boundaryLL) {
+  for (const [lon, lat] of ring) {
+    bMinLat = Math.min(bMinLat, lat); bMaxLat = Math.max(bMaxLat, lat);
+    bMinLon = Math.min(bMinLon, lon); bMaxLon = Math.max(bMaxLon, lon);
+  }
+}
+const lat0 = (bMinLat + bMaxLat) / 2;
+const lon0 = (bMinLon + bMaxLon) / 2;
+const KX = 111320 * Math.cos((lat0 * Math.PI) / 180);
+const KY = 110574;
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const px = (lon: number) => (lon - lon0) * KX;
+const py = (lat: number) => (lat0 - lat) * KY;
+
+/** GeoJSON-Ring → flacher Ring in Metern, ohne Schlusspunkt. */
+function projRing(coords: number[][]): Ring {
+  const out: number[] = [];
+  const n = coords.length;
+  const closed = n > 1 && coords[0]![0] === coords[n - 1]![0] && coords[0]![1] === coords[n - 1]![1];
+  const end = closed ? n - 1 : n;
+  for (let i = 0; i < end; i++) out.push(r1(px(coords[i]![0]!)), r1(py(coords[i]![1]!)));
+  return out;
+}
+function projLine(coords: number[][]): Ring {
+  const out: number[] = [];
+  for (const c of coords) out.push(r1(px(c[0]!)), r1(py(c[1]!)));
+  return out;
+}
+
+interface Poly { ring: Ring; holes: Ring[] }
+function polysOf(geom: any): Poly[] {
+  if (geom.type === 'Polygon') return [{ ring: projRing(geom.coordinates[0]), holes: geom.coordinates.slice(1).map(projRing) }];
+  if (geom.type === 'MultiPolygon')
+    return geom.coordinates.map((p: any) => ({ ring: projRing(p[0]), holes: p.slice(1).map(projRing) }));
+  return [];
+}
+
+// ---------- Geometrie ----------
+function ringArea(r: Ring): number {
+  let a = 0;
+  const n = r.length / 2;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    a += r[2 * i]! * r[2 * j + 1]! - r[2 * j]! * r[2 * i + 1]!;
+  }
+  return a / 2;
+}
+function polyAreaM2(p: Poly): number {
+  let a = Math.abs(ringArea(p.ring));
+  for (const h of p.holes) a -= Math.abs(ringArea(h));
+  return a;
+}
+function centroid(r: Ring): [number, number] {
+  const n = r.length / 2;
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const cr = r[2 * i]! * r[2 * j + 1]! - r[2 * j]! * r[2 * i + 1]!;
+    a += cr;
+    cx += (r[2 * i]! + r[2 * j]!) * cr;
+    cy += (r[2 * i + 1]! + r[2 * j + 1]!) * cr;
+  }
+  if (Math.abs(a) < 1e-6) {
+    let sx = 0, sy = 0;
+    for (let i = 0; i < n; i++) { sx += r[2 * i]!; sy += r[2 * i + 1]!; }
+    return [sx / n, sy / n];
+  }
+  return [cx / (3 * a), cy / (3 * a)];
+}
+function bboxOf(r: Ring): [number, number, number, number] {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (let i = 0; i < r.length; i += 2) {
+    a = Math.min(a, r[i]!); c = Math.max(c, r[i]!);
+    b = Math.min(b, r[i + 1]!); d = Math.max(d, r[i + 1]!);
+  }
+  return [a, b, c, d];
+}
+function pip(r: Ring, x: number, y: number): boolean {
+  let inside = false;
+  const n = r.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = r[2 * i]!, yi = r[2 * i + 1]!, xj = r[2 * j]!, yj = r[2 * j + 1]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function segDist2(px_: number, py_: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 === 0 ? 0 : ((px_ - ax) * dx + (py_ - ay) * dy) / l2;
+  t = Math.max(0, Math.min(1, t));
+  const qx = ax + t * dx - px_, qy = ay + t * dy - py_;
+  return qx * qx + qy * qy;
+}
+
+const boundary: Ring[] = boundaryLL.map(projRing);
+const inBoundary = (x: number, y: number) => boundary.some((r) => pip(r, x, y));
+let bbMinX = Infinity, bbMinY = Infinity, bbMaxX = -Infinity, bbMaxY = -Infinity;
+for (const r of boundary) {
+  const [a, b, c, d] = bboxOf(r);
+  bbMinX = Math.min(bbMinX, a); bbMinY = Math.min(bbMinY, b); bbMaxX = Math.max(bbMaxX, c); bbMaxY = Math.max(bbMaxY, d);
+}
+const bounds = { minX: Math.floor(bbMinX - 300), minY: Math.floor(bbMinY - 300), maxX: Math.ceil(bbMaxX + 300), maxY: Math.ceil(bbMaxY + 300) };
+
+// ---------- Straßengraph (aus Rohdaten, wegen OSM-Knoten-IDs) ----------
+const EXCL_GRAPH = new Set(['motorway', 'motorway_link', 'footway', 'path', 'steps', 'cycleway', 'bridleway', 'pedestrian', 'corridor', 'proposed', 'construction', 'platform', 'elevator', 'bus_stop', 'raceway']);
+const rawNodes = new Map<number, [number, number]>();
+for (const e of raw.elements) if (e.type === 'node') rawNodes.set(e.id, [e.lat, e.lon]);
+const gIndex = new Map<number, number>();
+const gNodes: number[] = [];
+const gEdgesRaw: number[] = [];
+function gNode(id: number): number {
+  let i = gIndex.get(id);
+  if (i === undefined) {
+    const ll = rawNodes.get(id);
+    if (!ll) return -1;
+    i = gNodes.length / 2;
+    gIndex.set(id, i);
+    gNodes.push(r1(px(ll[1])), r1(py(ll[0])));
+  }
+  return i;
+}
+for (const e of raw.elements) {
+  if (e.type !== 'way' || !e.tags?.highway) continue;
+  if (EXCL_GRAPH.has(e.tags.highway) || e.tags.area === 'yes') continue;
+  let prev = -1;
+  for (const id of e.nodes as number[]) {
+    const cur = gNode(id);
+    if (cur < 0) { prev = -1; continue; }
+    if (prev >= 0 && prev !== cur) gEdgesRaw.push(prev, cur);
+    prev = cur;
+  }
+}
+// größte Zusammenhangskomponente
+const nAll = gNodes.length / 2;
+const uf = new Int32Array(nAll).map((_, i) => i);
+const find = (a: number): number => { while (uf[a] !== a) { uf[a] = uf[uf[a]!]!; a = uf[a]!; } return a; };
+for (let i = 0; i < gEdgesRaw.length; i += 2) uf[find(gEdgesRaw[i]!)] = find(gEdgesRaw[i + 1]!);
+const compSize = new Map<number, number>();
+for (let i = 0; i < nAll; i++) compSize.set(find(i), (compSize.get(find(i)) ?? 0) + 1);
+let bigRoot = -1, bigSize = 0;
+for (const [r, s] of compSize) if (s > bigSize) { bigSize = s; bigRoot = r; }
+const remap = new Int32Array(nAll).fill(-1);
+const graph = { nodes: [] as number[], edges: [] as number[] };
+for (let i = 0; i < nAll; i++) {
+  if (find(i) !== bigRoot) continue;
+  remap[i] = graph.nodes.length / 2;
+  graph.nodes.push(gNodes[2 * i]!, gNodes[2 * i + 1]!);
+}
+const edgeSeen = new Set<number>();
+const NN = graph.nodes.length / 2;
+for (let i = 0; i < gEdgesRaw.length; i += 2) {
+  const a = remap[gEdgesRaw[i]!]!, b = remap[gEdgesRaw[i + 1]!]!;
+  if (a < 0 || b < 0) continue;
+  const key = Math.min(a, b) * NN + Math.max(a, b);
+  if (edgeSeen.has(key)) continue;
+  edgeSeen.add(key);
+  graph.edges.push(a, b);
+}
+const rg = new RoadGraph(graph);
+console.log(`Graph: ${NN} Knoten, ${graph.edges.length / 2} Kanten`);
+
+// ---------- Linien ----------
+const MAJOR = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link']);
+const MINOR = new Set(['tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'road']);
+const PATH = new Set(['footway', 'path', 'cycleway', 'bridleway', 'pedestrian', 'steps']);
+const roads: MapData['roads'] = [];
+const waterways: MapData['waterways'] = [];
+const railways: MapData['railways'] = [];
+for (const f of features) {
+  const p = f.properties ?? {};
+  if (f.geometry.type !== 'LineString') continue;
+  if (p.highway) {
+    const h = p.highway as string;
+    const cls = MAJOR.has(h) ? 'major' : MINOR.has(h) ? 'minor' : h === 'service' ? 'service' : h === 'track' ? 'track' : PATH.has(h) ? 'path' : null;
+    if (!cls) continue;
+    const road: MapData['roads'][number] = { cls, pts: projLine(f.geometry.coordinates) };
+    if (p.name) road.name = p.name;
+    roads.push(road);
+  } else if (p.waterway) {
+    const w = p.waterway as string;
+    const cls = w === 'river' ? 'river' : w === 'stream' || w === 'canal' ? 'stream' : w === 'ditch' ? 'ditch' : null;
+    if (!cls) continue;
+    const ww: MapData['waterways'][number] = { cls, pts: projLine(f.geometry.coordinates) };
+    if (p.name) ww.name = p.name;
+    waterways.push(ww);
+  } else if (p.railway === 'rail') {
+    railways.push({ pts: projLine(f.geometry.coordinates) });
+  }
+}
+// Benannte Straßensegmente für street-Zuordnung
+const namedSegs: { name: string; ax: number; ay: number; bx: number; by: number }[] = [];
+for (const r of roads) {
+  if (!r.name || r.cls === 'path') continue;
+  for (let i = 0; i + 3 < r.pts.length; i += 2)
+    namedSegs.push({ name: r.name, ax: r.pts[i]!, ay: r.pts[i + 1]!, bx: r.pts[i + 2]!, by: r.pts[i + 3]! });
+}
+function nearestStreet(x: number, y: number): string | undefined {
+  let best = Infinity, name: string | undefined;
+  for (const s of namedSegs) {
+    const d = segDist2(x, y, s.ax, s.ay, s.bx, s.by);
+    if (d < best) { best = d; name = s.name; }
+  }
+  return name;
+}
+
+// ---------- Flächen / Gebäude ----------
+function areaKindOf(p: any): AreaKind | null {
+  switch (p.landuse) {
+    case 'residential': return 'residential';
+    case 'commercial': case 'retail': return 'commercial';
+    case 'industrial': return 'industrial';
+    case 'farmyard': return 'farmyard';
+    case 'farmland': return 'farmland';
+    case 'meadow': return 'meadow';
+    case 'grass': case 'village_green': case 'allotments': return 'grass';
+    case 'forest': return 'forest';
+    case 'orchard': return 'orchard';
+    case 'cemetery': return 'cemetery';
+    case 'basin': case 'reservoir': return 'water';
+    case 'recreation_ground': return 'park';
+  }
+  switch (p.natural) {
+    case 'wood': return 'forest';
+    case 'water': return 'water';
+    case 'wetland': return 'wetland';
+    case 'scrub': return 'grass';
+  }
+  switch (p.leisure) {
+    case 'park': return 'park';
+    case 'pitch': case 'sports_centre': return 'sport';
+  }
+  return null;
+}
+
+// Hof zuerst: Farmyards und Dorfknoten
+const farmyards: { id: string; poly: Poly; cx: number; cy: number }[] = [];
+for (const f of features) {
+  if (f.properties?.landuse !== 'farmyard') continue;
+  polysOf(f.geometry).forEach((poly, i) => {
+    const [cx, cy] = centroid(poly.ring);
+    farmyards.push({ id: f.id + '#' + i, poly, cx, cy });
+  });
+}
+const villageNode = features.find((f) => f.properties?.place === 'village' && f.properties?.name === 'Maisach');
+if (!villageNode) throw new Error('place=village Maisach nicht gefunden');
+const vx = px(villageNode.geometry.coordinates[0]), vy = py(villageNode.geometry.coordinates[1]);
+farmyards.sort((a, b) => Math.hypot(a.cx - vx, a.cy - vy) - Math.hypot(b.cx - vx, b.cy - vy));
+const hofYard = farmyards[0];
+if (!hofYard) throw new Error('Kein Hof (landuse=farmyard) gefunden');
+const hof = { ring: hofYard.poly.ring, x: r1(hofYard.cx), y: r1(hofYard.cy), node: rg.nearestNode(hofYard.cx, hofYard.cy) };
+console.log(`Hof: ${hofYard.id} bei (${hof.x}, ${hof.y}), ${(Math.hypot(hof.x - vx, hof.y - vy)).toFixed(0)} m vom Dorfzentrum`);
+
+const farmyardBoxes = farmyards.map((f) => ({ ring: f.poly.ring, bb: bboxOf(f.poly.ring) }));
+function inFarmyard(x: number, y: number): boolean {
+  return farmyardBoxes.some((f) => x >= f.bb[0] && x <= f.bb[2] && y >= f.bb[1] && y <= f.bb[3] && pip(f.ring, x, y));
+}
+
+const buildings: MapData['buildings'] = [];
+const areas: MapData['areas'] = [];
+const BLD_CHURCH = new Set(['church', 'chapel']);
+const BLD_FARM = new Set(['farm', 'barn', 'farm_auxiliary', 'stable', 'cowshed']);
+const BLD_IND = new Set(['industrial', 'commercial', 'retail', 'warehouse']);
+const BLD_HOUSE = new Set(['house', 'detached', 'residential', 'apartments', 'semidetached_house', 'terrace']);
+
+interface Cand { id: string; kind: FieldKind; poly: Poly; fromMulti: boolean }
+const candidates: Cand[] = [];
+const FIELD_OF = (p: any): FieldKind | null =>
+  p.landuse === 'farmland' ? 'acker' : p.landuse === 'meadow' ? 'wiese' : p.landuse === 'forest' || p.natural === 'wood' ? 'wald' : null;
+
+for (const f of features) {
+  const p = f.properties ?? {};
+  if (f.geometry.type !== 'Polygon' && f.geometry.type !== 'MultiPolygon') continue;
+  if (p.building && p.building !== 'no') {
+    for (const poly of polysOf(f.geometry)) {
+      if (poly.ring.length < 6) continue;
+      const b = p.building as string;
+      let kind: MapData['buildings'][number]['kind'] = 'other';
+      const [cx, cy] = centroid(poly.ring);
+      if (BLD_CHURCH.has(b)) kind = 'church';
+      else if (BLD_FARM.has(b) || inFarmyard(cx, cy)) kind = 'farm';
+      else if (BLD_IND.has(b)) kind = 'industrial';
+      else if (BLD_HOUSE.has(b)) kind = 'house';
+      buildings.push({ kind, ring: poly.ring });
+    }
+    continue;
+  }
+  if (p.highway) continue;
+  const fk = FIELD_OF(p);
+  const polys = polysOf(f.geometry);
+  if (fk) {
+    const prefix = String(f.id).startsWith('relation') ? 'r' : 'w';
+    const osmId = String(f.id).split('/')[1];
+    polys.forEach((poly) => {
+      if (poly.ring.length < 6) return;
+      candidates.push({ id: prefix + osmId, kind: fk, poly, fromMulti: polys.length > 1 });
+    });
+    continue;
+  }
+  const ak = areaKindOf(p);
+  if (!ak) continue;
+  for (const poly of polys) {
+    if (poly.ring.length < 6) continue;
+    const a: MapData['areas'][number] = { kind: ak, ring: poly.ring };
+    if (poly.holes.length) a.holes = poly.holes;
+    areas.push(a);
+  }
+}
+
+// ---------- Felder ----------
+const AREA_KIND_OF_FIELD: Record<FieldKind, AreaKind> = { acker: 'farmland', wiese: 'meadow', wald: 'forest' };
+const CELL_M = 300;
+const MAX_HA = 20;
+const MIN_HA = 0.3;
+
+function toPC(poly: Poly): any {
+  const close = (r: Ring) => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < r.length; i += 2) out.push([r[i]!, r[i + 1]!]);
+    out.push([r[0]!, r[1]!]);
+    return out;
+  };
+  return [close(poly.ring), ...poly.holes.map(close)];
+}
+function fromPC(mp: any): Poly[] {
+  const flat = (r: [number, number][]): Ring => {
+    const out: number[] = [];
+    for (let i = 0; i < r.length - 1; i++) out.push(r1(r[i]![0]), r1(r[i]![1]));
+    return out;
+  };
+  return mp.map((p: any) => ({ ring: flat(p[0]), holes: p.slice(1).map(flat) }));
+}
+function slice(poly: Poly): Poly[] {
+  const [minX, minY, maxX, maxY] = bboxOf(poly.ring);
+  const out: Poly[] = [];
+  const subject = toPC(poly);
+  for (let gx = Math.floor(minX / CELL_M); gx * CELL_M < maxX; gx++) {
+    for (let gy = Math.floor(minY / CELL_M); gy * CELL_M < maxY; gy++) {
+      const x0 = gx * CELL_M, y0 = gy * CELL_M;
+      try {
+        const res = polygonClipping.intersection(subject, [[[x0, y0], [x0 + CELL_M, y0], [x0 + CELL_M, y0 + CELL_M], [x0, y0 + CELL_M], [x0, y0]]]);
+        out.push(...fromPC(res));
+      } catch {
+        return [poly];
+      }
+    }
+  }
+  return out.length ? out : [poly];
+}
+
+interface Piece { id: string; kind: FieldKind; poly: Poly; ha: number; cx: number; cy: number }
+const pieces: Piece[] = [];
+const idCount = new Map<string, number>();
+const multiCounter = new Map<string, number>();
+for (const c of candidates) {
+  const [cx, cy] = centroid(c.poly.ring);
+  const addArea = (poly: Poly) => {
+    const a: MapData['areas'][number] = { kind: AREA_KIND_OF_FIELD[c.kind], ring: poly.ring };
+    if (poly.holes.length) a.holes = poly.holes;
+    areas.push(a);
+  };
+  if (!inBoundary(cx, cy)) { addArea(c.poly); continue; }
+  const ha0 = polyAreaM2(c.poly) / 10000;
+  const parts = ha0 > MAX_HA ? slice(c.poly) : [c.poly];
+  const needSuffix = c.fromMulti || parts.length > 1;
+  for (const part of parts) {
+    const ha = polyAreaM2(part) / 10000;
+    if (part.ring.length < 6 || ha <= 0) continue;
+    if (ha < MIN_HA) { addArea(part); continue; }
+    let id = c.id;
+    if (needSuffix) {
+      const n = (multiCounter.get(c.id) ?? 0) + 1;
+      multiCounter.set(c.id, n);
+      id = `${c.id}-${n}`;
+    }
+    const dup = idCount.get(id) ?? 0;
+    idCount.set(id, dup + 1);
+    if (dup > 0) id = `${id}~${dup}`;
+    const [pcx, pcy] = centroid(part.ring);
+    pieces.push({ id, kind: c.kind, poly: part, ha, cx: pcx, cy: pcy });
+  }
+}
+
+function accessNode(ring: Ring): number {
+  let best = Infinity, bestNode = -1;
+  const n = ring.length / 2;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const ax = ring[2 * i]!, ay = ring[2 * i + 1]!, bx = ring[2 * j]!, by = ring[2 * j + 1]!;
+    const len = Math.hypot(bx - ax, by - ay);
+    const steps = Math.max(1, Math.ceil(len / 25));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+      const nn = rg.nearestNode(x, y);
+      const d = Math.hypot(rg.nodeX(nn) - x, rg.nodeY(nn) - y);
+      if (d < best) { best = d; bestNode = nn; }
+    }
+  }
+  return bestNode;
+}
+
+const fields: FieldDef[] = [];
+for (const kind of ['acker', 'wiese', 'wald'] as FieldKind[]) {
+  const label = kind === 'acker' ? 'Acker' : kind === 'wiese' ? 'Wiese' : 'Wald';
+  const list = pieces.filter((p) => p.kind === kind).sort((a, b) => Math.hypot(a.cx - hof.x, a.cy - hof.y) - Math.hypot(b.cx - hof.x, b.cy - hof.y));
+  list.forEach((p, i) => {
+    const def: FieldDef = {
+      id: p.id, kind, name: `${label} Nr. ${i + 1}`, ring: p.poly.ring,
+      areaHa: Math.round(p.ha * 100) / 100, cx: r1(p.cx), cy: r1(p.cy), bbox: bboxOf(p.poly.ring), node: accessNode(p.poly.ring),
+    };
+    const street = nearestStreet(p.cx, p.cy);
+    if (street) def.street = street;
+    if (p.poly.holes.length) def.holes = p.poly.holes;
+    fields.push(def);
+  });
+}
+
+const startCands = fields
+  .filter((f) => f.kind === 'acker' && f.areaHa >= 2 && f.areaHa <= 12)
+  .sort((a, b) => Math.hypot(a.cx - hof.x, a.cy - hof.y) - Math.hypot(b.cx - hof.x, b.cy - hof.y));
+if (startCands.length < 2) throw new Error('Weniger als 2 Startfelder');
+const startFieldIds: [string, string] = [startCands[0]!.id, startCands[1]!.id];
+
+// ---------- Orte ----------
+const places: MapData['places'] = [];
+for (const f of features) {
+  const p = f.properties ?? {};
+  if (f.geometry.type !== 'Point' || !p.place || !p.name) continue;
+  places.push({ name: p.name, kind: p.place, x: r1(px(f.geometry.coordinates[0])), y: r1(py(f.geometry.coordinates[1])) });
+}
+
+// ---------- Tankstellen ----------
+// Adresse fehlt in OSM bei der BK-Tankstelle; laut Betreiberseite (benzin-kontor.de/BK/maisach): Hauptstraße 9, 82216 Maisach.
+const STATION_ADDRESS_FALLBACK: Record<string, string> = { 'node/339285325': 'Hauptstraße 9, 82216 Maisach' };
+const stations: MapData['stations'] = [];
+for (const f of features) {
+  const p = f.properties ?? {};
+  if (f.geometry.type !== 'Point' || p.amenity !== 'fuel') continue;
+  const x = px(f.geometry.coordinates[0]), y = py(f.geometry.coordinates[1]);
+  const street = p['addr:street'] ? `${p['addr:street']} ${p['addr:housenumber'] ?? ''}`.trim() + `, ${p['addr:postcode'] ?? ''} ${p['addr:city'] ?? ''}`.replace(/^, $/, '') : '';
+  stations.push({
+    name: p.brand ?? p.name ?? 'Tankstelle',
+    address: STATION_ADDRESS_FALLBACK[String(f.id)] ?? street.trim(),
+    x: r1(x), y: r1(y), node: rg.nearestNode(x, y),
+  });
+}
+if (stations.length !== 3) throw new Error(`Erwartet 3 Tankstellen, gefunden: ${stations.length}`);
+stations.forEach((s) => console.log(`Tankstelle ${s.name}: ${s.address} (${s.x}, ${s.y}), Knoten ${s.node}`));
+
+const map: MapData = {
+  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations,
+  fields, graph, hof, startFieldIds,
+};
+
+const count = (k: FieldKind) => fields.filter((f) => f.kind === k).length;
+if (fields.length < 500) throw new Error(`Nur ${fields.length} Felder (<500)`);
+mkdirSync('public/map', { recursive: true });
+writeFileSync('public/map/maisach.json', JSON.stringify(map));
+const size = statSync('public/map/maisach.json').size;
+console.log(`Felder: ${fields.length} (Acker ${count('acker')}, Wiese ${count('wiese')}, Wald ${count('wald')})`);
+console.log(`Areas ${areas.length}, Gebäude ${buildings.length}, Straßen ${roads.length}, Gewässer ${waterways.length}, Orte ${places.length}`);
+console.log(`Graph: ${NN} Knoten, ${graph.edges.length / 2} Kanten; Datei ${(size / 1e6).toFixed(2)} MB`);
+console.log(`Startfelder: ${startFieldIds.join(', ')} (${startCands[0]!.areaHa} ha, ${startCands[1]!.areaHa} ha)`);

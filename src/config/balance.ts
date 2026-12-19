@@ -1,0 +1,66 @@
+// Alle Spielwerte zentral. Nichts davon anderswo hartkodieren.
+export const DAY_SECONDS = 10; // 1 Spieltag = 10 s Echtzeit bei 1×
+export const DAYS_PER_MONTH = 30; // 12 Monate, Spieljahr = 360 Tage = 60 min
+export const START_DAY = 60; // 1. März, Jahr 1
+export const START_MONEY = 30000;
+export const LANE_SPACING = 15; // m, Spurabstand bei Feldarbeit
+export const LEASE_DAYS = 720; // Pachtdauer/Verlängerung: 2 Spieljahre
+export const LEASE_WARN_DAYS = 30;
+export const RENT_PER_HA_YEAR = { acker: 400, wiese: 250, wald: 150 };
+export const DISPO_LIMIT = -20000; // Kontostand-Untergrenze für Saatgutkauf und Pachtzahlung
+export const SELL_FACTOR = 0.5; // Maschinenverkauf zu 50 % des Kaufpreises
+export const OVERRIPE_AFTER_DAYS = 60; // so lange nach Reife voller Ertrag
+export const OVERRIPE_DECAY_DAYS = 60; // danach linearer Abfall über diese Dauer
+export const OVERRIPE_MIN_FACTOR = 0.3; // Ertrag sinkt höchstens auf 30 %
+export const HARVEST_REMINDER_DAYS = 50; // Erinnerung 10 Tage vor Beginn des Verlusts
+
+export type CropId = 'weizen' | 'gerste' | 'raps' | 'mais';
+export const CROPS: Record<
+  CropId,
+  { name: string; sowMonths: number[]; growDays: number; seedPricePerHa: number; yieldT: number; pricePerT: number; ripeColor: string; planColor: string }
+> = {
+  weizen: { name: 'Weizen', sowMonths: [8, 9], growDays: 300, seedPricePerHa: 120, yieldT: 7.5, pricePerT: 220, ripeColor: '#e2c25a', planColor: '#d9962b' },
+  gerste: { name: 'Gerste', sowMonths: [2, 3], growDays: 120, seedPricePerHa: 100, yieldT: 6.5, pricePerT: 200, ripeColor: '#ead57f', planColor: '#9ccb62' },
+  raps: { name: 'Raps', sowMonths: [7, 8], growDays: 330, seedPricePerHa: 150, yieldT: 3.8, pricePerT: 450, ripeColor: '#f2e23a', planColor: '#f4d41c' },
+  mais: { name: 'Mais', sowMonths: [3, 4], growDays: 150, seedPricePerHa: 200, yieldT: 10, pricePerT: 200, ripeColor: '#5f8f3a', planColor: '#d4682d' },
+}; // Monate 0-basiert (0 = Januar)
+export const MONTHS_PER_YEAR = 12;
+export const CROP_IDS = Object.keys(CROPS) as CropId[];
+
+export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, pricePerT: 150 };
+export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldFm: 100, pricePerFm: 60 };
+
+export type ActionId = 'saeen' | 'ernten' | 'maehen' | 'abholzen';
+export type MachineTypeId =
+  | 'traktor_saat_klein'
+  | 'traktor_saat_gross'
+  | 'maehdrescher_klein'
+  | 'maehdrescher_gross'
+  | 'traktor_maehwerk_klein'
+  | 'traktor_maehwerk'
+  | 'harvester_klein'
+  | 'harvester';
+export const MACHINES: Record<
+  MachineTypeId,
+  { name: string; price: number; action: ActionId; haPerDay: number; roadSpeed: number; costPerDay: number; sprite: string; tank: number; fuelPerKm: number }
+> = {
+  traktor_saat_klein: { name: 'Kleiner Traktor mit Sämaschine', price: 45000, action: 'saeen', haPerDay: 1.0, roadSpeed: 60, costPerDay: 40, sprite: 'traktor_klein', tank: 80, fuelPerKm: 1.8 },
+  traktor_saat_gross: { name: 'Großer Traktor mit Sämaschine', price: 140000, action: 'saeen', haPerDay: 3.0, roadSpeed: 50, costPerDay: 110, sprite: 'traktor_gross', tank: 200, fuelPerKm: 4.5 },
+  maehdrescher_klein: { name: 'Kleiner Mähdrescher', price: 120000, action: 'ernten', haPerDay: 1.0, roadSpeed: 45, costPerDay: 90, sprite: 'maehdrescher_klein', tank: 220, fuelPerKm: 5 },
+  maehdrescher_gross: { name: 'Großer Mähdrescher', price: 320000, action: 'ernten', haPerDay: 3.0, roadSpeed: 40, costPerDay: 220, sprite: 'maehdrescher_gross', tank: 400, fuelPerKm: 9 },
+  traktor_maehwerk_klein: { name: 'Kleiner Traktor mit Mähwerk', price: 22000, action: 'maehen', haPerDay: 1.0, roadSpeed: 55, costPerDay: 20, sprite: 'traktor_maehwerk_klein', tank: 50, fuelPerKm: 1.2 },
+  traktor_maehwerk: { name: 'Großer Traktor mit Mähwerk', price: 38000, action: 'maehen', haPerDay: 2.0, roadSpeed: 60, costPerDay: 35, sprite: 'traktor_maehwerk', tank: 80, fuelPerKm: 1.8 },
+  harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, action: 'abholzen', haPerDay: 0.2, roadSpeed: 30, costPerDay: 80, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
+  harvester: { name: 'Großer Forst-Harvester', price: 210000, action: 'abholzen', haPerDay: 0.4, roadSpeed: 35, costPerDay: 150, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
+};
+/** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */
+export const FUEL_WORK_FACTOR = 2;
+export const FUEL_PRICE_PER_L = 1.8;
+export const REFUEL_SECONDS = 3;
+
+export const MACHINE_IDS = Object.keys(MACHINES) as MachineTypeId[];
+
+/** Arbeitsgeschwindigkeit im Feld in m/s (Echtzeit bei 1×). */
+export function workSpeed(type: MachineTypeId): number {
+  return (MACHINES[type].haPerDay * 10000) / DAY_SECONDS / LANE_SPACING;
+}

@@ -1,7 +1,7 @@
-import { MACHINES, START_DAY, START_MONEY } from '../config/balance';
+import { START_DAY, START_MONEY } from '../config/balance';
 import { newFieldState } from './fields';
 import type { MapData } from './mapTypes';
-import { parkPosition } from './sim';
+import { createMachine } from './sim';
 import type { GameState } from './types';
 
 export function createNewGame(map: MapData): GameState {
@@ -11,8 +11,6 @@ export function createNewGame(map: MapData): GameState {
   s1.sownAt = -120; // reif am 1. Juli (Tag 180)
   const s2 = newFieldState(START_DAY);
   const name1 = map.fields.find((f) => f.id === f1)?.name ?? 'Acker Nr. 1';
-  const [p0x, p0y] = parkPosition(map.hof, 0);
-  const [p1x, p1y] = parkPosition(map.hof, 1);
   return {
     version: 1,
     day: START_DAY,
@@ -24,14 +22,16 @@ export function createNewGame(map: MapData): GameState {
     seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0 },
     fields: { [f1]: s1, [f2]: s2 },
     machines: [
-      { id: 'm1', type: 'traktor_saat_klein', x: p0x, y: p0y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: 0, fuel: MACHINES.traktor_saat_klein.tank, tankStop: null, tankLeft: 0 },
-      { id: 'm2', type: 'maehdrescher_klein', x: p1x, y: p1y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: 1, fuel: MACHINES.maehdrescher_klein.tank, tankStop: null, tankLeft: 0 },
+      createMachine('traktor_saat_klein', 'm1', 0, map),
+      createMachine('maehdrescher_klein', 'm2', 1, map),
+      createMachine('traktor_anhaenger', 'm3', 2, map), // gratis zum Start
     ],
-    nextMachineId: 3,
+    storage: { mais: 0, duenger: 0 },
+    nextMachineId: 4,
     mail: [
       {
         id: 1, day: START_DAY, read: false,
-        text: `Willkommen auf deinem Hof in Maisach! Dein Weizen auf ${name1} wird im Juli reif. Gerste kannst du im März und April säen.`,
+        text: `Willkommen auf deinem Hof in Maisach! Dein Weizen auf ${name1} wird im Juli reif. Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Mais aus dem Lager zur Biogasanlage und bringt Dünger zurück.`,
       },
     ],
     nextMailId: 2,

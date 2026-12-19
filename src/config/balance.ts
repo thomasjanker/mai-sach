@@ -4,8 +4,7 @@ export const DAYS_PER_MONTH = 30; // 12 Monate, Spieljahr = 360 Tage = 60 min
 export const START_DAY = 60; // 1. März, Jahr 1
 export const START_MONEY = 30000;
 export const LANE_SPACING = 15; // m, Spurabstand bei Feldarbeit
-export const LEASE_DAYS = 720; // Pachtdauer/Verlängerung: 2 Spieljahre
-export const LEASE_WARN_DAYS = 30;
+export const LEASE_YEAR_DAYS = 360; // Pachtjahr = Spieljahr; Jahrespacht und Kündigungstermin
 export const RENT_PER_HA_YEAR = { acker: 400, wiese: 250, wald: 150 };
 export const DISPO_LIMIT = -20000; // Kontostand-Untergrenze für Saatgutkauf und Pachtzahlung
 export const SELL_FACTOR = 0.5; // Maschinenverkauf zu 50 % des Kaufpreises
@@ -30,7 +29,7 @@ export const CROP_IDS = Object.keys(CROPS) as CropId[];
 export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, pricePerT: 150 };
 export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldFm: 100, pricePerFm: 60 };
 
-export type ActionId = 'saeen' | 'ernten' | 'maehen' | 'abholzen';
+export type ActionId = 'saeen' | 'ernten' | 'maehen' | 'abholzen' | 'duengen' | 'transport';
 export type MachineTypeId =
   | 'traktor_saat_klein'
   | 'traktor_saat_gross'
@@ -39,24 +38,33 @@ export type MachineTypeId =
   | 'traktor_maehwerk_klein'
   | 'traktor_maehwerk'
   | 'harvester_klein'
-  | 'harvester';
+  | 'harvester'
+  | 'traktor_anhaenger';
 export const MACHINES: Record<
   MachineTypeId,
-  { name: string; price: number; action: ActionId; haPerDay: number; roadSpeed: number; costPerDay: number; sprite: string; tank: number; fuelPerKm: number }
+  { name: string; price: number; actions: ActionId[]; haPerDay: number; roadSpeed: number; sprite: string; tank: number; fuelPerKm: number; loadT?: number }
 > = {
-  traktor_saat_klein: { name: 'Kleiner Traktor mit Sämaschine', price: 45000, action: 'saeen', haPerDay: 1.0, roadSpeed: 60, costPerDay: 40, sprite: 'traktor_klein', tank: 80, fuelPerKm: 1.8 },
-  traktor_saat_gross: { name: 'Großer Traktor mit Sämaschine', price: 140000, action: 'saeen', haPerDay: 3.0, roadSpeed: 50, costPerDay: 110, sprite: 'traktor_gross', tank: 200, fuelPerKm: 4.5 },
-  maehdrescher_klein: { name: 'Kleiner Mähdrescher', price: 120000, action: 'ernten', haPerDay: 1.0, roadSpeed: 45, costPerDay: 90, sprite: 'maehdrescher_klein', tank: 220, fuelPerKm: 5 },
-  maehdrescher_gross: { name: 'Großer Mähdrescher', price: 320000, action: 'ernten', haPerDay: 3.0, roadSpeed: 40, costPerDay: 220, sprite: 'maehdrescher_gross', tank: 400, fuelPerKm: 9 },
-  traktor_maehwerk_klein: { name: 'Kleiner Traktor mit Mähwerk', price: 22000, action: 'maehen', haPerDay: 1.0, roadSpeed: 55, costPerDay: 20, sprite: 'traktor_maehwerk_klein', tank: 50, fuelPerKm: 1.2 },
-  traktor_maehwerk: { name: 'Großer Traktor mit Mähwerk', price: 38000, action: 'maehen', haPerDay: 2.0, roadSpeed: 60, costPerDay: 35, sprite: 'traktor_maehwerk', tank: 80, fuelPerKm: 1.8 },
-  harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, action: 'abholzen', haPerDay: 0.2, roadSpeed: 30, costPerDay: 80, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
-  harvester: { name: 'Großer Forst-Harvester', price: 210000, action: 'abholzen', haPerDay: 0.4, roadSpeed: 35, costPerDay: 150, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
+  traktor_saat_klein: { name: 'Kleiner Traktor mit Sämaschine', price: 45000, actions: ['saeen'], haPerDay: 1.0, roadSpeed: 60, sprite: 'traktor_klein', tank: 80, fuelPerKm: 1.8 },
+  traktor_saat_gross: { name: 'Großer Traktor mit Sämaschine', price: 140000, actions: ['saeen'], haPerDay: 3.0, roadSpeed: 50, sprite: 'traktor_gross', tank: 200, fuelPerKm: 4.5 },
+  maehdrescher_klein: { name: 'Kleiner Mähdrescher', price: 120000, actions: ['ernten'], haPerDay: 1.0, roadSpeed: 45, sprite: 'maehdrescher_klein', tank: 220, fuelPerKm: 5 },
+  maehdrescher_gross: { name: 'Großer Mähdrescher', price: 320000, actions: ['ernten'], haPerDay: 3.0, roadSpeed: 40, sprite: 'maehdrescher_gross', tank: 400, fuelPerKm: 9 },
+  traktor_maehwerk_klein: { name: 'Kleiner Traktor mit Mähwerk', price: 22000, actions: ['maehen'], haPerDay: 1.0, roadSpeed: 55, sprite: 'traktor_maehwerk_klein', tank: 50, fuelPerKm: 1.2 },
+  traktor_maehwerk: { name: 'Großer Traktor mit Mähwerk', price: 38000, actions: ['maehen'], haPerDay: 2.0, roadSpeed: 60, sprite: 'traktor_maehwerk', tank: 80, fuelPerKm: 1.8 },
+  harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
+  harvester: { name: 'Großer Forst-Harvester', price: 210000, actions: ['abholzen'], haPerDay: 0.4, roadSpeed: 35, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
+  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport', 'duengen'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12 },
 };
 /** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */
 export const FUEL_WORK_FACTOR = 2;
 export const FUEL_PRICE_PER_L = 1.8;
 export const REFUEL_SECONDS = 3;
+
+/** Dünger und Mais: Düngergabe je ha, Ertragsbonus, Gärrest-Abgabe der Biogasanlage (begrenzt je Anlieferung). */
+export const FERT_PER_HA = 1; // t Dünger je ha
+export const FERT_YIELD_BONUS = 1.25;
+export const FERT_PER_T_MAIS = 0.5; // t Dünger je angelieferter t Mais
+export const FERT_MAX_PER_DELIVERY = 5; // t Dünger höchstens je Anlieferung
+export const MAIS_DELIVERY_PRICE_PER_T = 200; // € je t Mais an der Biogasanlage
 
 export const MACHINE_IDS = Object.keys(MACHINES) as MachineTypeId[];
 

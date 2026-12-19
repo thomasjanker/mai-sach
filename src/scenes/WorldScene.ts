@@ -6,7 +6,7 @@ import { MACHINES } from '../config/balance';
 import type { FieldDef } from '../core/mapTypes';
 import { save } from '../core/save';
 import { Simulation } from '../core/sim';
-import type { GameStore } from '../core/store';
+import { biogasTarget, type GameStore } from '../core/store';
 import type { GameApi, SfxName } from '../game';
 import { ChunkManager } from '../render/chunks';
 import { MapRenderer } from '../render/drawMap';
@@ -36,6 +36,7 @@ export class WorldScene extends Phaser.Scene {
   private beacons = new Map<string, Phaser.GameObjects.Image>();
   private badges: { img: Phaser.GameObjects.Image; fx: number; fy: number; dx: number }[] = [];
   private badgeSig = '';
+  private biogasIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   private stationIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   private selRing!: Phaser.GameObjects.Image;
   private hofFlag!: Phaser.GameObjects.Image;
@@ -238,6 +239,18 @@ export class WorldScene extends Phaser.Scene {
       this.audio.sfx('select');
       return;
     }
+    const plant = store.map.biogas.find((b) => Math.hypot(b.x - wx, b.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
+    if (plant) {
+      const sel = store.selection;
+      if (sel?.type === 'machine') {
+        const ev = p.event as MouseEvent;
+        this.api.onActionRequest?.(sel.id, biogasTarget(plant.id), ev.clientX, ev.clientY);
+      } else {
+        store.select({ type: 'biogas', id: plant.id });
+        this.audio.sfx('select');
+      }
+      return;
+    }
     const field = this.fieldAt(wx, wy);
     if (field) {
       const sel = store.selection;
@@ -267,6 +280,11 @@ export class WorldScene extends Phaser.Scene {
       const img = this.add.image(s.x, s.y, 'tankstelle').setDepth(37);
       const label = this.add.text(s.x, s.y, `Tankstelle ${s.name}`, style(16)).setOrigin(0.5, 0).setDepth(50);
       this.stationIcons.push({ img, label, x: s.x, y: s.y });
+    }
+    for (const b of this.store.map.biogas) {
+      const img = this.add.image(b.x, b.y, 'biogas').setDepth(37);
+      const label = this.add.text(b.x, b.y, b.label, style(16)).setOrigin(0.5, 0).setDepth(50);
+      this.biogasIcons.push({ img, label, x: b.x, y: b.y });
     }
     const hof = this.store.map.hof;
     const t = this.add.text(hof.x, hof.y + 8, 'Dein Hof', style(18)).setOrigin(0.5, 0).setDepth(50);
@@ -407,6 +425,10 @@ export class WorldScene extends Phaser.Scene {
       for (const l of this.labels) {
         l.text.setScale(1 / zoom);
         l.text.setVisible(zoom >= l.minZoom);
+      }
+      for (const b of this.biogasIcons) {
+        b.img.setScale(STATION_PX / b.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);
+        b.label.setScale(1 / zoom).setPosition(b.x, b.y + (STATION_PX / 2 + 2) / zoom).setVisible(zoom >= STATION_LABEL_MIN_ZOOM);
       }
       for (const s of this.stationIcons) {
         s.img.setScale(STATION_PX / s.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);

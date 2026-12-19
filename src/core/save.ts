@@ -1,6 +1,6 @@
 import { MACHINES } from '../config/balance';
 import { emptyPlan } from './fields';
-import { parkPosition } from './sim';
+import { createMachine, parkPosition } from './sim';
 import type { MapData } from './mapTypes';
 import type { GameState } from './types';
 
@@ -44,10 +44,31 @@ export function load(map?: MapData): GameState | null {
     m.fuel ??= MACHINES[m.type].tank;
     m.tankStop ??= null;
     m.tankLeft ??= 0;
+    // Spielstände vor Lager und Transport
+    m.cargo ??= { mais: 0, duenger: 0 };
+    m.autoDeliver ??= false;
+    m.deliverTo = Array.isArray(m.deliverTo) ? m.deliverTo : map?.biogas.map((b) => b.id) ?? [];
+    m.lastDelivery ??= null;
+    const job = m.job as (typeof m.job & { seedReserved?: number }) | null;
+    if (job && job.seedReserved !== undefined) {
+      job.reserved = job.seedReserved;
+      delete job.seedReserved;
+    }
+  }
+  const hadStorage = !!state.storage;
+  state.storage ??= { mais: 0, duenger: 0 };
+  for (const m of state.mail) {
+    // Pachten laufen nicht mehr aus: alte Verlängerungs-Hinweise entfallen
+    if ((m.action as string | undefined) === 'verlaengern') delete m.action;
+    delete (m as { done?: boolean }).done;
   }
   for (const fs of Object.values(state.fields)) {
+    delete (fs as { leasedUntil?: number }).leasedUntil;
+    delete (fs as { warned?: boolean }).warned;
     // Spielstände vor der Automatik kennen diese Felder noch nicht
     fs.assigned ??= {};
+    fs.endsAt ??= null;
+    fs.fertilized ??= false;
     fs.plan = Array.isArray(fs.plan) && fs.plan.length === 12 ? fs.plan : emptyPlan();
     fs.autoWarnDay ??= -9999;
     for (const [action, id] of Object.entries(fs.assigned)) {
@@ -58,11 +79,22 @@ export function load(map?: MapData): GameState | null {
     const known = new Set(map.fields.map((f) => f.id));
     for (const id of Object.keys(state.fields)) if (!known.has(id)) delete state.fields[id];
     for (const m of state.machines) {
-      if (m.job && !known.has(m.job.fieldId)) {
+      if (m.job && m.job.action !== 'transport' && !known.has(m.job.fieldId)) {
         const [x, y] = parkPosition(map.hof, m.parkSlot);
         Object.assign(m, { x, y, status: 'bereit', job: null, path: [], tankStop: null, tankLeft: 0 });
       }
     }
+  }
+  if (map && !hadStorage && !state.machines.some((m) => m.type === 'traktor_anhaenger')) {
+    // Der Traktor mit Anhänger gehört zur Grundausstattung: auch ältere Spielstände bekommen einen
+    const used = new Set(state.machines.map((m) => m.parkSlot));
+    let slot = 0;
+    while (used.has(slot)) slot++;
+    state.machines.push(createMachine('traktor_anhaenger', `m${state.nextMachineId++}`, slot, map));
+    state.mail.unshift({
+      id: state.nextMailId++, day: state.day, read: false,
+      text: 'Neu auf dem Hof: ein Traktor mit Anhänger, gratis. Er fährt Mais aus dem neuen Lager zur Biogasanlage und bringt Dünger zurück. Mais bringt beim Ernten kein Geld mehr, er wird erst an der Biogasanlage bezahlt.',
+    });
   }
   return state;
 }

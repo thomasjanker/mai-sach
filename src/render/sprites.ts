@@ -209,6 +209,35 @@ interface HarvesterLook {
   rim: string;
 }
 
+/** Traktor mit Anhänger: vorn der Traktor, dahinter eine Kippmulde mit Maisladung. */
+const trailerTractor: Painter = (rc, w, h, ctx) => {
+  const cy = h / 2;
+  halo(ctx, 2, 3, w - 4, h - 6);
+  // Anhänger (links), Deichsel zum Traktor
+  rc.line(w * 0.4, cy, w * 0.52, cy, { stroke: INK, strokeWidth: 3, roughness: 0.3, seed: 60 });
+  tire(rc, ctx, w * 0.06, 1, w * 0.2, h * 0.18, '#3c7dd9', 'top', 61);
+  tire(rc, ctx, w * 0.06, h - 1 - h * 0.18, w * 0.2, h * 0.18, '#3c7dd9', 'bottom', 62);
+  tire(rc, ctx, w * 0.27, 1, w * 0.2, h * 0.18, '#3c7dd9', 'top', 63);
+  tire(rc, ctx, w * 0.27, h - 1 - h * 0.18, w * 0.2, h * 0.18, '#3c7dd9', 'bottom', 64);
+  box(rc, w * 0.02, cy - h * 0.34, w * 0.44, h * 0.68, '#5a8fd0', 65);
+  box(rc, w * 0.05, cy - h * 0.27, w * 0.38, h * 0.54, '#f0cd5c', 66, 0.9); // Maisladung
+  ctx.save();
+  ctx.strokeStyle = '#c9a032';
+  ctx.lineWidth = 1.2;
+  for (let x = w * 0.08; x < w * 0.42; x += 4) {
+    ctx.beginPath();
+    ctx.moveTo(x, cy - h * 0.22);
+    ctx.lineTo(x + 2, cy + h * 0.22);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Traktor (rechts) aus dem gemeinsamen Zeichner
+  ctx.save();
+  ctx.translate(w * 0.48, 0);
+  tractor({ body: '#2b8fd9', stripe: '#f8f4e6', rim: '#f4f1e8', rear: 'maeh', rearWide: 0 })(rc, w * 0.52, h, ctx);
+  ctx.restore();
+};
+
 const harvester = (look: HarvesterLook): Painter => (rc, w, h, ctx) => {
   const cy = h / 2;
   halo(ctx, 2, 3, w - 4, h - 6);
@@ -263,6 +292,7 @@ const SPRITES: Record<string, SpriteSpec> = {
     w: 96, h: 56, beacon: [96 * 0.58, 28], badge: '#d7bf93', scale: 0.8,
     paint: harvester({ body: '#4c9a4a', crane: '#ffd60a', rim: '#ffd60a' }),
   },
+  traktor_anhaenger: { w: 150, h: 56, beacon: [150 * 0.48 + 78 * 0.27, 28], badge: '#bcd6f0', scale: 1.35, paint: trailerTractor },
   harvester: { w: 112, h: 64, beacon: [112 * 0.58, 32], badge: '#d7bf93', paint: harvester({ body: '#f2b81c', crane: '#ee6a1f', rim: '#d93a2b' }) },
   hof_flagge: {
     w: 48, h: 64,
@@ -299,6 +329,22 @@ export function createSprites(scene: Phaser.Scene): void {
   }
   scene.textures.addCanvas('beacon', makeBeaconGlow());
   scene.textures.addCanvas('tankstelle', makeStationIcon());
+  scene.textures.addCanvas('biogas', makeBiogasIcon());
+}
+
+/** Kartensymbol der Biogasanlage: Fermenter-Kuppel mit Flamme im runden Schild. */
+function makeBiogasIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 70 });
+  rc.arc(32, 44, 34, 30, Math.PI, 2 * Math.PI, true, { fill: '#8bbf4a', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.5, seed: 71 });
+  box(rc, 15, 43, 34, 8, '#8bbf4a', 72, 0.4, 2);
+  rc.polygon([[32, 10], [39, 22], [36, 30], [28, 30], [25, 22]], { fill: '#f08a1c', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.5, seed: 73 });
+  rc.polygon([[32, 18], [35, 24], [33, 29], [30, 29], [29, 24]], { fill: '#ffd23f', fillStyle: 'solid', stroke: 'none', roughness: 0.3, seed: 74 });
+  return canvas;
 }
 
 /** Kartensymbol einer Tankstelle: Zapfsäule im runden Schild. */

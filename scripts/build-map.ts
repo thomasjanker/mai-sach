@@ -470,8 +470,23 @@ for (const f of features) {
 if (stations.length !== 3) throw new Error(`Erwartet 3 Tankstellen, gefunden: ${stations.length}`);
 stations.forEach((s) => console.log(`Tankstelle ${s.name}: ${s.address} (${s.x}, ${s.y}), Knoten ${s.node}`));
 
+// ---------- Biogasanlagen ----------
+// In OSM nicht erfasst. Standorte laut Marktstammdatenregister (Bundesnetzagentur, Datenlizenz Deutschland – Namensnennung 2.0):
+// - „Schwarz Biogas GbR“, Zötzelhofen 5, 82216 Maisach, BHKW-Standort 48,2576 N / 11,2573 E
+// - „Leonbacher Bioenergie“ in Frauenberg (Gemeinde Maisach), Standort 48,228699 N / 11,238017 E (Angabe des Spielers, Register: 48,2290 / 11,2385)
+const BIOGAS_SITES = [
+  { id: 'zoetzelhofen', label: 'Biogasanlage Zötzelhofen', name: 'Schwarz Biogas GbR', address: 'Zötzelhofen 5, 82216 Maisach', lat: 48.2576, lon: 11.2573 },
+  { id: 'frauenberg', label: 'Biogasanlage Frauenberg', name: 'Leonbacher Bioenergie', address: 'Frauenberg, 82216 Maisach', lat: 48.228699, lon: 11.238017 },
+];
+const biogas: MapData['biogas'] = BIOGAS_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const node = rg.nearestNode(x, y);
+  console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
+  return { id: s.id, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
+});
+
 const map: MapData = {
-  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations,
+  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations, biogas,
   fields, graph, hof, startFieldIds,
 };
 

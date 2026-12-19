@@ -27,6 +27,18 @@ export interface Station {
   node: number;
 }
 
+/** Biogasanlagen: nehmen Mais ab und geben Dünger (Gärrest) mit. */
+export interface Biogas {
+  id: string;
+  /** Kurzname für Karte und Listen, z. B. „Biogasanlage Frauenberg“. */
+  label: string;
+  name: string;
+  address: string;
+  x: number;
+  y: number;
+  node: number;
+}
+
 export interface MapData {
   version: 1;
   origin: { lat: number; lon: number };
@@ -39,6 +51,7 @@ export interface MapData {
   railways: { pts: Ring }[];
   places: { name: string; kind: string; x: number; y: number }[];
   stations: Station[];
+  biogas: Biogas[];
   fields: FieldDef[];
   graph: { nodes: number[]; edges: number[] }; // nodes [x,y,...], edges [a,b,...]
   hof: { ring: Ring; x: number; y: number; node: number };

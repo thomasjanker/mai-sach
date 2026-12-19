@@ -1,30 +1,36 @@
 import {
-  CROPS, DISPO_LIMIT, LEASE_DAYS, MACHINES, SELL_FACTOR,
+  CROPS, DISPO_LIMIT, MACHINES, SELL_FACTOR,
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
-import { actionsForKind, emptyPlan, newFieldState, rentPerYear } from './fields';
+import { formatDate } from './clock';
+import { actionsForKind, emptyPlan, leaseYearEnd, newFieldState, rentPerYear } from './fields';
 import { checkPlan } from './plan';
 import { formatEuro } from './format';
-import type { FieldDef, MapData } from './mapTypes';
+import type { Biogas, FieldDef, MapData } from './mapTypes';
 import { RoadGraph } from './roads';
-import { abortJob, parkPosition, startJob } from './sim';
-import type { FieldState, GameState, MailMessage, Result } from './types';
+import { abortJob, createMachine, startJob, startTransport } from './sim';
+import type { FieldState, GameState, MachineState, MailMessage, Result } from './types';
 
-export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'speed' | 'seeds';
+export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'speed' | 'seeds' | 'storage';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
-export type Selection = { type: 'machine' | 'field'; id: string } | null;
+/** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
+export const biogasTarget = (plantId: string): string => `biogas:${plantId}`;
+export const parseBiogasTarget = (target: string): string | null => (target.startsWith('biogas:') ? target.slice(7) : null);
+export type Selection = { type: 'machine' | 'field' | 'biogas'; id: string } | null;
 
 type Listener = (payload?: any) => void;
 
 export class GameStore {
   readonly fieldById = new Map<string, FieldDef>();
+  private readonly plants = new Map<string, Biogas>();
   readonly graph: RoadGraph;
   selection: Selection = null;
   private listeners = new Map<StoreEvent, Set<Listener>>();
 
   constructor(public state: GameState, public map: MapData) {
     for (const f of map.fields) this.fieldById.set(f.id, f);
+    for (const b of map.biogas) this.plants.set(b.id, b);
     this.graph = new RoadGraph(map.graph);
   }
 
@@ -75,8 +81,7 @@ export class GameStore {
     if (fs) {
       fs.owned = true;
       fs.leasedAt = this.state.day;
-      fs.leasedUntil = this.state.day + LEASE_DAYS;
-      fs.warned = false;
+      fs.endsAt = null;
       fs.assigned = {};
       fs.plan = emptyPlan();
     } else {
@@ -87,13 +92,24 @@ export class GameStore {
     return { ok: true };
   }
 
-  renewLease(id: string): Result {
+  /** Pacht zum Ende des laufenden Pachtjahres kündigen; bis dahin bleibt das Feld nutzbar. */
+  cancelLease(id: string): Result {
+    const def = this.fieldById.get(id);
     const fs = this.state.fields[id];
-    if (!fs || !fs.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
-    fs.leasedUntil += LEASE_DAYS;
-    fs.warned = false;
-    for (const m of this.state.mail) if (m.fieldId === id && m.action === 'verlaengern') m.done = true;
-    this.emit('mail');
+    if (!def || !fs?.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
+    if (fs.endsAt !== null) return { ok: false, reason: 'Pacht ist schon gekündigt' };
+    fs.endsAt = leaseYearEnd(fs, this.state.day);
+    this.addMail(`Pacht für ${def.name} gekündigt: Sie endet am ${formatDate(fs.endsAt)}. Bis dahin kannst du das Feld weiter nutzen.`, { fieldId: id, action: 'zeigen' });
+    this.emit('fields', { ids: [id], ownership: false } satisfies FieldsEvent);
+    return { ok: true };
+  }
+
+  /** Kündigung zurücknehmen, solange die Pacht noch läuft. */
+  revokeCancellation(id: string): Result {
+    const fs = this.state.fields[id];
+    if (!fs?.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
+    if (fs.endsAt === null) return { ok: false, reason: 'Pacht ist nicht gekündigt' };
+    fs.endsAt = null;
     this.emit('fields', { ids: [id], ownership: false } satisfies FieldsEvent);
     return { ok: true };
   }
@@ -116,12 +132,8 @@ export class GameStore {
     const used = new Set(this.state.machines.map((m) => m.parkSlot));
     let slot = 0;
     while (used.has(slot)) slot++;
-    const [x, y] = parkPosition(this.map.hof, slot);
     this.state.money -= spec.price;
-    this.state.machines.push({
-      id: `m${this.state.nextMachineId++}`, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot,
-      fuel: spec.tank, tankStop: null, tankLeft: 0,
-    });
+    this.state.machines.push(createMachine(type, `m${this.state.nextMachineId++}`, slot, this.map));
     this.addMail(`${spec.name} wurde auf deinen Hof geliefert.`);
     this.emit('money');
     this.emit('machines');
@@ -154,13 +166,51 @@ export class GameStore {
   }
 
   // ---------- Jobs ----------
-  assignJob(machineId: string, fieldId: string, crop: CropId | null): Result {
-    const r = startJob(this, machineId, fieldId, crop);
+  assignJob(machineId: string, fieldId: string, crop: CropId | null, action?: ActionId): Result {
+    const r = startJob(this, machineId, fieldId, crop, action);
     if (r.ok) {
       this.emit('machines');
       this.emit('seeds');
     }
     return r;
+  }
+  biogasById(id: string): Biogas | undefined {
+    return this.plants.get(id);
+  }
+
+  /** Nächste Anlage der Abwechslung: nach der zuletzt belieferten die nächste ausgewählte, danach wieder von vorn. */
+  nextDeliveryTarget(m: MachineState): Biogas | null {
+    const chosen = this.map.biogas.filter((b) => m.deliverTo.includes(b.id));
+    if (!chosen.length) return null;
+    const last = chosen.findIndex((b) => b.id === m.lastDelivery);
+    return chosen[(last + 1) % chosen.length]!;
+  }
+
+  /** Festlegen, welche Biogasanlagen ein Transporter beliefert (mindestens eine). */
+  setDeliverTargets(machineId: string, ids: string[]): Result {
+    const m = this.state.machines.find((x) => x.id === machineId);
+    if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
+    if (!MACHINES[m.type].actions.includes('transport')) return { ok: false, reason: 'Diese Maschine kann nichts transportieren' };
+    const valid = this.map.biogas.map((b) => b.id).filter((id) => ids.includes(id));
+    if (!valid.length) return { ok: false, reason: 'Mindestens eine Biogasanlage muss ausgewählt sein' };
+    m.deliverTo = valid;
+    this.emit('machines');
+    return { ok: true };
+  }
+
+  /** Mais aus dem Lager zur Biogasanlage fahren (ohne Angabe: abwechselnd nach Einstellung). */
+  startTransport(machineId: string, plantId?: string): Result {
+    return startTransport(this, machineId, plantId);
+  }
+  /** Transport-Maschine fährt Mais aus dem Lager von selbst zur Biogasanlage. */
+  setAutoDeliver(machineId: string, on: boolean): Result {
+    const m = this.state.machines.find((x) => x.id === machineId);
+    if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
+    if (!MACHINES[m.type].actions.includes('transport')) return { ok: false, reason: 'Diese Maschine kann nichts transportieren' };
+    m.autoDeliver = on;
+    this.emit('machines');
+    if (on) dispatchMachine(this, m);
+    return { ok: true };
   }
   cancelJob(machineId: string): Result {
     const r = abortJob(this, machineId);
@@ -180,7 +230,7 @@ export class GameStore {
     if (!actionsForKind(def.kind).includes(action)) return { ok: false, reason: 'Das ist hier nicht möglich' };
     const m = machineId === null ? null : this.state.machines.find((x) => x.id === machineId);
     if (machineId !== null && !m) return { ok: false, reason: 'Maschine nicht gefunden' };
-    if (m && MACHINES[m.type].action !== action) return { ok: false, reason: 'Maschine kann das nicht' };
+    if (m && !MACHINES[m.type].actions.includes(action)) return { ok: false, reason: 'Maschine kann das nicht' };
     if (m) fs.assigned[action] = m.id;
     else delete fs.assigned[action];
     this.emit('fields', { ids: [fieldId], ownership: false } satisfies FieldsEvent);

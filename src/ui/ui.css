@@ -30,7 +30,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
   position: absolute; top: 0; left: 0; right: 0; height: 48px; display: flex; align-items: center; justify-content: space-between;
   padding: 0 16px; border-radius: 0 0 20px 20px / 0 0 12px 12px; gap: 16px; white-space: nowrap;
 }
-#topbar .title { font-size: 26px; font-weight: bold; }
+#topbar .title { font-size: 26px; font-weight: bold; display: flex; align-items: center; gap: 8px; }
+#topbar .crest { height: 36px; width: auto; }
 #topbar .mid, #topbar .right { display: flex; align-items: center; gap: 10px; }
 #topbar .date { min-width: 190px; text-align: center; font-size: 20px; }
 #topbar .money { font-size: 22px; font-weight: bold; min-width: 130px; text-align: right; }
@@ -107,6 +108,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
     repeating-linear-gradient(100deg, #cfdc9a 0 38px, #d9e3a8 38px 76px, #e6dcae 76px 112px, #c7d690 112px 150px);
 }
 #start .card { width: 460px; max-width: 94vw; margin: 24px; padding: 26px 30px 24px; text-align: center; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
+#start .crest-big { display: block; height: 128px; width: auto; margin: 0 auto 8px; filter: drop-shadow(2px 3px 0 rgba(74, 59, 40, 0.25)); }
 #start h1 { margin: 0; font-size: 56px; line-height: 1; }
 #start .sub { margin: 6px 0 22px; color: #8a7d68; }
 #start .menu { display: flex; flex-direction: column; gap: 12px; }
@@ -136,11 +138,38 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #selpanel .plan label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #selpanel .plan select { flex: 1; max-width: 190px; padding: 1px 4px; }
 
+/* Saatgut-Vorrat in der Menüleiste */
+#leftbar .stock { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; margin-top: 2px; font-size: 13px; color: #6a5d48; }
+#leftbar .stock .cell { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+#leftbar .stock i { display: inline-block; width: 9px; height: 9px; border: 1.5px solid #4a3b28; border-radius: 3px; flex: none; }
+#leftbar .stock .cell.short { color: #b8322a; font-weight: bold; }
+#ui button.blink { animation: seedblink 0.9s ease-in-out infinite; border-color: #b8322a; }
+@keyframes seedblink { 0%, 100% { background: #f7f0dc; } 50% { background: #f3a79b; } }
+
+.neg.small { font-size: 14px; }
+#selpanel .leasebox { margin-top: 4px; }
+#selpanel .leasebox .buttons { margin-top: 2px; }
+
+/* Feldübersicht */
+.window td.nowrap { white-space: nowrap; }
+.window .autolist { font-size: 15px; margin-top: 3px; line-height: 1.25; }
+.chip-auto { display: inline-block; padding: 0 8px; border: 1.5px solid #9a9080; border-radius: 10px; color: #8a7d68; font-size: 14px; }
+.chip-auto.on { border-color: #3a7a2a; background: #dff0c8; color: #2d5f20; font-weight: bold; }
+
 /* Fuhrpark */
 .fleetrow { display: flex; gap: 12px; padding: 8px 0; border-top: 1px dotted #c9b99a; }
 .fleetrow:first-child { border-top: 0; }
 .fleetinfo { flex: 1; min-width: 0; }
-.fleethead { display: flex; justify-content: space-between; gap: 8px; }
+.fleethead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.fleethead b { flex: 1; }
+.fleethead button { padding: 0 10px; font-size: 16px; }
+.window canvas.preview.clickable { cursor: pointer; }
 .fleetfields { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
 .fleetfield { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .fleetfield .btnrow { flex: none; }
+
+/* Lager */
+#leftbar .stock.one { grid-template-columns: 1fr; }
+.good { color: #2d6a1f; }
+#selpanel .targets { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+#selpanel .targets .setting { padding: 0; font-size: 16px; }

@@ -1,5 +1,5 @@
 import {
-  CROPS, GRAS, LEASE_DAYS, MACHINES, MONTHS_PER_YEAR, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
+  CROPS, FERT_PER_HA, FERT_YIELD_BONUS, GRAS, LEASE_YEAR_DAYS, MACHINES, MONTHS_PER_YEAR, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { formatMonths, monthOf } from './clock';
@@ -51,24 +51,37 @@ export const emptyPlan = (): (CropId | null)[] => Array<CropId | null>(MONTHS_PE
 
 export function newFieldState(day: number): FieldState {
   return {
-    owned: true, leasedAt: day, leasedUntil: day + LEASE_DAYS, warned: false, reminded: false,
-    crop: null, sownAt: 0, lastCut: -9999, clearedAt: null, lockedBy: null, assigned: {}, plan: emptyPlan(), autoWarnDay: -9999,
+    owned: true, leasedAt: day, endsAt: null, reminded: false,
+    crop: null, sownAt: 0, lastCut: -9999, clearedAt: null, lockedBy: null, fertilized: false, assigned: {}, plan: emptyPlan(), autoWarnDay: -9999,
   };
 }
 
 /** Aufgaben, die auf einem Feld dieser Art möglich sind. */
 export function actionsForKind(kind: FieldDef['kind']): ActionId[] {
-  return kind === 'acker' ? ['saeen', 'ernten'] : kind === 'wiese' ? ['maehen'] : ['abholzen'];
+  return kind === 'acker' ? ['saeen', 'duengen', 'ernten'] : kind === 'wiese' ? ['maehen'] : ['abholzen'];
 }
+
+/** Nächster Jahrestag der Pachtung nach `day`: so lange läuft das aktuelle Pachtjahr. */
+export const leaseYearEnd = (fs: Pick<FieldState, 'leasedAt'>, day: number): number =>
+  fs.leasedAt + LEASE_YEAR_DAYS * (Math.floor((day - fs.leasedAt) / LEASE_YEAR_DAYS) + 1);
 
 export const rentPerYear = (def: FieldDef): number => Math.round(def.areaHa * RENT_PER_HA_YEAR[def.kind]);
 
+/** Dünger steigert den Ertrag des aktuellen Anbaus. */
+export const fertilizerFactor = (fs: Pick<FieldState, 'fertilized'>): number => (fs.fertilized ? FERT_YIELD_BONUS : 1);
+
+/** Erntemenge in t, wenn jetzt geerntet würde. */
+export function harvestTonnes(def: FieldDef, fs: FieldState, day: number): number {
+  if (!fs.crop) return 0;
+  return def.areaHa * CROPS[fs.crop].yieldT * yieldFactor(fs, day) * fertilizerFactor(fs);
+}
+
+/** Erlös beim Ernten, Mähen oder Abholzen. Mais bringt hier nichts: er kommt ins Lager und wird an der Biogasanlage bezahlt. */
 export function revenueFor(def: FieldDef, fs: FieldState, action: ActionId, day: number): number {
   switch (action) {
     case 'ernten': {
-      if (!fs.crop) return 0;
-      const c = CROPS[fs.crop];
-      return Math.round(def.areaHa * c.yieldT * c.pricePerT * yieldFactor(fs, day));
+      if (!fs.crop || fs.crop === 'mais') return 0;
+      return Math.round(harvestTonnes(def, fs, day) * CROPS[fs.crop].pricePerT);
     }
     case 'maehen':
       return Math.round(def.areaHa * GRAS.yieldT * GRAS.pricePerT);
@@ -85,11 +98,11 @@ export type CheckResult = { ok: true } | { ok: false; reason: string };
 
 export function checkAction(
   def: FieldDef, fs: FieldState | undefined, machineType: MachineTypeId, action: ActionId, crop: CropId | null,
-  state: Pick<GameState, 'day' | 'seeds'>,
+  state: Pick<GameState, 'day' | 'seeds' | 'storage'>,
 ): CheckResult {
   if (!fs || !fs.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
-  const kindOk = action === 'maehen' ? def.kind === 'wiese' : action === 'abholzen' ? def.kind === 'wald' : def.kind === 'acker';
-  if (action !== MACHINES[machineType].action || !kindOk) return { ok: false, reason: 'Maschine kann das nicht' };
+  const kindOk = action === 'maehen' ? def.kind === 'wiese' : action === 'abholzen' ? def.kind === 'wald' : action !== 'transport' && def.kind === 'acker';
+  if (!MACHINES[machineType].actions.includes(action) || !kindOk) return { ok: false, reason: 'Maschine kann das nicht' };
   if (fs.lockedBy !== null) return { ok: false, reason: 'Feld wird bereits bearbeitet' };
   const day = state.day;
   switch (action) {
@@ -106,6 +119,17 @@ export function checkAction(
       const st = fieldStage(def, fs, day);
       return st === 'reif' || st === 'ueberreif' ? { ok: true } : { ok: false, reason: 'Noch nicht erntereif' };
     }
+    case 'duengen': {
+      const st = fieldStage(def, fs, day);
+      if (fs.crop === null) return { ok: false, reason: 'Es wächst nichts auf dem Feld' };
+      if (st !== 'gesaet' && st !== 'wachsend') return { ok: false, reason: 'Zu spät zum Düngen' };
+      if (fs.fertilized) return { ok: false, reason: 'Schon gedüngt' };
+      const need = def.areaHa * FERT_PER_HA;
+      if (state.storage.duenger < need) return { ok: false, reason: `Zu wenig Dünger (${de2(state.storage.duenger)} von ${de2(need)} t)` };
+      return { ok: true };
+    }
+    case 'transport':
+      return { ok: false, reason: 'Nicht auf Feldern möglich' };
     case 'maehen':
       return fieldStage(def, fs, day) === 'reif' ? { ok: true } : { ok: false, reason: 'Gras noch nicht mähbereit' };
     case 'abholzen':

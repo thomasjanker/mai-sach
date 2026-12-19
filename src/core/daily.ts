@@ -1,4 +1,4 @@
-import { CROPS, DISPO_LIMIT, HARVEST_REMINDER_DAYS, LEASE_WARN_DAYS, OVERRIPE_AFTER_DAYS } from '../config/balance';
+import { CROPS, DISPO_LIMIT, HARVEST_REMINDER_DAYS, LEASE_YEAR_DAYS, OVERRIPE_AFTER_DAYS } from '../config/balance';
 import { dispatchAll } from './auto';
 import { formatDate } from './clock';
 import { emptyPlan, fieldStage, rentPerYear, ripeDay } from './fields';
@@ -16,6 +16,7 @@ export function endLease(store: GameStore, id: string, text: string): void {
   fs.lockedBy = null;
   fs.assigned = {};
   fs.plan = emptyPlan();
+  fs.endsAt = null;
   store.addMail(text);
   store.emit('fields', { ids: [id], ownership: true });
 }
@@ -29,8 +30,13 @@ export function runDailyTick(store: GameStore, day: number): void {
     const def = store.fieldById.get(id);
     if (!def || !fs.owned) continue;
 
-    // 1. Jahrespacht
-    if (day > fs.leasedAt && (day - fs.leasedAt) % 360 === 0 && day < fs.leasedUntil) {
+    // 1. Gekündigte Pacht endet zum Ende des Pachtjahres, ohne neue Jahrespacht
+    if (fs.endsAt !== null && day >= fs.endsAt) {
+      endLease(store, id, `Pacht für ${def.name} ist beendet. Das Feld gehört wieder der Gemeinde.`);
+      continue;
+    }
+    // Jahrespacht
+    if (day > fs.leasedAt && (day - fs.leasedAt) % LEASE_YEAR_DAYS === 0) {
       const rent = rentPerYear(def);
       if (st.money - rent >= DISPO_LIMIT) {
         st.money -= rent;
@@ -41,17 +47,7 @@ export function runDailyTick(store: GameStore, day: number): void {
         continue;
       }
     }
-    // 2. Warnung
-    if (!fs.warned && day >= fs.leasedUntil - LEASE_WARN_DAYS && day < fs.leasedUntil) {
-      fs.warned = true;
-      store.addMail(`Pacht für ${def.name} läuft am ${formatDate(fs.leasedUntil)} aus.`, { fieldId: id, action: 'verlaengern' });
-    }
-    // 3. Ablauf
-    if (day >= fs.leasedUntil) {
-      endLease(store, id, `Pacht für ${def.name} ist ausgelaufen. Das Feld gehört wieder der Gemeinde.`);
-      continue;
-    }
-    // 4. Verderb-Erinnerung
+    // 2. Verderb-Erinnerung
     if (def.kind === 'acker' && fs.crop && !fs.reminded && day >= ripeDay(fs) + HARVEST_REMINDER_DAYS) {
       fs.reminded = true;
       store.addMail(`Ernte auf ${def.name} dringend: ab ${formatDate(ripeDay(fs) + OVERRIPE_AFTER_DAYS)} sinkt der Ertrag.`, {
@@ -60,7 +56,7 @@ export function runDailyTick(store: GameStore, day: number): void {
     }
   }
 
-  // 5. Stufenwechsel über alle Einträge
+  // 3. Stufenwechsel über alle Einträge
   const changed: string[] = [];
   for (const [id, fs] of Object.entries(st.fields)) {
     const def = store.fieldById.get(id);
@@ -82,7 +78,7 @@ export function runDailyTick(store: GameStore, day: number): void {
   }
   if (changed.length) store.emit('fields', { ids: changed, ownership: false });
 
-  // 6. Konto
+  // 4. Konto
   if (st.money < 0 && !st.overdrawnWarned) {
     st.overdrawnWarned = true;
     store.addMail(
@@ -90,7 +86,7 @@ export function runDailyTick(store: GameStore, day: number): void {
     );
   } else if (st.money >= 0) st.overdrawnWarned = false;
 
-  // 7. Automatik: zugeordnete Maschinen losschicken
+  // 5. Automatik: zugeordnete Maschinen losschicken
   dispatchAll(store);
 
   if (moneyChanged) store.emit('money');

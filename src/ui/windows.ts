@@ -1,8 +1,9 @@
 import {
-  CROPS, CROP_IDS, MACHINES, MACHINE_IDS, type CropId, type MachineTypeId,
+  CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, MACHINES, MACHINE_IDS, MAIS_DELIVERY_PRICE_PER_T,
+  type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
-import { formatDate, formatMonths } from '../core/clock';
-import { fieldStage, rentPerYear } from '../core/fields';
+import { formatDate, formatMonths, monthName } from '../core/clock';
+import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
 import { formatEuro, formatHa } from '../core/format';
 import type { FieldKind } from '../core/mapTypes';
 import { clearSave } from '../core/save';
@@ -18,7 +19,7 @@ export interface WindowContent {
   body: HTMLElement;
   dispose?: () => void;
 }
-export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'rathaus' | 'post' | 'einstellungen' | 'anleitung';
+export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'post' | 'einstellungen' | 'anleitung';
 
 export interface Ctx {
   store: GameStore;
@@ -91,7 +92,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
     buys.push({ btn, price: spec.price });
     tbody.appendChild(el('tr', {},
       el('td', {}, preview),
-      el('td', {}, el('div', {}, spec.name), el('div', { class: 'muted' }, `${ACTION_LABEL[spec.action]} · ${spec.haPerDay} ha/Tag · ${formatEuro(spec.costPerDay)}/Tag Betriebskosten`)),
+      el('td', {}, el('div', {}, spec.name), el('div', { class: 'muted' }, `${spec.actions.map((a) => ACTION_LABEL[a]).join(', ')} · ${spec.haPerDay} ha/Tag · Tank ${spec.tank} l${spec.loadT ? ` · Ladung ${spec.loadT} t` : ''}`)),
       el('td', {}, btn)));
   }
   const refresh = () => {
@@ -111,9 +112,10 @@ export function townHallWindow(ctx: Ctx): WindowContent {
   let filter: FieldKind | 'alle' = 'alle';
   let page = 0;
   const hof = store.map.hof;
+  // Preis aufsteigend, bei gleichem Preis das nähere Feld zuerst
   const sorted = store.map.fields
-    .map((f) => ({ f, d: Math.hypot(f.cx - hof.x, f.cy - hof.y) }))
-    .sort((a, b) => a.d - b.d);
+    .map((f) => ({ f, d: Math.hypot(f.cx - hof.x, f.cy - hof.y), rent: rentPerYear(f) }))
+    .sort((a, b) => a.rent - b.rent || a.d - b.d);
   const msg = el('div', { class: 'err' });
   const content = el('div');
   const body = el('div', {}, content, msg);
@@ -166,16 +168,22 @@ export function townHallWindow(ctx: Ctx): WindowContent {
         const def = store.fieldById.get(id);
         if (!def) continue;
         tb.appendChild(el('tr', {},
-          el('td', {}, def.name),
+          el('td', {}, el('div', {}, def.name), fs.endsAt !== null ? el('div', { class: 'neg small' }, `gekündigt zum ${formatDate(fs.endsAt)}`) : null),
           el('td', { class: 'num' }, `${formatHa(def.areaHa)} ha`),
           el('td', {}, stageLabel(def, fieldStage(def, fs, day), fs)),
-          el('td', {}, `bis ${formatDate(fs.leasedUntil)}`),
+          el('td', { class: 'num' }, `${formatEuro(rentPerYear(def))}/Jahr`),
           el('td', {}, el('div', { class: 'btnrow' },
             button('Zeigen', () => show(id)),
-            button('Verlängern', () => { feedback(ctx, msg, store.renewLease(id)); render(); })))));
+            fs.endsAt !== null
+              ? button('Zurücknehmen', () => { feedback(ctx, msg, store.revokeCancellation(id)); render(); }, { title: 'Kündigung zurücknehmen' })
+              : button('Kündigen', () => {
+                if (!confirm(`Pacht für ${def.name} kündigen? Sie endet am ${formatDate(leaseYearEnd(fs, store.state.day))}. Bis dahin kannst du das Feld weiter nutzen, danach gehört es wieder der Gemeinde. Was dann noch wächst, geht verloren.`)) return;
+                feedback(ctx, msg, store.cancelLease(id));
+                render();
+              })))));
       }
       content.appendChild(owned.length ? el('table', {}, tb) : el('p', {}, 'Du hast noch nichts gepachtet.'));
-      content.appendChild(el('p', { class: 'muted' }, 'Verlängern kostet nichts extra: die Jahrespacht wird weiter am Jahrestag abgebucht.'));
+      content.appendChild(el('p', { class: 'muted' }, 'Die Pacht läuft unbefristet. Die Jahrespacht wird jedes Jahr am Jahrestag der Pachtung abgebucht. Du kannst sie jederzeit zum Ende des Pachtjahres kündigen.'));
     }
   };
   render();
@@ -192,10 +200,8 @@ export function mailWindow(ctx: Ctx): WindowContent {
     if (store.state.mail.length === 0) list.appendChild(el('p', {}, 'Keine Nachrichten.'));
     for (const m of store.state.mail) {
       const btns = el('div', { class: 'btns' });
-      if (m.fieldId && (m.action === 'zeigen' || m.action === 'verlaengern'))
+      if (m.fieldId && m.action === 'zeigen')
         btns.appendChild(button('Zeigen', () => { ctx.closeWindow(); api.showField(m.fieldId!); }));
-      if (m.action === 'verlaengern' && !m.done && m.fieldId)
-        btns.appendChild(button('Verlängern', () => { ctx.api.playSfx('confirm'); store.renewLease(m.fieldId!); }));
       list.appendChild(el('div', { class: 'mail' + (m.read ? '' : ' unread') },
         el('div', { class: 'date' }, formatDate(m.day)), el('div', {}, m.text), btns.childNodes.length ? btns : null));
     }
@@ -232,6 +238,8 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('div', {}, 'Musik: „Soft Piano Emotional 1“ von Tozan (CC0); „First Light Particles“ von Yoiyami (CC0).'),
       el('div', {}, 'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).'),
       el('div', {}, 'Klick- und Benachrichtigungstöne: Kenney „Interface Sounds“ (CC0).'),
+      el('div', {}, 'Wappen der Gemeinde Maisach: Datei „DEU Maisach COA.svg“ von Gliwi auf Wikimedia Commons (gemeinfrei). Inoffizielles Fanprojekt, nicht von der Gemeinde Maisach herausgegeben.'),
+      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0).'),
       el('div', {}, 'Schrift: Patrick Hand (OFL).')));
   append(body, []);
   return { title: 'Einstellungen', body };
@@ -248,6 +256,12 @@ export function fleetWindow(ctx: Ctx): WindowContent {
   const { store, api } = ctx;
   const content = el('div');
   let shownIds = '';
+  const fuelLine = (m: (typeof store.state.machines)[number]): string => {
+    const cargo = m.cargo.mais + m.cargo.duenger > 0
+      ? ` · Ladung: ${m.cargo.mais > 0 ? `${formatHa(m.cargo.mais)} t Mais` : `${formatHa(m.cargo.duenger)} t Dünger`}` : '';
+    const targets = store.map.biogas.filter((b) => m.deliverTo.includes(b.id)).map((b) => b.label.replace('Biogasanlage ', '')).join(' und ');
+    return `Tank: ${fuelText(m)}${cargo}${m.autoDeliver ? ` · liefert Mais automatisch (${targets})` : ''}`;
+  };
   const statusEls = new Map<string, HTMLElement>();
   const fuelEls = new Map<string, HTMLElement>();
 
@@ -270,29 +284,37 @@ export function fleetWindow(ctx: Ctx): WindowContent {
       }
       const status = el('div', { class: 'muted' }, machineStatus(store, m));
       statusEls.set(m.id, status);
-      const fuel = el('div', { class: 'muted' }, `Tank: ${fuelText(m)}`);
+      const fuel = el('div', { class: 'muted' }, fuelLine(m));
       fuelEls.set(m.id, fuel);
       const fields = store.fieldsOfMachine(m.id);
       const list = el('div', { class: 'fleetfields' });
       if (!fields.length) list.appendChild(el('div', { class: 'muted' }, 'Keinem Feld dauerhaft zugeordnet'));
       for (const f of fields) {
         const fs = store.state.fields[f.id]!;
-        const detail = f.kind === 'acker' && ACTION_LABEL[spec.action] === 'Säen'
+        const acts = (Object.entries(fs.assigned) as [ActionId, string][]).filter(([, id]) => id === m.id).map(([a]) => a);
+        const detail = f.kind === 'acker' && acts.includes('saeen')
           ? ` · ${fs.plan.filter((c) => c).length} von 12 Monaten verplant`
           : '';
         list.appendChild(el('div', { class: 'fleetfield' },
-          el('span', {}, `${f.name} (${formatHa(f.areaHa)} ha)${detail}`),
+          el('span', {}, `${f.name} (${formatHa(f.areaHa)} ha, ${acts.map((a) => ACTION_LABEL[a]).join(', ')})${detail}`),
           el('div', { class: 'btnrow' },
             button('Zeigen', () => { ctx.closeWindow(); api.showField(f.id); }),
             button('Lösen', () => {
-              const r = store.assignMachine(f.id, spec.action, null);
-              api.playSfx(r.ok ? 'confirm' : 'error');
+              for (const a of acts) store.assignMachine(f.id, a, null);
+              api.playSfx('confirm');
             }, { title: 'Zuordnung aufheben' }))));
       }
+      /** Zur Detailansicht: Karte auf die Maschine richten und sie auswählen (Auswahlfeld rechts). */
+      const details = () => { ctx.closeWindow(); api.centerOn(m.x, m.y, 1.5); store.select({ type: 'machine', id: m.id }); api.playSfx('select'); };
+      preview.classList.add('clickable');
+      preview.addEventListener('click', details);
       content.appendChild(el('div', { class: 'fleetrow' },
         el('div', {}, preview),
         el('div', { class: 'fleetinfo' },
-          el('div', { class: 'fleethead' }, el('b', {}, machineLabel(m)), el('span', { class: 'muted' }, `${ACTION_LABEL[spec.action]} · ${formatEuro(spec.costPerDay)}/Tag`)),
+          el('div', { class: 'fleethead' },
+            el('b', {}, machineLabel(m)),
+            el('span', { class: 'muted' }, spec.actions.map((a) => ACTION_LABEL[a]).join(' · ')),
+            button('Details', details, { title: 'Maschine auf der Karte zeigen und Details öffnen' })),
           status, fuel, list)));
     }
     for (const s of store.map.stations) {
@@ -313,8 +335,111 @@ export function fleetWindow(ctx: Ctx): WindowContent {
       const e = statusEls.get(m.id);
       if (e) e.textContent = machineStatus(store, m);
       const f = fuelEls.get(m.id);
-      if (f) f.textContent = `Tank: ${fuelText(m)}`;
+      if (f) f.textContent = fuelLine(m);
     }
   };
   return { title: 'Fuhrpark', body: content, dispose: subs(store, [['fields', render], ['machines', refreshStatus]]) };
+}
+
+// ---------------- Feldübersicht ----------------
+/** Alle gepachteten Felder mit Zustand und Angabe, ob und womit sie automatisch bewirtschaftet werden. */
+export function fieldOverviewWindow(ctx: Ctx): WindowContent {
+  const { store, api } = ctx;
+  let filter: 'alle' | 'auto' | 'hand' = 'alle';
+  const content = el('div');
+  const hof = store.map.hof;
+
+  /** Neuzeichnen nie unter einer offenen Auswahlliste weg und bei unverändertem Inhalt gar nicht (schnelle Zeit). */
+  let pending = false;
+  const editing = () => content.contains(document.activeElement) && document.activeElement?.tagName === 'SELECT';
+  const refresh = (force: boolean) => {
+    if (editing()) { pending = true; return; }
+    render(force);
+  };
+  content.addEventListener('change', (e) => (e.target as HTMLElement).blur(), true);
+  content.addEventListener('focusout', () => {
+    if (pending) { pending = false; setTimeout(() => refresh(true), 0); }
+  });
+
+  const render = (force = true) => {
+    const out = el('div');
+    const commit = () => {
+      if (force || out.innerHTML !== content.innerHTML) content.replaceChildren(...out.childNodes);
+    };
+    const day = store.state.day;
+    const rows = Object.entries(store.state.fields)
+      .filter(([, fs]) => fs.owned)
+      .flatMap(([id, fs]) => {
+        const def = store.fieldById.get(id);
+        return def ? [{ def, fs, d: Math.hypot(def.cx - hof.x, def.cy - hof.y) }] : [];
+      })
+      .sort((a, b) => a.d - b.d);
+    const isAuto = (fs: (typeof rows)[number]['fs']) => Object.keys(fs.assigned).length > 0;
+    const autoCount = rows.filter((r) => isAuto(r.fs)).length;
+    out.appendChild(el('p', {}, rows.length
+      ? `${rows.length} ${rows.length === 1 ? 'Feld' : 'Felder'} gepachtet, davon ${autoCount} mit Automatik.`
+      : 'Du hast noch nichts gepachtet. Im Rathaus findest du freie Felder.'));
+    if (!rows.length) return commit();
+    const select = el('select', { onchange: (e: Event) => { filter = (e.target as HTMLSelectElement).value as typeof filter; render(); } },
+      el('option', { value: 'alle' }, 'Alle'), el('option', { value: 'auto' }, 'Mit Automatik'), el('option', { value: 'hand' }, 'Nur von Hand'));
+    select.value = filter;
+    out.appendChild(el('div', { class: 'filters' }, 'Anzeigen:', select));
+
+    const tb = el('tbody');
+    for (const { def, fs } of rows) {
+      if ((filter === 'auto' && !isAuto(fs)) || (filter === 'hand' && isAuto(fs))) continue;
+      const auto = el('div', { class: 'autolist' });
+      for (const action of actionsForKind(def.kind)) {
+        const m = store.state.machines.find((x) => x.id === fs.assigned[action]);
+        auto.appendChild(el('div', {}, el('span', { class: 'muted' }, `${ACTION_LABEL[action]}: `), m ? machineLabel(m) : el('span', { class: 'muted' }, 'von Hand')));
+      }
+      if (def.kind === 'acker') {
+        const plan = fs.plan.flatMap((c, m) => (c ? [`${CROPS[c].name} (${monthName(m).slice(0, 3)})`] : []));
+        auto.appendChild(el('div', { class: plan.length || !fs.assigned.saeen ? 'muted' : 'neg' },
+          plan.length ? `Plan: ${plan.join(', ')}` : fs.assigned.saeen ? 'Kein Anbauplan, es wird nicht gesät' : 'Kein Anbauplan'));
+      }
+      tb.appendChild(el('tr', {},
+        el('td', { class: 'nowrap' }, el('div', {}, def.name), el('div', { class: 'muted' }, `${KIND_LABEL[def.kind]} · ${formatHa(def.areaHa)} ha`),
+          fs.endsAt !== null ? el('div', { class: 'neg small' }, `Pacht endet ${formatDate(fs.endsAt)}`) : null),
+        el('td', {}, stageLabel(def, fieldStage(def, fs, day), fs), fs.fertilized ? el('div', { class: 'good small' }, 'gedüngt') : null),
+        el('td', {}, el('span', { class: 'chip-auto' + (isAuto(fs) ? ' on' : '') }, isAuto(fs) ? 'Automatik' : 'von Hand'), auto),
+        el('td', {}, button('Zeigen', () => { ctx.closeWindow(); api.showField(def.id); }))));
+    }
+    out.appendChild(el('table', {},
+      el('thead', {}, el('tr', {}, el('th', {}, 'Feld'), el('th', {}, 'Zustand'), el('th', {}, 'Bewirtschaftung'), el('th', {}))), tb));
+    commit();
+  };
+
+  render();
+  return { title: 'Feldübersicht', body: content, dispose: subs(store, [['fields', () => refresh(true)], ['day', () => refresh(false)]]) };
+}
+
+// ---------------- Lager ----------------
+/** Lager am Hof (Mais, Dünger) und die Biogasanlage, zu der der Mais muss. */
+export function storageWindow(ctx: Ctx): WindowContent {
+  const { store, api } = ctx;
+  const mais = el('b');
+  const dung = el('b');
+  const refresh = () => {
+    mais.textContent = `${formatHa(store.state.storage.mais)} t`;
+    dung.textContent = `${formatHa(store.state.storage.duenger)} t`;
+  };
+  refresh();
+  const trailers = store.state.machines.filter((m) => MACHINES[m.type].actions.includes('transport')).length;
+  const plants = el('div', { class: 'fleetfields' }, ...store.map.biogas.map((b) =>
+    el('div', { class: 'fleetfield' },
+      el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `${b.name}, ${b.address}`)),
+      el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'biogas', id: b.id }); })))));
+  const body = el('div', {},
+    el('table', {},
+      el('tbody', {},
+        el('tr', {}, el('td', {}, 'Mais'), el('td', { class: 'num' }, mais), el('td', { class: 'muted' }, 'Mais bringt beim Ernten kein Geld, er kommt ins Lager und wird an einer Biogasanlage bezahlt.')),
+        el('tr', {}, el('td', {}, 'Dünger'), el('td', { class: 'num' }, dung), el('td', { class: 'muted' }, `Reicht für ${FERT_PER_HA} t je ha. Gedüngte Felder bringen ${Math.round((FERT_YIELD_BONUS - 1) * 100)} % mehr Ertrag.`)))),
+    el('h3', {}, 'Biogasanlagen'),
+    plants,
+    el('p', {}, `Hier bekommst du ${formatEuro(MAIS_DELIVERY_PRICE_PER_T)} je t Mais. Bei jeder Anlieferung kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, höchstens ${FERT_MAX_PER_DELIVERY} t.`),
+    el('p', { class: 'muted' }, trailers
+      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Im Auswahlfeld des Traktors legst du fest, welche Anlagen er beliefert; sind mehrere gewählt, fährt er abwechselnd. Oder wähle ihn aus und klicke direkt auf eine Anlage.`
+      : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'));
+  return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
 }

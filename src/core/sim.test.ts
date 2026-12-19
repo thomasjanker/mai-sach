@@ -31,8 +31,7 @@ describe('Ernte', () => {
     const money0 = store.state.money;
     runUntil(() => m.status === 'bereit');
     const gain = store.state.money - money0;
-    expect(gain).toBeLessThan(1650);
-    expect(gain).toBeGreaterThan(1650 - 4 * MACHINES.maehdrescher_klein.costPerDay);
+    expect(gain).toBe(1650); // Fahren und Arbeiten kosten nichts, nur das Tanken
     expect(fs.crop).toBeNull();
     expect(fs.lockedBy).toBeNull();
     const [px, py] = parkPosition(store.map.hof, m.parkSlot);
@@ -74,20 +73,30 @@ describe('Pacht', () => {
     expect(store.state.day).toBe(fs.leasedAt + 360);
     expect(store.state.money).toBe(money - 800); // beide Startfelder (je 1 ha)
   });
-  it('Pachtende setzt Feld zurück, Eintrag bleibt', () => {
+  it('Pacht läuft nicht aus: auch Jahre später gehört das Feld noch dir und die Jahrespacht wird abgebucht', () => {
+    const fs = store.state.fields['a1']!;
+    store.state.money = 1e6;
+    store.state.day = fs.leasedAt + 359;
+    for (let i = 0; i < 5 * 360; i++) runDailyTick(store, store.state.day + 1 + i);
+    expect(fs.owned).toBe(true);
+    expect(store.state.mail.filter((m) => m.text.startsWith('Pacht für Acker Nr. 1 bezahlt')).length).toBe(5);
+  });
+  it('Kündigung wegen überzogenem Konto setzt Feld zurück, Eintrag bleibt', () => {
     const fs = store.state.fields['a1']!;
     fs.crop = 'weizen';
-    store.state.day = fs.leasedUntil - 1;
+    store.state.money = -20000;
+    store.state.day = fs.leasedAt + 359;
     store.state.dayFrac = 0.99;
     sim.update(0.2);
     expect(fs.owned).toBe(false);
     expect(fs.crop).toBeNull();
     expect(store.state.fields['a1']).toBe(fs);
   });
-  it('Pachtende bricht laufenden Job ab', () => {
+  it('Kündigung bricht laufenden Job ab', () => {
     const fs = store.state.fields['a2']!;
     store.assignJob('m1', 'a2', 'gerste');
-    store.state.day = fs.leasedUntil - 1;
+    store.state.money = -20000;
+    store.state.day = fs.leasedAt + 359;
     store.state.dayFrac = 0.99;
     sim.update(0.2);
     expect(fs.owned).toBe(false);
@@ -123,7 +132,7 @@ describe('Einkauf/Verkauf', () => {
     expect(store.buyMachine('traktor_maehwerk')).toEqual({ ok: false, reason: 'Nicht genug Geld' });
     store.state.money = 50000;
     expect(store.buyMachine('traktor_maehwerk')).toEqual({ ok: true });
-    expect(store.state.machines.at(-1)!.parkSlot).toBe(2);
+    expect(store.state.machines.at(-1)!.parkSlot).toBe(3); // Slot 2 belegt der Gratis-Traktor mit Anhänger
   });
   it('Verkauf nur am Hof, zu 50 %', () => {
     store.assignJob('m1', 'a2', 'gerste');

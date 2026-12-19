@@ -3,14 +3,16 @@ import type { ActionId, CropId, MachineTypeId } from '../config/balance';
 export interface FieldState {
   owned: boolean;
   leasedAt: number;
-  leasedUntil: number;
-  warned: boolean;
+  /** Tag, an dem die gekündigte Pacht endet (Ende des laufenden Pachtjahres); null = läuft weiter. */
+  endsAt: number | null;
   reminded: boolean; // Ernte-Erinnerung (Verderb) für die aktuelle Frucht verschickt
   crop: CropId | null;
   sownAt: number;
   lastCut: number;
   clearedAt: number | null;
   lockedBy: string | null;
+  /** Gedüngt: der aktuelle Anbau bringt mehr Ertrag. Wird bei Aussaat und Ernte zurückgesetzt. */
+  fertilized: boolean;
   /** Dauerhaft zugeordnete Maschine je Aufgabe; sie fährt automatisch los, sobald die Arbeit möglich ist. */
   assigned: Partial<Record<ActionId, string>>;
   /** Anbauplan: Frucht, die in diesem Monat (0 = Januar) gesät wird, sobald das Feld brach ist; null = noch frei. */
@@ -23,9 +25,11 @@ export interface Job {
   action: ActionId;
   fieldId: string;
   crop: CropId | null;
-  seedReserved: number;
+  reserved: number; // reservierte Menge: Saatgut (ha) oder Dünger (t)
   workTotal: number;
   workDone: number;
+  /** Transport: Kennung der Biogasanlage, zu der gefahren wird. */
+  target?: string;
 }
 
 export type MachineStatus = 'bereit' | 'anfahrt' | 'arbeit' | 'rueckfahrt' | 'zurTankstelle' | 'tankt';
@@ -49,6 +53,10 @@ export interface MachineState {
   job: Job | null;
   path: number[]; // verbleibende Wegpunkte als Tripel [x, y, w, ...]; w = 1 → Segment bis hierher ist Feldarbeit
   parkSlot: number;
+  cargo: { mais: number; duenger: number }; // Ladung des Anhängers in t
+  autoDeliver: boolean; // Mais aus dem Lager automatisch zur Biogasanlage fahren
+  deliverTo: string[]; // Biogasanlagen, die dieser Transporter beliefert; bei mehreren abwechselnd
+  lastDelivery: string | null; // zuletzt belieferte Anlage
   fuel: number; // Liter im Tank
   tankStop: TankStop | null;
   tankLeft: number; // verbleibende Tankzeit in Sekunden
@@ -60,8 +68,7 @@ export interface MailMessage {
   text: string;
   read: boolean;
   fieldId?: string;
-  action?: 'zeigen' | 'verlaengern';
-  done?: boolean;
+  action?: 'zeigen';
 }
 
 export interface GameState {
@@ -73,6 +80,7 @@ export interface GameState {
   totalRevenue: number;
   overdrawnWarned: boolean;
   seeds: Record<CropId, number>;
+  storage: { mais: number; duenger: number }; // Lager am Hof in t
   fields: Record<string, FieldState>; // jemals gepachtete Felder
   machines: MachineState[];
   nextMachineId: number;

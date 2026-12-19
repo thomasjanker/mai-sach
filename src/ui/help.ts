@@ -1,4 +1,4 @@
-import { DISPO_LIMIT, LEASE_DAYS, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
+import { DISPO_LIMIT, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, MAIS_DELIVERY_PRICE_PER_T, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
 import { formatEuro } from '../core/format';
 import { el } from './dom';
 
@@ -9,7 +9,6 @@ const list = (...items: string[]): HTMLElement => el('ul', {}, ...items.map((t) 
 
 /** Inhalt der Anleitung; wird im Startbildschirm und im Spiel verwendet. */
 export function helpContent(): HTMLElement {
-  const years = LEASE_DAYS / 360;
   return el('div', { class: 'help' },
     section('Worum geht es?',
       p('Du bewirtschaftest einen Hof in der Gemeinde Maisach. Pachte Felder, säe und ernte mit deinen Maschinen und verdiene Geld. Mit dem Gewinn kaufst du Saatgut, größere Maschinen und weitere Felder.')),
@@ -22,22 +21,22 @@ export function helpContent(): HTMLElement {
         'Esc schließt Fenster, Menüs und die Auswahl.',
       )),
     section('Felder pachten',
-      p(`Öffne das Rathaus. Dort siehst du alle freien Felder, nach Entfernung zum Hof sortiert. Mit „Zeigen“ springt die Karte hin, „Pachten“ bucht die erste Jahrespacht ab (Acker ${formatEuro(RENT_PER_HA_YEAR.acker)}, Wiese ${formatEuro(RENT_PER_HA_YEAR.wiese)}, Wald ${formatEuro(RENT_PER_HA_YEAR.wald)} je Hektar und Jahr).`),
+      p(`Öffne das Rathaus. Dort siehst du alle freien Felder, nach Pacht aufsteigend sortiert (das günstigste zuerst). Mit „Zeigen“ springt die Karte hin, „Pachten“ bucht die erste Jahrespacht ab (Acker ${formatEuro(RENT_PER_HA_YEAR.acker)}, Wiese ${formatEuro(RENT_PER_HA_YEAR.wiese)}, Wald ${formatEuro(RENT_PER_HA_YEAR.wald)} je Hektar und Jahr).`),
       p('Die Farben zeigen, was ein Grundstück ist: Acker sind ocker bis braun, Wiesen hellgrün, Wald dunkelgrün mit Bäumen. Blau umrandet sind deine eigenen Felder.'),
-      p(`Eine Pacht läuft ${years} Jahre. Vor dem Ablauf bekommst du Post und kannst verlängern. Danach fällt das Feld an die Gemeinde zurück.`)),
+      p('Die Pacht läuft unbefristet. Die Jahrespacht wird jedes Jahr am Jahrestag der Pachtung abgebucht. Du kannst sie jederzeit kündigen: Im Auswahlfeld des Feldes oder im Rathaus unter „Meine Pachten“. Sie endet dann am nächsten Jahrestag der Pachtung, bis dahin kannst du das Feld weiter nutzen, und die Kündigung lässt sich zurücknehmen. Danach fällt das Feld an die Gemeinde zurück und was noch wächst, geht verloren. Auch wenn dein Konto für die Jahrespacht zu weit überzogen ist, wird die Pacht beendet.')),
     section('Säen und ernten',
       list(
-        'Im Saatgut-Laden kaufst du Saatgut je Hektar. Jede Frucht hat ihre eigene Aussaatzeit.',
+        'Im Saatgut-Laden kaufst du Saatgut je Hektar. Jede Frucht hat ihre eigene Aussaatzeit. Der Vorrat steht auf dem Knopf „Saatgut“ im Menü. Der Knopf blinkt rot, wenn ein Feld laut Anbauplan jetzt bestellt werden soll und das Saatgut dafür nicht reicht.',
         'Säen geht nur auf brachen Äckern und nur in der Aussaatzeit. Danach wächst die Frucht, bis sie erntereif ist. Du bekommst Post.',
         'Ernte nicht zu spät: Überreife Frucht bringt weniger Ertrag.',
         'Wiesen kannst du von Mai bis September mähen, Wald lässt sich abholzen und wächst in etwa drei Jahren nach.',
       )),
     section('Maschinen von Hand einsetzen',
       list(
-        'Beim Maschinenhändler kaufst du Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk und Forst-Harvester, jeweils in klein und groß. Auf dem Hof stehen schon ein kleiner Traktor und ein kleiner Mähdrescher.',
+        'Beim Maschinenhändler kaufst du Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk und Forst-Harvester, jeweils in klein und groß. Auf dem Hof stehen schon ein kleiner Traktor, ein kleiner Mähdrescher und ein Traktor mit Anhänger.',
         'Klicke eine Maschine an und danach eines deiner Felder. Es erscheint ein Menü mit den möglichen Aufgaben.',
         'Die Maschine fährt über die Straßen zum Feld, arbeitet Spur für Spur und kehrt danach zum Hof zurück. Mit „Abbrechen“ im Auswahlfeld rechts holst du sie zurück.',
-        `Unterwegs kostet jede Maschine Betriebskosten je Tag. Verkaufen kannst du sie nur am Hof, zum halben Preis (${Math.round(SELL_FACTOR * 100)} %).`,
+        `Fahren und Arbeiten kosten nichts, nur das Tanken. Verkaufen kannst du eine Maschine nur am Hof, zum halben Preis (${Math.round(SELL_FACTOR * 100)} %).`,
       )),
     section('Automatik: Maschinen dauerhaft zuordnen',
       p('Du musst nicht jeden Auftrag selbst vergeben. Wähle ein gepachtetes Feld an. Im Auswahlfeld rechts gibt es den Bereich „Automatik“.'),
@@ -46,10 +45,21 @@ export function helpContent(): HTMLElement {
         'Die Maschine fährt von selbst los, sobald geerntet, gemäht oder abgeholzt werden kann. Gesät wird, sobald ein Acker brach ist und die Aussaatzeit begonnen hat.',
         'Bei Äckern legst du im Anbauplan fest, was gesät wird (Fruchtwechsel). Das Kuchendiagramm hat zwölf Monate: Tippe einen Monat an und wähle die Frucht, die dann gesät wird, sobald das Feld brach ist. Das Feld ist dann gleich bis zur Erntezeit belegt (helle Stücke, E = Erntemonat). Der Plan wiederholt sich jedes Jahr. Freie Monate kannst du jederzeit später verplanen, solange sie nicht von einer anderen Frucht belegt sind.',
         'Das Saatgut musst du selbst kaufen. Fehlt es, bekommst du Post und die Aussaat wartet.',
-        'Im Fuhrpark siehst du alle Maschinen und die Felder, die ihnen zugeordnet sind. Von dort kannst du ein Feld anzeigen oder die Zuordnung lösen.',
+        'Die Feldübersicht listet alle gepachteten Felder mit Zustand und zeigt, welche per Automatik bewirtschaftet werden und von welcher Maschine.',
+        'Im Fuhrpark siehst du alle Maschinen und die Felder, die ihnen zugeordnet sind. Von dort kannst du ein Feld anzeigen oder die Zuordnung lösen. „Details“ (oder ein Klick auf das Bild) springt zur Maschine auf der Karte und öffnet ihr Auswahlfeld.',
         'Zugeordnete Felder tragen auf der Karte ein Symbol der Maschine. Es geht auch über die Maschine: Maschine anklicken, Feld anklicken und im Menü „Dauerhaft“ wählen.',
         'Die Zuordnung hebst du im Auswahlfeld wieder auf („von Hand“).',
       )),
+    section('Mais, Lager und Biogasanlagen',
+      list(
+        'Mais bringt beim Ernten kein Geld. Der Mähdrescher bringt ihn ins Lager am Hof (Knopf „Lager“ im Menü).',
+        `Bezahlt wird der Mais erst an einer Biogasanlage (${formatEuro(MAIS_DELIVERY_PRICE_PER_T)} je Tonne). In Maisach gibt es zwei: in Zötzelhofen und in Frauenberg. Beide sind auf der Karte markiert, im Lager-Fenster stehen Name und Adresse.`,
+        'Dorthin fährt der Traktor mit Anhänger. Einer steht gratis auf dem Hof, weitere gibt es beim Maschinenhändler. Ein Anhänger fasst 12 t.',
+        'Maschine anklicken, dann eine Biogasanlage anklicken: „Mais liefern“. Im Auswahlfeld der Maschine legst du fest, welche Anlagen sie beliefert. Sind mehrere angehakt, fährt sie immer abwechselnd. Mit „Mais automatisch liefern“ fährt sie von selbst, sobald genug im Lager liegt.',
+        `Bei der Anlieferung kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, aber höchstens ${FERT_MAX_PER_DELIVERY} t je Fahrt. Er kommt ins Düngerlager am Hof.`,
+      )),
+    section('Düngen',
+      p(`Der Traktor mit Anhänger bringt Dünger auch auf die Felder: ${FERT_PER_HA} t je Hektar, auf einen Acker, auf dem gerade etwas wächst. Das steigert den Ertrag dieser Ernte um ${Math.round((FERT_YIELD_BONUS - 1) * 100)} %. Wie beim Säen und Ernten geht das von Hand (Traktor anklicken, dann das Feld) oder dauerhaft über „Automatik“ im Auswahlfeld des Feldes („Düngen“).`)),
     section('Tanken',
       p('Jede Maschine hat einen Tank, der beim Fahren und noch stärker bei der Feldarbeit leer wird. Den Füllstand siehst du im Auswahlfeld und im Fuhrpark. Ist der Tank leer, fährt die Maschine von selbst zur nächsten Tankstelle in Maisach, tankt voll und setzt ihre Arbeit an der Stelle fort, wo sie aufgehört hat. Der Kraftstoff kostet Geld. Die Tankstellen sind auf der Karte eingezeichnet und im Fuhrpark aufgelistet.')),
     section('Geld',

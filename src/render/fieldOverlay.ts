@@ -5,7 +5,9 @@ import type { FieldDef } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
 import type { ChunkManager } from './chunks';
 
-const TARGET_COLOR: Record<ActionId, string> = { ernten: '#c9a97a', saeen: '#b8935f', maehen: '#c8d89a', abholzen: '#b59b72' };
+const TARGET_COLOR: Record<ActionId, string> = {
+  ernten: '#c9a97a', saeen: '#b8935f', maehen: '#c8d89a', abholzen: '#b59b72', duengen: '#8a6f3d', transport: '#b8935f',
+};
 const MAX_PX = 1024;
 
 interface Overlay {
@@ -100,7 +102,7 @@ export class FieldOverlays {
         o = undefined;
       }
       if (!o || o.closing) {
-        o = this.create(m.id, def, MACHINES[m.type].action);
+        o = this.create(m.id, def, m.job.action);
         this.overlays.set(m.id, o);
       }
       this.drawTo(o, m.job.workDone);

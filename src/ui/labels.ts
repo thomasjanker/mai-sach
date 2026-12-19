@@ -4,8 +4,12 @@ import type { GameStore } from '../core/store';
 import type { FieldStage, FieldState, MachineState } from '../core/types';
 
 export const KIND_LABEL = { acker: 'Acker', wiese: 'Wiese', wald: 'Wald' } as const;
-export const ACTION_LABEL: Record<ActionId, string> = { saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen' };
-export const ACTION_VERB: Record<ActionId, string> = { saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab' };
+export const ACTION_LABEL: Record<ActionId, string> = {
+  saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen', duengen: 'Düngen', transport: 'Mais liefern',
+};
+export const ACTION_VERB: Record<ActionId, string> = {
+  saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab', duengen: 'Düngt', transport: 'Liefert Mais',
+};
 
 export function stageLabel(def: FieldDef, stage: FieldStage, fs: FieldState | undefined): string {
   const crop = fs?.crop ? ` (${CROPS[fs.crop].name})` : '';
@@ -28,6 +32,10 @@ export const machineName = (type: keyof typeof MACHINES): string => MACHINES[typ
 
 export function machineStatus(store: GameStore, m: MachineState): string {
   const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';
+  const fmt = (v: number) => v.toFixed(1).replace('.', ',');
+  if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo.mais)} t Mais zur ${store.biogasById(m.job.target ?? '')?.label ?? 'Biogasanlage'}`;
+  if (m.status === 'rueckfahrt' && m.cargo.duenger > 0) return `Fährt mit ${fmt(m.cargo.duenger)} t Dünger zum Hof`;
+  if (m.status === 'rueckfahrt' && m.cargo.mais > 0) return `Fährt mit ${fmt(m.cargo.mais)} t Mais zurück zum Hof`;
   switch (m.status) {
     case 'bereit': return 'Bereit am Hof';
     case 'anfahrt': return `Fährt zu ${fname}`;

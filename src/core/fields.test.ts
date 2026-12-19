@@ -38,7 +38,7 @@ describe('Feldzustände', () => {
 });
 
 describe('checkAction', () => {
-  const state = { day: 60, seeds: { weizen: 5, gerste: 0.5, raps: 0, mais: 0 } };
+  const state = { day: 60, seeds: { weizen: 5, gerste: 0.5, raps: 0, mais: 0 }, storage: { mais: 0, duenger: 0 } };
   const fs = newFieldState(60);
   it('Aussaatzeit', () => {
     expect(checkAction(acker, fs, 'traktor_saat_klein', 'saeen', 'weizen', state)).toEqual({

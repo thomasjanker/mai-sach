@@ -49,7 +49,7 @@ describe('Tank', () => {
     expect(m.status).toBe('bereit');
     expect(store.state.fields['a1']!.crop).toBeNull(); // Ernte wurde trotzdem fertig
     expect(m.fuel).toBeGreaterThan(MACHINES.maehdrescher_klein.tank * 0.9);
-    // Tankrechnung wurde bezahlt: mehr Ausgabe als reine Betriebskosten
+    // die Tankrechnung (80 l …) wurde vom Erlös abgezogen
     expect(store.state.money).toBeLessThan(money0 + 1650 - 100);
     expect(store.state.mail.some((x) => x.text.includes('getankt'))).toBe(true);
   });

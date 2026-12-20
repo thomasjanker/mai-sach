@@ -33,6 +33,7 @@ describe('Grundausstattung', () => {
 
 describe('Mais ins Lager', () => {
   it('Mais-Ernte bringt kein Geld, sondern Tonnen im Lager', () => {
+    store.state.machines = store.state.machines.filter((m) => m.id !== 'm3'); // sonst führe der Traktor mit Anhänger den Mais gleich weg
     fieldA1().crop = 'mais';
     fieldA1().sownAt = store.state.day - 150;
     const money = store.state.money;
@@ -56,10 +57,10 @@ describe('Mais ins Lager', () => {
 
 describe('Biogasanlage', () => {
   it('liefert höchstens eine Anhängerladung, bekommt Geld und bringt begrenzt Dünger mit', () => {
-    store.state.storage.mais = 20;
+    store.state.storage.mais = 13;
     expect(store.startTransport('m3')).toEqual({ ok: true });
     expect(machine('m3').cargo.mais).toBe(MACHINES.traktor_anhaenger.loadT);
-    expect(store.state.storage.mais).toBe(8);
+    expect(store.state.storage.mais).toBe(1);
     const money = store.state.money;
     runUntil(() => machine('m3').status === 'bereit');
     expect(store.state.money).toBe(money + 12 * 200);
@@ -84,55 +85,49 @@ describe('Biogasanlage', () => {
   });
 
   it('Abbruch unterwegs: der Mais kommt zurück ins Lager', () => {
-    store.state.storage.mais = 12;
+    store.state.storage.mais = 1.5; // zu wenig, damit die Automatik gleich wieder losfährt
     store.startTransport('m3');
     sim.update(0.5);
     expect(store.cancelJob('m3').ok).toBe(true);
     runUntil(() => machine('m3').status === 'bereit');
-    expect(store.state.storage.mais).toBeCloseTo(12, 6);
+    expect(store.state.storage.mais).toBeCloseTo(1.5, 6);
     expect(store.state.storage.duenger).toBe(0);
     expect(store.state.totalRevenue).toBe(0);
   });
 
+  /** Läuft, bis der Mais verfahren ist, und liefert die Ziele der Fahrten in der Reihenfolge. */
+  const deliveryTargets = (): string[] => {
+    runDailyTick(store, store.state.day);
+    const targets: string[] = [];
+    let last: string | null = null;
+    for (let i = 0; i < 400000 && (store.state.storage.mais > 0 || machine('m3').status !== 'bereit'); i++) {
+      sim.update(0.1);
+      const t = machine('m3').job?.target ?? null;
+      if (t && t !== last) targets.push(t);
+      last = t;
+    }
+    return targets;
+  };
+
   it('mehrere ausgewählte Anlagen werden abwechselnd beliefert', () => {
     expect(machine('m3').deliverTo).toEqual(['nord', 'sued']);
-    store.state.storage.mais = 100;
-    const targets: string[] = [];
-    for (let i = 0; i < 4; i++) {
-      expect(store.startTransport('m3')).toEqual({ ok: true });
-      targets.push(machine('m3').job!.target!);
-      runUntil(() => machine('m3').status === 'bereit');
-    }
-    expect(targets).toEqual(['nord', 'sued', 'nord', 'sued']);
+    store.state.storage.mais = 40; // Fuhren zu 12, 12, 12 und 4 t
+    expect(deliveryTargets()).toEqual(['nord', 'sued', 'nord', 'sued']);
     expect(store.state.mail.some((m) => m.text.includes('an der Biogasanlage Süd abgeliefert'))).toBe(true);
   });
 
   it('nur eine ausgewählte Anlage wird immer beliefert, mindestens eine muss bleiben', () => {
     expect(store.setDeliverTargets('m3', ['sued'])).toEqual({ ok: true });
-    store.state.storage.mais = 100;
-    for (let i = 0; i < 2; i++) {
-      store.startTransport('m3');
-      expect(machine('m3').job!.target).toBe('sued');
-      runUntil(() => machine('m3').status === 'bereit');
-    }
+    store.state.storage.mais = 30;
+    expect(deliveryTargets()).toEqual(['sued', 'sued', 'sued']);
     expect(store.setDeliverTargets('m3', []).ok).toBe(false);
     expect(store.setDeliverTargets('m3', ['gibt-es-nicht']).ok).toBe(false);
     expect(machine('m3').deliverTo).toEqual(['sued']);
     expect(store.setDeliverTargets('m1', ['nord']).ok).toBe(false); // Sämaschine liefert nicht
   });
 
-  it('direkt gewählte Anlage hat Vorrang und setzt die Abwechslung fort', () => {
-    store.state.storage.mais = 100;
-    store.startTransport('m3', 'sued');
-    expect(machine('m3').job!.target).toBe('sued');
-    runUntil(() => machine('m3').status === 'bereit');
-    expect(machine('m3').lastDelivery).toBe('sued');
-    store.startTransport('m3');
-    expect(machine('m3').job!.target).toBe('nord'); // nach sued kommt wieder nord
-  });
-
   it('Abbruch zählt nicht als Lieferung', () => {
-    store.state.storage.mais = 24;
+    store.state.storage.mais = 1.5;
     store.startTransport('m3');
     store.cancelJob('m3');
     runUntil(() => machine('m3').status === 'bereit');
@@ -142,14 +137,12 @@ describe('Biogasanlage', () => {
   });
 
   it('Auto-Lieferung fährt von selbst, sobald genug Mais im Lager liegt', () => {
-    expect(store.setAutoDeliver('m3', true).ok).toBe(true);
     expect(machine('m3').status).toBe('bereit');
     store.state.storage.mais = 30;
     runDailyTick(store, store.state.day);
     expect(machine('m3').status).toBe('anfahrt');
     runUntil(() => store.state.storage.mais === 0 && machine('m3').status === 'bereit', 200000);
     expect(store.state.totalRevenue).toBe(30 * 200);
-    expect(store.setAutoDeliver('m1', true).ok).toBe(false);
   });
 });
 
@@ -207,13 +200,13 @@ describe('alter Spielstand', () => {
     const state = createNewGame(map) as any;
     delete state.storage;
     state.machines = state.machines.filter((m: any) => m.type !== 'traktor_anhaenger');
-    for (const m of state.machines) { delete m.cargo; delete m.autoDeliver; delete m.deliverTo; delete m.lastDelivery; delete m.usage; }
+    for (const m of state.machines) { delete m.cargo; delete m.deliverTo; delete m.lastDelivery; delete m.usage; }
     for (const f of Object.values<any>(state.fields)) delete f.fertilized;
     (globalThis as any).localStorage = { getItem: () => JSON.stringify(state), setItem() {}, removeItem() {} };
     const loaded = load(map)!;
     expect(loaded.storage).toEqual({ mais: 0, duenger: 0 });
     expect(loaded.machines.some((m) => m.type === 'traktor_anhaenger')).toBe(true);
-    expect(loaded.machines.every((m) => m.cargo && m.autoDeliver === false && m.lastDelivery === null)).toBe(true);
+    expect(loaded.machines.every((m) => m.cargo && m.lastDelivery === null)).toBe(true);
     expect(loaded.machines.every((m) => m.deliverTo.join() === 'nord,sued')).toBe(true);
     expect(loaded.machines.every((m) => m.usage.days.length === 0)).toBe(true);
     expect(loaded.fields['a1']!.fertilized).toBe(false);

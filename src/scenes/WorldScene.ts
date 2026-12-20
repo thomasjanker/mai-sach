@@ -6,7 +6,7 @@ import { MACHINES } from '../config/balance';
 import type { FieldDef } from '../core/mapTypes';
 import { save } from '../core/save';
 import { Simulation } from '../core/sim';
-import { biogasTarget, type GameStore } from '../core/store';
+import type { GameStore } from '../core/store';
 import type { GameApi, SfxName } from '../game';
 import { ChunkManager } from '../render/chunks';
 import { MapRenderer } from '../render/drawMap';
@@ -249,14 +249,8 @@ export class WorldScene extends Phaser.Scene {
     }
     const plant = store.map.biogas.find((b) => Math.hypot(b.x - wx, b.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
     if (plant) {
-      const sel = store.selection;
-      if (sel?.type === 'machine') {
-        const ev = p.event as MouseEvent;
-        this.api.onActionRequest?.(sel.id, biogasTarget(plant.id), ev.clientX, ev.clientY);
-      } else {
-        store.select({ type: 'biogas', id: plant.id });
-        this.audio.sfx('select');
-      }
+      store.select({ type: 'biogas', id: plant.id });
+      this.audio.sfx('select');
       return;
     }
     const field = this.fieldAt(wx, wy);

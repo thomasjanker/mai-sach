@@ -16,8 +16,6 @@ import type { FieldState, GameState, MachineState, MailMessage, Result } from '.
 export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'speed' | 'seeds' | 'storage';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
 /** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
-export const biogasTarget = (plantId: string): string => `biogas:${plantId}`;
-export const parseBiogasTarget = (target: string): string | null => (target.startsWith('biogas:') ? target.slice(7) : null);
 export type Selection = { type: 'machine' | 'field' | 'biogas'; id: string } | null;
 
 type Listener = (payload?: any) => void;
@@ -205,19 +203,9 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Mais aus dem Lager zur Biogasanlage fahren (ohne Angabe: abwechselnd nach Einstellung). */
-  startTransport(machineId: string, plantId?: string): Result {
-    return startTransport(this, machineId, plantId);
-  }
-  /** Transport-Maschine fährt Mais aus dem Lager von selbst zur Biogasanlage. */
-  setAutoDeliver(machineId: string, on: boolean): Result {
-    const m = this.state.machines.find((x) => x.id === machineId);
-    if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
-    if (!MACHINES[m.type].actions.includes('transport')) return { ok: false, reason: 'Diese Maschine kann nichts transportieren' };
-    m.autoDeliver = on;
-    this.emit('machines');
-    if (on) dispatchMachine(this, m);
-    return { ok: true };
+  /** Mais aus dem Lager zur nächsten Biogasanlage der Maschine fahren (abwechselnd nach Einstellung). */
+  startTransport(machineId: string): Result {
+    return startTransport(this, machineId);
   }
   cancelJob(machineId: string): Result {
     const r = abortJob(this, machineId);

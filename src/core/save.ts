@@ -49,7 +49,6 @@ export function load(map?: MapData): GameState | null {
     m.tankLeft ??= 0;
     // Spielstände vor Lager und Transport
     m.cargo ??= { mais: 0, duenger: 0 };
-    m.autoDeliver ??= false;
     m.usage ??= emptyUsage();
     m.deliverTo = Array.isArray(m.deliverTo) ? m.deliverTo : map?.biogas.map((b) => b.id) ?? [];
     m.lastDelivery ??= null;

@@ -49,7 +49,7 @@ export function dispatchMachine(store: GameStore, m: MachineState): boolean {
     candidates.sort((a, b) => a.d - b.d);
     for (const c of candidates) if (store.assignJob(m.id, c.id, c.crop, action).ok) return true;
   }
-  if (m.autoDeliver && m.status === 'bereit' && spec.actions.includes('transport') && st.storage.mais >= MIN_AUTO_LOAD_T) {
+  if (m.status === 'bereit' && spec.actions.includes('transport') && st.storage.mais >= MIN_AUTO_LOAD_T) {
     if (store.startTransport(m.id).ok) return true;
   }
   return false;

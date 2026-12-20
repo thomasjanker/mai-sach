@@ -16,8 +16,8 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 - **Säen und ernten:** Saatgut kaufen, zur Aussaatzeit säen, bis zur Erntereife warten und rechtzeitig ernten. Überreife Frucht bringt weniger Ertrag. Wiesen werden gemäht, Wald wird abgeholzt.
 - **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
 - **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für Äcker legst du in einem Kuchendiagramm nach Monaten fest, was gesät wird (Fruchtwechsel). Ein geplanter Monat belegt das Feld gleich bis zur Ernte. Optional gilt der Plan über drei Jahre (Fruchtfolge), jedes Jahr mit eigenem Anbau, reihum wiederholt.
-- **Mais, Lager, Biogasanlage:** Mais bringt beim Ernten kein Geld, er kommt ins Lager am Hof. Ein Traktor mit Anhänger (einer gratis zum Start) fährt ihn zu einer der beiden Biogasanlagen (Zötzelhofen, Frauenberg). Welche er beliefert, stellst du ein, bei mehreren fährt er abwechselnd. Dort gibt es Geld für den Mais und Dünger zum Mitnehmen (begrenzt je Anlieferung). Auf Wunsch fährt er automatisch.
-- **Düngen:** Dünger aus dem Lager bringt den Ertrag eines wachsenden Ackers um 25 % nach oben. Auch das geht von Hand oder per Automatik.
+- **Mais, Lager, Biogasanlage:** Mais bringt beim Ernten kein Geld, er kommt ins Lager am Hof. Ein Traktor mit Anhänger (einer gratis zum Start) fährt ihn zu einer der beiden Biogasanlagen (Zötzelhofen, Frauenberg). Welche er beliefert, stellst du ein, bei mehreren fährt er abwechselnd. Dort gibt es Geld für den Mais und Dünger zum Mitnehmen (begrenzt je Anlieferung). Er fährt von selbst, sobald genug Mais im Lager liegt.
+- **Düngen:** Dünger aus dem Lager bringt den Ertrag eines wachsenden Ackers um 25 % nach oben. Der zugeordnete Traktor mit Anhänger düngt von selbst.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt Mais und Dünger am Hof.
 - **Saatgut:** Der Vorrat steht im Menü. Der Knopf „Saatgut“ blinkt, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
@@ -31,7 +31,7 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 | --- | --- |
 | Karte verschieben | Ziehen mit linker Maustaste, Pfeiltasten oder W A S D |
 | Zoomen | Mausrad, `+` / `−` oder die Knöpfe unten links |
-| Maschine einsetzen | Maschine anklicken, dann ein eigenes Feld anklicken |
+| Maschine einem Feld zuordnen | Maschine anklicken, dann ein eigenes Feld anklicken, „Dauerhaft zuordnen“ |
 | Mais liefern | Traktor mit Anhänger anklicken, dann eine Biogasanlage anklicken |
 | Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Lieferziele des Anhängers | Traktor anklicken, rechts die Anlagen abhaken (mehrere: abwechselnd) |

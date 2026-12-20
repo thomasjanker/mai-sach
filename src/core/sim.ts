@@ -22,7 +22,7 @@ export function createMachine(type: MachineTypeId, id: string, slot: number, hof
   const [x, y] = parkPosition(hof, slot);
   return {
     id, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot, usage: emptyUsage(),
-    cargo: { mais: 0, duenger: 0 }, autoDeliver: false, deliverTo: biogas.map((b) => b.id), lastDelivery: null, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
+    cargo: { mais: 0, duenger: 0 }, deliverTo: biogas.map((b) => b.id), lastDelivery: null, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
   };
 }
 
@@ -143,7 +143,7 @@ export function startJob(store: GameStore, machineId: string, fieldId: string, c
 }
 
 /** Mais aus dem Lager am Hof zur Biogasanlage fahren; zurück bringt die Maschine Dünger mit. */
-export function startTransport(store: GameStore, machineId: string, plantId?: string): Result {
+export function startTransport(store: GameStore, machineId: string): Result {
   const st = store.state;
   const m = st.machines.find((x) => x.id === machineId);
   if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
@@ -151,7 +151,7 @@ export function startTransport(store: GameStore, machineId: string, plantId?: st
   if (!spec.actions.includes('transport')) return { ok: false, reason: 'Diese Maschine kann nichts transportieren' };
   if (m.status !== 'bereit') return { ok: false, reason: 'Maschine ist unterwegs' };
   if (st.storage.mais < 0.05) return { ok: false, reason: 'Kein Mais im Lager' };
-  const plant = plantId ? store.biogasById(plantId) : store.nextDeliveryTarget(m);
+  const plant = store.nextDeliveryTarget(m);
   if (!plant) return { ok: false, reason: 'Keine Biogasanlage ausgewählt' };
   const g = store.graph;
   const a = g.nearestNode(m.x, m.y);

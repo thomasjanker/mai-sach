@@ -1,10 +1,10 @@
 import { CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, MACHINES, MAIS_DELIVERY_PRICE_PER_T, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
-import { actionsForKind, checkAction, fieldStage, harvestTonnes, leaseYearEnd, ripeDay, rentPerYear, revenueFor, yieldFactor } from '../core/fields';
+import { actionsForKind, checkAction, fieldStage, leaseYearEnd, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
 import { formatEuro, formatHa } from '../core/format';
 import { seedShortages } from '../core/auto';
-import { parseBiogasTarget, type GameStore } from '../core/store';
+import type { GameStore } from '../core/store';
 import type { FieldKind } from '../core/mapTypes';
 import type { GameApi } from '../game';
 import { button, el, setClickHook } from './dom';
@@ -295,7 +295,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
           () => done(store.assignMachine(fieldId, action, id || null)), { class: 'opt' + (current === id ? ' sel' : '') });
       box.appendChild(el('div', { class: 'picker' },
         el('div', { class: 'picker-label' }, `${ACTION_LABEL[action]}:`),
-        option('', [el('span', { class: 'opt-name' }, 'von Hand')]),
+        option('', [el('span', { class: 'opt-name' }, action === 'duengen' ? 'von Hand' : 'keine Maschine')]),
         ...machines.map((x) => {
           const n = store.fieldsOfMachine(x.id).length;
           return option(x.id, [
@@ -363,11 +363,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
         sel.appendChild(el('div', {}, `Ladung: ${[m.cargo.mais > 0 ? `${formatHa(m.cargo.mais)} t Mais` : '', m.cargo.duenger > 0 ? `${formatHa(m.cargo.duenger)} t Dünger` : ''].filter(Boolean).join(', ')}`));
       }
       sel.appendChild(el('div', { class: 'muted' }, hauler
-        ? 'Klicke auf eines deiner Felder (Düngen) oder auf eine Biogasanlage (Mais liefern).'
-        : 'Klicke auf eines deiner Felder, um eine Aufgabe zu vergeben.'));
+        ? 'Der Traktor mit Anhänger liefert Mais von selbst. Klicke auf eines deiner Felder, um ihm das Düngen dauerhaft zuzuordnen.'
+        : 'Klicke auf eines deiner Felder, um die Maschine dem Feld dauerhaft zuzuordnen.'));
       if (hauler) {
-        const msg = el('div', { class: 'err' });
-        const next = store.nextDeliveryTarget(m);
         sel.appendChild(el('div', { class: 'targets' },
           el('div', { class: 'muted' }, 'Beliefert (bei mehreren abwechselnd):'),
           ...store.map.biogas.map((b) => el('label', { class: 'setting' },
@@ -380,15 +378,6 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
                 renderSelection();
               },
             }), b.label))));
-        sel.appendChild(el('div', { class: 'buttons' }, button(`Mais liefern${next ? ` nach ${next.label.replace('Biogasanlage ', '')}` : ''} (${formatHa(store.state.storage.mais)} t im Lager)`, () => {
-          const r = store.startTransport(m.id);
-          api.playSfx(r.ok ? 'confirm' : 'error');
-          if (!r.ok) msg.textContent = r.reason;
-        }, { disabled: m.status !== 'bereit' || store.state.storage.mais < 0.05 || !next })));
-        sel.appendChild(el('label', { class: 'setting' },
-          el('input', { type: 'checkbox', checked: m.autoDeliver, onchange: (e: Event) => { const r = store.setAutoDeliver(m.id, (e.target as HTMLInputElement).checked); api.playSfx(r.ok ? 'confirm' : 'error'); } }),
-          'Mais automatisch liefern'));
-        sel.appendChild(msg);
       }
       const btns = el('div', { class: 'buttons' });
       if (m.status === 'anfahrt' || m.status === 'arbeit')
@@ -404,7 +393,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
       sel.append(el('h3', {}, b.label), el('div', {}, b.name), el('div', { class: 'muted' }, b.address),
         el('div', { class: 'row' }, el('span', {}, 'Mais-Preis'), el('span', {}, `${formatEuro(MAIS_DELIVERY_PRICE_PER_T)}/t`)),
         el('div', {}, `Zu jeder Anlieferung gibt es Dünger mit, höchstens ${formatHa(FERT_MAX_PER_DELIVERY)} t.`),
-        el('div', { class: 'muted' }, 'Wähle einen Traktor mit Anhänger und klicke auf die Anlage, um Mais aus dem Lager dorthin zu liefern.'));
+        el('div', { class: 'muted' }, 'Traktoren mit Anhänger bringen Mais aus dem Lager von selbst hierher, wenn du die Anlage im Auswahlfeld des Traktors als Ziel wählst.'));
     } else {
       const def = store.fieldById.get(s.id);
       if (!def) { sel.style.display = 'none'; return; }
@@ -484,86 +473,39 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     if (!m) return;
     const spec = MACHINES[m.type];
     const msg = el('div', { class: 'err' });
-    const busy = m.status !== 'bereit' && m.status !== 'rueckfahrt';
-    let p: HTMLElement;
-    const plantId = parseBiogasTarget(fieldId);
-    if (plantId !== null) {
-      // Ziel Biogasanlage: Mais aus dem Lager dorthin liefern
-      const plant = store.biogasById(plantId);
-      if (!plant) return;
-      p = el('div', { class: 'popup' }, el('h4', {}, plant.label));
-      const why = !spec.actions.includes('transport') ? 'Diese Maschine kann nichts transportieren'
-        : m.status !== 'bereit' ? 'Maschine muss am Hof bereitstehen'
-        : store.state.storage.mais < 0.05 ? 'Kein Mais im Lager' : '';
-      const row = el('div', { class: 'entry' }, button(`Mais liefern (${formatHa(store.state.storage.mais)} t im Lager)`, () => {
-        const r = store.startTransport(m.id, plantId);
-        if (r.ok) { api.playSfx('confirm'); closePopup(); } else { api.playSfx('error'); msg.textContent = r.reason; }
-      }, { disabled: !!why }));
-      if (why) row.appendChild(el('div', { class: 'reason' }, why));
-      p.append(row, msg);
+    const def = store.fieldById.get(fieldId);
+    if (!def) return;
+    const fs = store.state.fields[fieldId];
+    const p = el('div', { class: 'popup' }, el('h4', {}, def.name));
+    if (!fs?.owned) {
+      p.append(el('div', {}, 'Feld gehört dir nicht'),
+        el('div', { class: 'entry' }, button('Im Rathaus pachten', () => {
+          closePopup();
+          store.select({ type: 'field', id: fieldId });
+        })));
     } else {
-      const def = store.fieldById.get(fieldId);
-      if (!def) return;
-      const fs = store.state.fields[fieldId];
-      p = el('div', { class: 'popup' }, el('h4', {}, def.name));
-      if (!fs?.owned) {
-        p.append(el('div', {}, 'Feld gehört dir nicht'),
-          el('div', { class: 'entry' }, button('Im Rathaus pachten', () => {
-            closePopup();
-            store.select({ type: 'field', id: fieldId });
-          })));
-      } else {
-        const actions = spec.actions.filter((a) => actionsForKind(def.kind).includes(a));
-        const entry = (label: string, action: ActionId, crop: CropId | null) => {
-          const hint = action === 'saeen' && crop ? growTitle(crop, { sowDay: store.state.day }) : undefined;
-          const chk = busy
-            ? { ok: false as const, reason: 'Maschine ist beschäftigt – erst abbrechen' }
-            : checkAction(def, fs, m.type, action, crop, store.state);
-          const row = el('div', { class: 'entry' }, button(label, () => {
-            const r = store.assignJob(m.id, fieldId, crop, action);
+      const actions = spec.actions.filter((a) => actionsForKind(def.kind).includes(a));
+      if (!actions.length) p.appendChild(el('div', {}, 'Diese Maschine kann hier nichts tun.'));
+      if (actions.length) {
+        p.appendChild(el('h4', { class: 'sub' }, 'Dauerhaft zuordnen'));
+        const permanent = (label: string, run: () => { ok: boolean; reason?: string }) =>
+          p.appendChild(el('div', { class: 'entry' }, button(label, () => {
+            const r = run();
             if (r.ok) { api.playSfx('confirm'); closePopup(); }
-            else { api.playSfx('error'); msg.textContent = r.reason; }
-          }, { disabled: !chk.ok, title: hint }));
-          if (hint) row.title = hint;
-          if (!chk.ok) row.appendChild(el('div', { class: 'reason' }, chk.reason));
-          p.appendChild(row);
-        };
-        const day = store.state.day;
-        if (!actions.length) p.appendChild(el('div', {}, 'Diese Maschine kann hier nichts tun.'));
+            else { api.playSfx('error'); msg.textContent = r.reason ?? ''; }
+          })));
         for (const action of actions) {
-          switch (action) {
-            case 'saeen': for (const id of CROP_IDS) entry(`${CROPS[id].name} säen`, action, id); break;
-            case 'ernten':
-              entry(fs.crop === 'mais'
-                ? `Ernten (ca. ${formatHa(harvestTonnes(def, fs, day))} t Mais ins Lager)`
-                : `Ernten (ca. ${formatEuro(revenueFor(def, fs, 'ernten', day))})`, action, null);
-              break;
-            case 'duengen': entry(`Düngen (${formatHa(def.areaHa * FERT_PER_HA)} t Dünger, +${Math.round((FERT_YIELD_BONUS - 1) * 100)} % Ertrag)`, action, null); break;
-            case 'maehen': entry(`Mähen (ca. ${formatEuro(revenueFor(def, fs, 'maehen', day))})`, action, null); break;
-            case 'abholzen': entry(`Abholzen (ca. ${formatEuro(revenueFor(def, fs, 'abholzen', day))})`, action, null); break;
-          }
+          const mine = fs.assigned[action] === m.id;
+          const name = action === 'saeen' ? 'säen' : ACTION_LABEL[action].toLowerCase();
+          permanent(mine ? `✓ Automatisch ${name} (zugeordnet)` : `Automatisch ${name}`, () => {
+            const r = store.assignMachine(fieldId, action, m.id);
+            if (r.ok && action === 'saeen' && !fs.plan.some((c) => c)) store.select({ type: 'field', id: fieldId }); // dort den Anbauplan festlegen
+            return r;
+          });
+          if (mine) permanent(`Zuordnung (${ACTION_LABEL[action]}) aufheben`, () => store.assignMachine(fieldId, action, null));
         }
-        if (actions.length) {
-          p.appendChild(el('h4', { class: 'sub' }, 'Dauerhaft'));
-          const permanent = (label: string, run: () => { ok: boolean; reason?: string }) =>
-            p.appendChild(el('div', { class: 'entry' }, button(label, () => {
-              const r = run();
-              if (r.ok) { api.playSfx('confirm'); closePopup(); }
-              else { api.playSfx('error'); msg.textContent = r.reason ?? ''; }
-            })));
-          for (const action of actions) {
-            const mine = fs.assigned[action] === m.id;
-            const name = action === 'saeen' ? 'säen' : ACTION_LABEL[action].toLowerCase();
-            permanent(mine ? `✓ Automatisch ${name} (zugeordnet)` : `Automatisch ${name}`, () => {
-              const r = store.assignMachine(fieldId, action, m.id);
-              if (r.ok && action === 'saeen' && !fs.plan.some((c) => c)) store.select({ type: 'field', id: fieldId }); // dort den Anbauplan festlegen
-              return r;
-            });
-            if (mine) permanent(`Zuordnung (${ACTION_LABEL[action]}) aufheben`, () => store.assignMachine(fieldId, action, null));
-          }
-        }
-        p.appendChild(msg);
       }
+      p.appendChild(msg);
     }
     root.appendChild(p);
     const r = p.getBoundingClientRect();

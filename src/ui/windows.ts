@@ -262,7 +262,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
     const cargo = m.cargo.mais + m.cargo.duenger > 0
       ? ` · Ladung: ${m.cargo.mais > 0 ? `${formatHa(m.cargo.mais)} t Mais` : `${formatHa(m.cargo.duenger)} t Dünger`}` : '';
     const targets = store.map.biogas.filter((b) => m.deliverTo.includes(b.id)).map((b) => b.label.replace('Biogasanlage ', '')).join(' und ');
-    return `Tank: ${fuelText(m)}${cargo}${m.autoDeliver ? ` · liefert Mais automatisch (${targets})` : ''}`;
+    return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ` · liefert Mais automatisch (${targets})` : ''}`;
   };
   const statusEls = new Map<string, HTMLElement>();
   const fuelEls = new Map<string, HTMLElement>();
@@ -388,7 +388,7 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
       : 'Du hast noch nichts gepachtet. Im Rathaus findest du freie Felder.'));
     if (!rows.length) return commit();
     const select = el('select', { onchange: (e: Event) => { filter = (e.target as HTMLSelectElement).value as typeof filter; render(); } },
-      el('option', { value: 'alle' }, 'Alle'), el('option', { value: 'auto' }, 'Mit Automatik'), el('option', { value: 'hand' }, 'Nur von Hand'));
+      el('option', { value: 'alle' }, 'Alle'), el('option', { value: 'auto' }, 'Mit Automatik'), el('option', { value: 'hand' }, 'Ohne Zuordnung'));
     select.value = filter;
     out.appendChild(el('div', { class: 'filters' }, 'Anzeigen:', select));
 
@@ -398,7 +398,7 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
       const auto = el('div', { class: 'autolist' });
       for (const action of actionsForKind(def.kind)) {
         const m = store.state.machines.find((x) => x.id === fs.assigned[action]);
-        auto.appendChild(el('div', {}, el('span', { class: 'muted' }, `${ACTION_LABEL[action]}: `), m ? machineLabel(m) : el('span', { class: 'muted' }, 'von Hand')));
+        auto.appendChild(el('div', {}, el('span', { class: 'muted' }, `${ACTION_LABEL[action]}: `), m ? machineLabel(m) : el('span', { class: 'muted' }, 'keine Maschine')));
       }
       if (def.kind === 'acker') {
         const years = planYears(fs.plan);
@@ -410,7 +410,7 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
         el('td', { class: 'nowrap' }, el('div', {}, def.name), el('div', { class: 'muted' }, `${KIND_LABEL[def.kind]} · ${formatHa(def.areaHa)} ha`),
           fs.endsAt !== null ? el('div', { class: 'neg small' }, `Pacht endet ${formatDate(fs.endsAt)}`) : null),
         el('td', {}, stageLabel(def, fieldStage(def, fs, day), fs), fs.fertilized ? el('div', { class: 'good small' }, 'gedüngt') : null),
-        el('td', {}, el('span', { class: 'chip-auto' + (isAuto(fs) ? ' on' : '') }, isAuto(fs) ? 'Automatik' : 'von Hand'), auto),
+        el('td', {}, el('span', { class: 'chip-auto' + (isAuto(fs) ? ' on' : '') }, isAuto(fs) ? 'Automatik' : 'nicht zugeordnet'), auto),
         el('td', {}, button('Zeigen', () => { ctx.closeWindow(); api.showField(def.id); }))));
     }
     out.appendChild(el('table', {},

@@ -63,7 +63,6 @@ export interface MachineState {
   parkSlot: number;
   usage: Usage; // Auslastung der letzten Tage
   cargo: { mais: number; duenger: number }; // Ladung des Anhängers in t
-  autoDeliver: boolean; // Mais aus dem Lager automatisch zur Biogasanlage fahren
   deliverTo: string[]; // Biogasanlagen, die dieser Transporter beliefert; bei mehreren abwechselnd
   lastDelivery: string | null; // zuletzt belieferte Anlage
   fuel: number; // Liter im Tank

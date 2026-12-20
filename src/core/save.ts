@@ -66,6 +66,8 @@ export function load(map?: MapData): GameState | null {
   }
   const hadStorage = !!state.storage;
   state.storage = { ...emptyStock(), ...state.storage };
+  state.ledger ??= {};
+  state.brauerei ??= { owned: false };
   for (const m of state.mail) {
     // Pachten laufen nicht mehr aus: alte Verlängerungs-Hinweise entfallen
     if ((m.action as string | undefined) === 'verlaengern') delete m.action;

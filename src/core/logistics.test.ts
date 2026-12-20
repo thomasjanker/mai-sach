@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FERT_MAX_PER_DELIVERY, GOODS, MACHINES } from '../config/balance';
+import { BRAUEREI, FERT_MAX_PER_DELIVERY, GOODS, MACHINES } from '../config/balance';
+import { ledgerTotals } from './ledger';
 import { runDailyTick } from './daily';
 import { createNewGame } from './newGame';
 import { emptyStock, stockTotal } from './stock';
@@ -239,10 +240,79 @@ describe('alter Spielstand', () => {
     expect(loaded.storage).toEqual(emptyStock());
     expect(loaded.machines.some((m) => m.type === 'traktor_anhaenger')).toBe(true);
     expect(loaded.machines.every((m) => m.cargo && Object.keys(m.lastDelivery).length === 0)).toBe(true);
-    expect(loaded.machines.every((m) => m.deliverTo.join() === 'nord,sued,brau,back1,back2')).toBe(true);
+    expect(loaded.machines.every((m) => m.deliverTo.join() === 'nord,sued,brau,back1,back2,gast1,gast2')).toBe(true);
     expect(loaded.machines.every((m) => m.usage.days.length === 0)).toBe(true);
     expect(loaded.fields['a1']!.fertilized).toBe(false);
     expect(loaded.mail[0]!.text).toContain('Traktor mit Anhänger');
     void SAVE_KEY;
+  });
+});
+
+describe('eigene Brauerei', () => {
+  const rich = () => { store.state.money = BRAUEREI.price + 1000; };
+  const truck = () => store.state.machines.find((m) => m.type === 'kuehllaster')!;
+
+  it('kostet Geld, bringt einen Kühllaster mit und lässt sich nur einmal kaufen', () => {
+    expect(store.buyBrauerei()).toEqual({ ok: false, reason: 'Nicht genug Geld' });
+    expect(store.buyMachine('kuehllaster').ok).toBe(false); // ohne Brauerei kein Kühllaster
+    rich();
+    expect(store.buyBrauerei()).toEqual({ ok: true });
+    expect(store.state.brauerei.owned).toBe(true);
+    expect(store.state.money).toBe(1000);
+    expect(truck()).toBeDefined();
+    expect(ledgerTotals(store.state).brauerei).toBe(-BRAUEREI.price);
+    expect(store.buyBrauerei().ok).toBe(false);
+  });
+
+  it('macht aus gelieferter Gerste Bier statt Geld', () => {
+    rich();
+    store.buyBrauerei();
+    const money = store.state.money;
+    store.state.storage.gerste = 6;
+    runDailyTick(store, store.state.day); // die Automatik schickt den Traktor mit Anhänger los
+    expect(machine('m3').job?.target).toBe('brau');
+    runUntil(() => machine('m3').status === 'bereit' && store.state.storage.gerste === 0, 400000);
+    expect(store.state.money).toBe(money);
+    expect(store.state.storage.bier).toBeCloseTo(6 * BRAUEREI.bierPerTGerste, 6);
+    expect(store.state.mail.some((m) => m.text.includes('6,0 t Gerste an die eigene Brauerei Test geliefert'))).toBe(true);
+  });
+
+  it('der Kühllaster holt das Bier in der Brauerei ab und bringt es abwechselnd zu den Gaststätten', () => {
+    rich();
+    store.buyBrauerei();
+    const money = store.state.money;
+    store.state.storage.bier = 20; // zwei Fuhren zu 10 t
+    runDailyTick(store, store.state.day); // die Automatik schickt den Kühllaster los
+    expect(truck().job).toMatchObject({ pickup: 'brau', target: 'gast1' }); // erst zur Brauerei, noch ohne Ladung
+    expect(truck().cargo.bier).toBe(0);
+    let loadedOnTheWay = false;
+    for (let i = 0; i < 400000 && (store.state.storage.bier > 0 || truck().status !== 'bereit'); i++) {
+      sim.update(0.1);
+      if (truck().job && !truck().job!.pickup && truck().cargo.bier === 10) loadedOnTheWay = true;
+    }
+    expect(loadedOnTheWay).toBe(true); // danach beladen weiter zur Gaststätte
+    expect(store.state.money - money).toBeCloseTo(20 * GOODS.bier.pricePerT, 6);
+    expect(ledgerTotals(store.state).bier).toBeCloseTo(20 * GOODS.bier.pricePerT, 6);
+    expect(truck().lastDelivery.gaststaette).toBe('gast2'); // erste Fuhre gast1, zweite gast2
+    expect(store.state.mail.some((m) => m.text.includes('10,0 t Bier bei Gaststätte Eins abgeliefert'))).toBe(true);
+  });
+
+  it('Abbruch vor dem Abholen lässt das Bier in der Brauerei', () => {
+    rich();
+    store.buyBrauerei();
+    store.state.storage.bier = 10;
+    expect(store.startTransport(truck().id)).toEqual({ ok: true });
+    expect(store.state.storage.bier).toBe(0); // reserviert
+    sim.update(0.5);
+    expect(store.cancelJob(truck().id).ok).toBe(true);
+    expect(store.state.storage.bier).toBe(10); // gleich zurückgebucht, die Ladung war noch nicht aufgenommen
+    expect(truck().cargo.bier).toBe(0);
+  });
+
+  it('der Traktor mit Anhänger fährt kein Bier', () => {
+    rich();
+    store.buyBrauerei();
+    store.state.storage.bier = 30;
+    expect(store.startTransport('m3').ok).toBe(false);
   });
 });

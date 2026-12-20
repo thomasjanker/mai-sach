@@ -22,6 +22,8 @@ export function createNewGame(map: MapData, hofId: string = map.hoefe[0]!.id): G
     speed: 1,
     money: START_MONEY,
     totalRevenue: 0,
+    ledger: {},
+    brauerei: { owned: false },
     overdrawnWarned: false,
     seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0 },
     fields: { [f1]: s1, [f2]: s2 },

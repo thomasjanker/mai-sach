@@ -541,8 +541,8 @@ const biogas: MapData['abnehmer'] = BIOGAS_SITES.map((s) => {
 
 // ---------- Brauerei und Bäckereien ----------
 // Brauerei Maisach GmbH, Hauptstraße 24 (OSM way/218364722, craft=brewery; Lage deckt sich mit den Angaben auf brauerei-maisach.de).
-// Bäckereien: OSM-Knoten shop=bakery in der Gemeinde (Overpass-Abfrage, Dezember 2026); sie stehen im Abruf der Kartenebene nicht,
-// deshalb fest hier. Fehlt in OSM die Adresse, steht der nächste Ortsname.
+// Bäckereien (shop=bakery) und Gaststätten (amenity=restaurant, ohne Bars): OSM-Knoten in der Gemeinde (Overpass-Abfrage, Dezember 2026);
+// sie stehen im Abruf der Kartenebene nicht, deshalb fest hier. Fehlt in OSM die Adresse, steht der nächste Ortsname.
 const SHOP_SITES = [
   { id: 'brauerei-maisach', kind: 'brauerei' as const, label: 'Brauerei Maisach', name: 'Brauerei Maisach GmbH', address: 'Hauptstraße 24, 82216 Maisach', lat: 48.216837, lon: 11.263121 },
   { id: 'wimmer', kind: 'baeckerei' as const, label: 'Bäckerei Wimmer', name: 'Wimmer', address: 'Estinger Straße 2, 82216 Maisach', lat: 48.2169444, lon: 11.2644528 },
@@ -551,7 +551,22 @@ const SHOP_SITES = [
   { id: 'ihle', kind: 'baeckerei' as const, label: 'Bäckerei Ihle', name: 'Ihle', lat: 48.2143493, lon: 11.2692375 },
   { id: 'boemmel', kind: 'baeckerei' as const, label: 'Bäckerei Bömmel', name: 'Bäckerei Bömmel', address: 'Brucker Straße 3, 82216 Maisach', lat: 48.2114625, lon: 11.2972604 },
   { id: 'wuensche', kind: 'baeckerei' as const, label: 'Backstube Wünsche', name: 'Backstube Wünsche', address: 'Bahnhofstraße 10, 82216 Maisach', lat: 48.2159107, lon: 11.2584215 },
-] satisfies { id: string; kind: 'brauerei' | 'baeckerei'; label: string; name: string; address?: string; lat: number; lon: number }[];
+  { id: 'heinzinger', kind: 'gaststaette' as const, label: 'Gasthof Heinzinger', name: 'Gasthof Heinzinger', address: 'Weiherhauser Straße 1, 82216 Maisach', lat: 48.25095, lon: 11.24607 },
+  { id: 'gruenblick', kind: 'gaststaette' as const, label: 'Grünblick', name: 'Grünblick', lat: 48.24767, lon: 11.26003 },
+  { id: 'widmann', kind: 'gaststaette' as const, label: 'Landgasthof Widmann', name: 'Landgasthof Widmann', address: 'Bergstraße 4, 82216 Maisach', lat: 48.24234, lon: 11.27377 },
+  { id: 'moesl', kind: 'gaststaette' as const, label: 'Mösl', name: 'Mösl', address: 'Luitpoldstraße 8, 82216 Maisach', lat: 48.22223, lon: 11.22211 },
+  { id: 'triplico', kind: 'gaststaette' as const, label: 'Triplico', name: 'Triplico', address: 'Alte Brucker Straße 3, 82216 Maisach', lat: 48.21348, lon: 11.258 },
+  { id: 'salerno', kind: 'gaststaette' as const, label: 'Salerno', name: 'Salerno', address: 'Graf-Toerring-Straße 18, 82216 Maisach', lat: 48.2123, lon: 11.29284 },
+  { id: 'golden-india', kind: 'gaststaette' as const, label: 'Golden India', name: 'Golden India', lat: 48.21737, lon: 11.26152 },
+  { id: 'olympia', kind: 'gaststaette' as const, label: 'Sportgaststätte Olympia', name: 'Sportgaststätte „Olympia“', address: 'Alte Brucker Straße 18, 82216 Maisach', lat: 48.21087, lon: 11.25656 },
+  { id: 'angerwirt', kind: 'gaststaette' as const, label: 'Angerwirt', name: 'Angerwirt', lat: 48.21272, lon: 11.21745 },
+  { id: 'braeustueberl', kind: 'gaststaette' as const, label: 'Bräustüberl Maisach', name: 'Bräustüberl Maisach', address: 'Hauptstraße 24, 82216 Maisach', lat: 48.21706, lon: 11.26351 },
+  { id: 'pizza-fantasia', kind: 'gaststaette' as const, label: 'Pizza Fantasia', name: 'Pizza Fantasia', lat: 48.23661, lon: 11.27499 },
+  { id: 'osteria-marianna', kind: 'gaststaette' as const, label: 'Osteria Marianna', name: 'Osteria Marianna', address: 'Kirchenstraße 5, 82216 Maisach', lat: 48.21769, lon: 11.2586 },
+  { id: 'bei-loren', kind: 'gaststaette' as const, label: 'Bei Loren', name: 'Bei Loren', address: 'Sportstraße 1, 82216 Maisach', lat: 48.22072, lon: 11.30102 },
+  { id: 'piazza-uno', kind: 'gaststaette' as const, label: 'Piazza uno', name: 'Pi[a]zza uno', lat: 48.21236, lon: 11.28251 },
+  { id: 'pizza-2000', kind: 'gaststaette' as const, label: 'Pizza 2000', name: 'Pizza 2000', address: 'Aufkirchner Straße 24b, 82216 Maisach', lat: 48.21564, lon: 11.254 },
+] satisfies { id: string; kind: 'brauerei' | 'baeckerei' | 'gaststaette'; label: string; name: string; address?: string; lat: number; lon: number }[];
 const shops: MapData['abnehmer'] = SHOP_SITES.map((s) => {
   const x = px(s.lon), y = py(s.lat);
   const node = rg.nearestNode(x, y);

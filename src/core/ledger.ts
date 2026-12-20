@@ -1,0 +1,41 @@
+import type { GameState } from './types';
+import { yearOf } from './clock';
+
+/** Einnahmen nach Quelle; die Lagerwaren erst bei der Anlieferung, Raps, Gras und Holz beim Ernten. */
+export const INCOME_KEYS = ['weizen', 'gerste', 'mais', 'bier', 'raps', 'gras', 'holz', 'verkauf'] as const;
+export const EXPENSE_KEYS = ['pacht', 'saatgut', 'kraftstoff', 'maschinen', 'brauerei'] as const;
+export type IncomeKey = (typeof INCOME_KEYS)[number];
+export type ExpenseKey = (typeof EXPENSE_KEYS)[number];
+export type LedgerKey = IncomeKey | ExpenseKey;
+
+export const LEDGER_LABEL: Record<LedgerKey, string> = {
+  weizen: 'Weizen (an Bäckereien)',
+  gerste: 'Gerste (an die Brauerei)',
+  mais: 'Mais (an Biogasanlagen)',
+  bier: 'Bier (an Gaststätten)',
+  raps: 'Raps',
+  gras: 'Gras (Mähen)',
+  holz: 'Holz (Abholzen)',
+  verkauf: 'Maschinenverkauf',
+  pacht: 'Pacht',
+  saatgut: 'Saatgut',
+  kraftstoff: 'Kraftstoff',
+  maschinen: 'Maschinenkauf',
+  brauerei: 'Brauerei-Kauf',
+};
+
+/** Buchung im Jahr des aktuellen Spieltags: Einnahmen positiv, Ausgaben negativ. */
+export function recordLedger(state: Pick<GameState, 'day' | 'ledger'>, key: LedgerKey, amount: number): void {
+  const year = (state.ledger[yearOf(state.day)] ??= {});
+  year[key] = (year[key] ?? 0) + amount;
+}
+
+/** Summe je Schlüssel über ein Spieljahr oder, ohne Jahr, über alle Jahre. */
+export function ledgerTotals(state: Pick<GameState, 'ledger'>, year?: number): Record<LedgerKey, number> {
+  const out = Object.fromEntries([...INCOME_KEYS, ...EXPENSE_KEYS].map((k) => [k, 0])) as Record<LedgerKey, number>;
+  for (const [y, entries] of Object.entries(state.ledger)) {
+    if (year !== undefined && Number(y) !== year) continue;
+    for (const [k, v] of Object.entries(entries)) out[k as LedgerKey] += v ?? 0;
+  }
+  return out;
+}

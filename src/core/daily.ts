@@ -41,6 +41,7 @@ export function runDailyTick(store: GameStore, day: number): void {
       const rent = rentPerYear(def);
       if (st.money - rent >= DISPO_LIMIT) {
         st.money -= rent;
+        store.record('pacht', -rent);
         moneyChanged = true;
         store.addMail(`Pacht für ${def.name} bezahlt: −${formatEuro(rent)}`);
       } else {

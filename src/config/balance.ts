@@ -28,20 +28,26 @@ export const MONTHS_PER_YEAR = 12;
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
 
 /** Lagerwaren: kommen beim Ernten ins Lager am Hof und werden erst beim passenden Abnehmer bezahlt (€ je t). */
-export type GoodId = 'mais' | 'gerste' | 'weizen';
-export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei';
+export type GoodId = 'mais' | 'gerste' | 'weizen' | 'bier';
+export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette';
 export const GOODS: Record<GoodId, { name: string; buyer: BuyerKind; pricePerT: number; color: string }> = {
   mais: { name: 'Mais', buyer: 'biogas', pricePerT: 200, color: '#f0cd5c' },
   gerste: { name: 'Gerste', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
   weizen: { name: 'Weizen', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
+  bier: { name: 'Bier', buyer: 'gaststaette', pricePerT: 450, color: '#e8a317' },
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
-export const isGood = (crop: CropId): crop is GoodId => crop in GOODS;
+/** Ernten, die ins Lager kommen (Mais, Gerste, Weizen); Bier entsteht erst in der Brauerei. */
+export const isGood = (crop: CropId): crop is CropId & GoodId => crop in GOODS;
 export const BUYERS: Record<BuyerKind, { name: string; plural: string; good: GoodId }> = {
   biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', good: 'mais' },
   brauerei: { name: 'Brauerei', plural: 'Brauereien', good: 'gerste' },
   baeckerei: { name: 'Bäckerei', plural: 'Bäckereien', good: 'weizen' },
+  gaststaette: { name: 'Gaststätte', plural: 'Gaststätten', good: 'bier' },
 };
+
+/** Eigene Brauerei: Kaufpreis; geliefert Gerste wird dort zu Bier (t Bier je t Gerste), das der Kühllaster zu den Gaststätten fährt. */
+export const BRAUEREI = { price: 250000, bierPerTGerste: 3 };
 export const BUYER_KINDS = Object.keys(BUYERS) as BuyerKind[];
 
 export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, pricePerT: 150 };
@@ -57,10 +63,11 @@ export type MachineTypeId =
   | 'traktor_maehwerk'
   | 'harvester_klein'
   | 'harvester'
-  | 'traktor_anhaenger';
+  | 'traktor_anhaenger'
+  | 'kuehllaster';
 export const MACHINES: Record<
   MachineTypeId,
-  { name: string; price: number; actions: ActionId[]; haPerDay: number; roadSpeed: number; sprite: string; tank: number; fuelPerKm: number; loadT?: number }
+  { name: string; price: number; actions: ActionId[]; haPerDay: number; roadSpeed: number; sprite: string; tank: number; fuelPerKm: number; loadT?: number; hauls?: GoodId[] }
 > = {
   traktor_saat_klein: { name: 'Kleiner Traktor mit Sämaschine', price: 45000, actions: ['saeen'], haPerDay: 1.0, roadSpeed: 60, sprite: 'traktor_klein', tank: 80, fuelPerKm: 1.8 },
   traktor_saat_gross: { name: 'Großer Traktor mit Sämaschine', price: 140000, actions: ['saeen'], haPerDay: 3.0, roadSpeed: 50, sprite: 'traktor_gross', tank: 200, fuelPerKm: 4.5 },
@@ -70,7 +77,8 @@ export const MACHINES: Record<
   traktor_maehwerk: { name: 'Großer Traktor mit Mähwerk', price: 38000, actions: ['maehen'], haPerDay: 2.0, roadSpeed: 60, sprite: 'traktor_maehwerk', tank: 80, fuelPerKm: 1.8 },
   harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
   harvester: { name: 'Großer Forst-Harvester', price: 210000, actions: ['abholzen'], haPerDay: 0.4, roadSpeed: 35, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
-  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport', 'duengen'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12 },
+  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport', 'duengen'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12, hauls: ['mais', 'gerste', 'weizen'] },
+  kuehllaster: { name: 'Kühllaster', price: 90000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 70, sprite: 'kuehllaster', tank: 150, fuelPerKm: 2.8, loadT: 10, hauls: ['bier'] },
 };
 /** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */
 export const FUEL_WORK_FACTOR = 2;

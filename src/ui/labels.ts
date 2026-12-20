@@ -49,6 +49,7 @@ export function machineStatus(store: GameStore, m: MachineState): string {
   const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';
   const fmt = (v: number) => v.toFixed(1).replace('.', ',');
   const good = cargoGood(m.cargo);
+  if (m.job?.pickup && m.status === 'anfahrt') return `Fährt zur ${store.abnehmerById(m.job.pickup)?.label}, um ${fmt(m.job.reserved)} t Bier für ${store.abnehmerById(m.job.target ?? '')?.label} zu holen`;
   if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo[good!])} t ${GOODS[good!].name} zu ${store.abnehmerById(m.job.target ?? '')?.label}`;
   if (m.status === 'rueckfahrt' && m.cargo.duenger > 0) return `Fährt mit ${fmt(m.cargo.duenger)} t Dünger zum Hof`;
   if (m.status === 'rueckfahrt' && good) return `Fährt mit ${fmt(m.cargo[good])} t ${GOODS[good].name} zurück zum Hof`;

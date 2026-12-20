@@ -1,4 +1,4 @@
-import { DISPO_LIMIT, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
+import { BRAUEREI, DISPO_LIMIT, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
 import { formatEuro } from '../core/format';
 import { el } from './dom';
 
@@ -17,7 +17,7 @@ export function helpContent(): HTMLElement {
         'Karte verschieben: mit gedrückter linker Maustaste ziehen oder mit den Pfeiltasten bzw. W, A, S, D.',
         'Zoomen: Mausrad, die Tasten + und − oder die Knöpfe unten links.',
         'Die kleine Karte unten links zeigt die ganze Gemeinde. Ein Klick darauf springt dorthin, „Hof“ zentriert deinen Hof.',
-        'Leertaste: Pause. Oben stellst du die Geschwindigkeit ein (1×, 2×, 4×, 10×). Ein Tag dauert bei 1× zehn Sekunden.',
+        'Leertaste: Pause. Oben stellst du die Geschwindigkeit ein (1×, 2×, 4×, 10× und 100× zum Testen). Ein Tag dauert bei 1× zehn Sekunden.',
         'Esc schließt Fenster, Menüs und die Auswahl.',
       )),
     section('Felder pachten',
@@ -59,12 +59,20 @@ export function helpContent(): HTMLElement {
         'Im Auswahlfeld des Traktors legst du fest, welche Abnehmer er beliefert. Sind mehrere einer Art angehakt, fährt er immer abwechselnd. Er fährt von selbst los, sobald genug im Lager liegt.',
         `Bei der Biogasanlage kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, aber höchstens ${FERT_MAX_PER_DELIVERY} t je Fahrt. Er kommt ins Düngerlager am Hof.`,
       )),
+    section('Eigene Brauerei und Bier',
+      list(
+        `Mit genug Geld kannst du die Brauerei Maisach kaufen (${formatEuro(BRAUEREI.price)}): Brauerei auf der Karte anklicken, „Brauerei kaufen“. Ein Kühllaster ist im Preis enthalten.`,
+        `Gerste, die du jetzt bei der Brauerei ablieferst, bringt kein Geld mehr, sondern wird zu Bier: aus 1 t Gerste werden ${BRAUEREI.bierPerTGerste} t Bier. Es lagert in der Brauerei (Anzeige „B“ im Lager).`,
+        `Den Rest erledigt der Kühllaster von selbst: Er fährt zur Brauerei, lädt dort Bier und bringt es zu den Gaststätten in Maisach (${formatEuro(GOODS.bier.pricePerT)} je Tonne, 15 Stück). Im Auswahlfeld des Kühllasters wählst du, welche er beliefert, je Art abwechselnd.`,
+        'Weitere Kühllaster gibt es dann beim Maschinenhändler.',
+      )),
     section('Düngen',
       p(`Der Traktor mit Anhänger bringt Dünger auch auf die Felder: ${FERT_PER_HA} t je Hektar, auf einen Acker, auf dem gerade etwas wächst. Das steigert den Ertrag dieser Ernte um ${Math.round((FERT_YIELD_BONUS - 1) * 100)} %. Dazu ordnest du dem Feld den Traktor über „Automatik“ im Auswahlfeld des Feldes zu („Düngen“). Er düngt, sobald Dünger im Lager liegt und etwas wächst.`)),
     section('Tanken',
       p('Jede Maschine hat einen Tank, der beim Fahren und noch stärker bei der Feldarbeit leer wird. Den Füllstand siehst du im Auswahlfeld und im Fuhrpark. Ist der Tank leer, fährt die Maschine von selbst zur nächsten Tankstelle in Maisach, tankt voll und setzt ihre Arbeit an der Stelle fort, wo sie aufgehört hat. Der Kraftstoff kostet Geld. Die Tankstellen sind auf der Karte eingezeichnet und im Fuhrpark aufgelistet.')),
     section('Geld',
-      p(`Du startest mit etwas Kapital. Das Konto darf bis ${formatEuro(-DISPO_LIMIT)} ins Minus (Dispo). Saatgut lässt sich dann noch kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Ist das Konto zu weit überzogen, wird die Pacht gekündigt.`)),
+      p(`Du startest mit etwas Kapital. Das Konto darf bis ${formatEuro(-DISPO_LIMIT)} ins Minus (Dispo). Saatgut lässt sich dann noch kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Ist das Konto zu weit überzogen, wird die Pacht gekündigt.`),
+      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Frucht (Weizen, Gerste, Mais, Raps), Gras, Holz und Maschinenverkauf, Ausgaben für Pacht, Saatgut, Kraftstoff und Maschinen, je Spieljahr oder insgesamt.')),
     section('Speichern',
       p('Das Spiel speichert automatisch in deinem Browser. Beim nächsten Start kannst du auf dem Startbildschirm weiterspielen oder neu beginnen.')),
   );

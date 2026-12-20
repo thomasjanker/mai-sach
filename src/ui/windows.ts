@@ -2,7 +2,8 @@ import {
   BUYERS, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, MACHINE_IDS,
   type ActionId, type BuyerKind, type CropId, type MachineTypeId,
 } from '../config/balance';
-import { formatDate, formatMonths, monthName } from '../core/clock';
+import { formatDate, formatMonths, monthName, yearOf } from '../core/clock';
+import { EXPENSE_KEYS, INCOME_KEYS, LEDGER_LABEL, ledgerTotals, type LedgerKey } from '../core/ledger';
 import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
 import { formatEuro, formatHa } from '../core/format';
 import { stockTotal } from '../core/stock';
@@ -22,7 +23,7 @@ export interface WindowContent {
   body: HTMLElement;
   dispose?: () => void;
 }
-export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'post' | 'einstellungen' | 'anleitung';
+export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'post' | 'einstellungen' | 'anleitung';
 
 export interface Ctx {
   store: GameStore;
@@ -83,6 +84,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
   const buys: { btn: HTMLButtonElement; price: number }[] = [];
   const tbody = el('tbody');
   for (const id of MACHINE_IDS) {
+    if (id === 'kuehllaster' && !store.state.brauerei.owned) continue; // gibt es erst mit der eigenen Brauerei
     const spec = MACHINES[id as MachineTypeId];
     const preview = el('canvas', { class: 'preview' });
     const src = getSpriteCanvas(spec.sprite);
@@ -242,7 +244,7 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('div', {}, 'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).'),
       el('div', {}, 'Klick- und Benachrichtigungstöne: Kenney „Interface Sounds“ (CC0).'),
       el('div', {}, 'Wappen der Gemeinde Maisach: Datei „DEU Maisach COA.svg“ von Gliwi auf Wikimedia Commons (gemeinfrei). Inoffizielles Fanprojekt, nicht von der Gemeinde Maisach herausgegeben.'),
-      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei und Bäckereien: OpenStreetMap-Mitwirkende (ODbL).'),
+      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien und Gaststätten: OpenStreetMap-Mitwirkende (ODbL).'),
       el('div', {}, 'Schrift: Patrick Hand (OFL).')));
   append(body, []);
   return { title: 'Einstellungen', body };
@@ -261,7 +263,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
   let shownIds = '';
   const fuelLine = (m: (typeof store.state.machines)[number]): string => {
     const cargo = stockTotal(m.cargo) > 0 ? ` · Ladung: ${cargoText(m.cargo)}` : '';
-    const targets = BUYER_KINDS.map((k) => ({ k, n: store.map.abnehmer.filter((b) => b.kind === k && m.deliverTo.includes(b.id)).length }))
+    const targets = BUYER_KINDS.filter((k) => (MACHINES[m.type].hauls ?? []).includes(BUYERS[k].good)).map((k) => ({ k, n: store.map.abnehmer.filter((b) => b.kind === k && m.deliverTo.includes(b.id)).length }))
       .filter((t) => t.n > 0).map((t) => `${t.n} ${t.n === 1 ? BUYERS[t.k].name : BUYERS[t.k].plural}`).join(', ');
     return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ` · liefert automatisch an ${targets}` : ''}`;
   };
@@ -448,13 +450,63 @@ export function storageWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('table', {},
       el('tbody', {},
-        ...GOOD_IDS.map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
-          el('td', { class: 'muted' }, `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))),
+        ...GOOD_IDS.filter((g) => g !== 'bier' || store.state.brauerei.owned).map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
+          el('td', { class: 'muted' }, g === 'bier'
+            ? `Lagert in deiner Brauerei, der Kühllaster bringt es zu den ${BUYERS.gaststaette.plural}.`
+            : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))),
         el('tr', {}, el('td', {}, 'Dünger'), el('td', { class: 'num' }, cell('duenger')), el('td', { class: 'muted' }, `Reicht für ${FERT_PER_HA} t je ha. Gedüngte Felder bringen ${Math.round((FERT_YIELD_BONUS - 1) * 100)} % mehr Ertrag.`)))),
     ...BUYER_KINDS.flatMap(buyerSection),
     el('p', { class: 'muted' }, trailers
       ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie von selbst zu den Abnehmern, die du im Auswahlfeld des Traktors angekreuzt hast; je Art abwechselnd.`
-      : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'));
+      : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'),
+    ...(store.state.brauerei.owned ? [] : [el('p', { class: 'muted' }, 'Bier gibt es erst, wenn dir die Brauerei Maisach gehört. Du kannst sie kaufen: Brauerei auf der Karte anklicken.')]));
   refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
+}
+
+// ---------------- Statistik ----------------
+/** Einnahmen und Ausgaben nach Quelle, je Spieljahr oder insgesamt. */
+export function statsWindow(ctx: Ctx): WindowContent {
+  const { store } = ctx;
+  let year: number | 'gesamt' = yearOf(store.state.day);
+  const tables = el('div');
+  const summary = el('div', { class: 'statsum' });
+  const euro = (v: number): string => formatEuro(Math.round(v) || 0); // || 0: kein „−0 €“
+
+  const block = (title: string, keys: readonly LedgerKey[], totals: Record<LedgerKey, number>, sign: 1 | -1, cls: string): HTMLElement => {
+    const rows = keys.map((k) => ({ k, v: totals[k] * sign })).sort((a, b) => b.v - a.v);
+    const max = Math.max(1, ...rows.map((r) => r.v));
+    return el('div', {},
+      el('h3', {}, title),
+      el('table', {}, el('tbody', {}, ...rows.map((r) => el('tr', { class: r.v === 0 ? 'muted' : '' },
+        el('td', {}, LEDGER_LABEL[r.k]),
+        el('td', { class: 'barcell' }, el('span', { class: `statbar ${cls}` }, el('i', { style: `width:${Math.round((Math.max(0, r.v) / max) * 100)}%` }))),
+        el('td', { class: 'num' }, euro(r.v)))))));
+  };
+
+  const render = () => {
+    const totals = ledgerTotals(store.state, year === 'gesamt' ? undefined : year);
+    const income = INCOME_KEYS.reduce((a, k) => a + totals[k], 0);
+    const expense = -EXPENSE_KEYS.reduce((a, k) => a + totals[k], 0);
+    const result = income - expense;
+    summary.replaceChildren(
+      el('div', { class: 'row' }, el('span', {}, 'Einnahmen'), el('b', {}, euro(income))),
+      el('div', { class: 'row' }, el('span', {}, 'Ausgaben'), el('b', {}, euro(expense))),
+      el('div', { class: 'row' }, el('span', {}, 'Ergebnis'), el('b', { class: result < 0 ? 'neg' : 'good' }, euro(result))));
+    tables.replaceChildren(
+      block('Einnahmen', INCOME_KEYS, totals, 1, 'in'),
+      block('Ausgaben', EXPENSE_KEYS, totals, -1, 'out'));
+  };
+
+  const years = yearOf(store.state.day);
+  const select = el('select', { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; year = v === 'gesamt' ? v : Number(v); render(); } },
+    ...Array.from({ length: years }, (_, i) => el('option', { value: String(i + 1) }, `Jahr ${i + 1}`)),
+    el('option', { value: 'gesamt' }, 'Gesamt'));
+  select.value = String(year);
+  render();
+  const body = el('div', {},
+    el('div', { class: 'filters' }, 'Zeitraum:', select),
+    summary, tables,
+    el('p', { class: 'muted' }, 'Mais, Gerste und Weizen zählen erst, wenn sie beim Abnehmer abgeliefert sind. Gebucht wird im Spieljahr der Lieferung.'));
+  return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
 }

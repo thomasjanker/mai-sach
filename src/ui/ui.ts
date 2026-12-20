@@ -1,4 +1,4 @@
-import { BUYERS, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
+import { BRAUEREI, BUYERS, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
@@ -15,7 +15,7 @@ import { utilization } from '../core/usage';
 import { planPie } from './pie';
 import { usageMini, usageView } from './usage';
 import {
-  fieldOverviewWindow, fleetWindow, helpWindow, machineShopWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
+  fieldOverviewWindow, fleetWindow, helpWindow, machineShopWindow, statsWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
   type Ctx, type WindowContent, type WindowId,
 } from './windows';
 
@@ -39,7 +39,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     const was = win?.id;
     closeWindow();
     if (was === id) return;
-    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow }[id](ctx);
+    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, statistik: statsWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow }[id](ctx);
     const w = el('div', { class: 'window' },
       el('div', { class: 'head' }, el('h2', {}, content.title), button('✕', () => closeWindow())),
       el('div', { class: 'body' }, content.body));
@@ -52,9 +52,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   const areaEl = el('span');
   const revEl = el('span');
   const moneyEl = el('span', { class: 'money' });
-  const speedBtns = ([[0, 'II'], [1, '1×'], [2, '2×'], [4, '4×'], [10, '10×']] as const).map(([v, label]) => ({ v, b: button(label, () => store.setSpeed(v)) }));
+  const speedBtns = ([[0, 'II'], [1, '1×'], [2, '2×'], [4, '4×'], [10, '10×'], [100, '100×']] as const).map(([v, label]) => ({ v, b: button(label, () => store.setSpeed(v)) }));
   root.appendChild(el('div', { id: 'topbar', class: 'panel' },
-    el('span', { class: 'title' }, el('img', { class: 'crest', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }), 'Mai-Sach'),
+    el('span', { class: 'title' }, el('img', { class: 'crest', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }), 'Maisacher Leben'),
     el('div', { class: 'mid' }, dateEl, ...speedBtns.map((s) => s.b)),
     el('div', { class: 'right' }, areaEl, revEl, moneyEl, button('?', () => openWindow('anleitung'), { title: 'Anleitung' }), button('⚙', () => openWindow('einstellungen'), { title: 'Einstellungen' }))));
   const refreshBar = () => {
@@ -84,8 +84,12 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   const storageBtn = button(el('span', {}, 'Lager', el('span', { class: 'stock' }, ...storeCells)), () => openWindow('lager'));
   const refreshStorage = () => {
     const st = store.state.storage;
-    storeItems.forEach((it, i) => storeCells[i]!.replaceChildren(el('i', { style: `background:${it.color}` }), `${it.name[0]} ${formatHa(st[it.key])}`));
-    storageBtn.title = `Lager am Hof\n${storeItems.map((it) => `${it.name}: ${formatHa(st[it.key])} t`).join('\n')}`;
+    const shown = storeItems.filter((it) => it.key !== 'bier' || store.state.brauerei.owned); // Bier nur mit eigener Brauerei
+    storeItems.forEach((it, i) => {
+      storeCells[i]!.style.display = shown.includes(it) ? '' : 'none';
+      storeCells[i]!.replaceChildren(el('i', { style: `background:${it.color}` }), `${it.name[0]} ${formatHa(st[it.key])}`);
+    });
+    storageBtn.title = `Lager am Hof\n${shown.map((it) => `${it.name}: ${formatHa(st[it.key])} t${it.key === 'bier' ? ' (in der Brauerei)' : ''}`).join('\n')}`;
   };
   store.on('storage', refreshStorage);
   refreshStorage();
@@ -113,6 +117,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     button('Felder', () => openWindow('felder')),
     button('Fuhrpark', () => openWindow('fuhrpark')),
     button('Rathaus', () => openWindow('rathaus')),
+    button('Statistik', () => openWindow('statistik')),
     button(el('span', {}, 'Postfach', badge), () => openWindow('post'))));
   const refreshBadge = () => {
     const n = store.unreadCount();
@@ -360,13 +365,16 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
         el('div', {}, mine.length ? `Automatisch auf: ${mine.map((f) => f.name).join(', ')}` : 'Keinem Feld dauerhaft zugeordnet'));
       const hauler = spec.actions.includes('transport');
       if (stockTotal(m.cargo) > 0) sel.appendChild(el('div', {}, `Ladung: ${cargoText(m.cargo)}`));
+      const hauls = spec.hauls ?? [];
+      const fieldWork = spec.actions.some((a) => a !== 'transport');
       sel.appendChild(el('div', { class: 'muted' }, hauler
-        ? 'Der Traktor mit Anhänger liefert Mais, Gerste und Weizen von selbst. Klicke auf eines deiner Felder, um ihm das Düngen dauerhaft zuzuordnen.'
+        ? `${spec.name === 'Kühllaster' ? 'Der Kühllaster' : 'Der Traktor mit Anhänger'} liefert ${hauls.map((g) => GOODS[g].name).join(', ').replace(/, ([^,]*)$/, ' und $1')} von selbst.`
+          + (fieldWork ? ' Klicke auf eines deiner Felder, um ihm das Düngen dauerhaft zuzuordnen.' : '')
         : 'Klicke auf eines deiner Felder, um die Maschine dem Feld dauerhaft zuzuordnen.'));
       if (hauler) {
         sel.appendChild(el('div', { class: 'targets' },
           el('div', { class: 'muted' }, 'Beliefert (je Art abwechselnd):'),
-          ...BUYER_KINDS.flatMap((kind) => [
+          ...BUYER_KINDS.filter((kind) => hauls.includes(BUYERS[kind].good)).flatMap((kind) => [
             el('div', { class: 'muted kind' }, `${BUYERS[kind].plural} (${GOODS[BUYERS[kind].good].name})`),
             ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) => el('label', { class: 'setting' },
               el('input', {
@@ -392,10 +400,33 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
       const b = store.abnehmerById(s.id);
       if (!b) { sel.style.display = 'none'; return; }
       const good = GOODS[BUYERS[b.kind].good];
-      sel.append(el('h3', {}, b.label), el('div', {}, b.name), el('div', { class: 'muted' }, b.address),
-        el('div', { class: 'row' }, el('span', {}, `${good.name}-Preis`), el('span', {}, `${formatEuro(good.pricePerT)}/t`)),
-        ...(b.kind === 'biogas' ? [el('div', {}, `Zu jeder Anlieferung gibt es Dünger mit, höchstens ${formatHa(FERT_MAX_PER_DELIVERY)} t.`)] : []),
-        el('div', { class: 'muted' }, `Traktoren mit Anhänger bringen ${good.name} aus dem Lager von selbst hierher, wenn du ${b.label} im Auswahlfeld des Traktors als Ziel wählst.`));
+      const own = b.kind === 'brauerei' && store.state.brauerei.owned;
+      sel.append(el('h3', {}, b.label), el('div', {}, b.name), el('div', { class: 'muted' }, b.address));
+      if (own) {
+        sel.append(
+          el('div', { class: 'good' }, 'Die Brauerei gehört dir.'),
+          el('div', { class: 'row' }, el('span', {}, 'Bierlager'), el('span', {}, `${formatHa(store.state.storage.bier)} t`)),
+          el('div', {}, `Gerste wird hier zu Bier: aus 1 t Gerste werden ${BRAUEREI.bierPerTGerste} t Bier. Der Kühllaster holt es von selbst ab und bringt es zu den Gaststätten (${formatEuro(GOODS.bier.pricePerT)}/t).`));
+      } else {
+        sel.appendChild(el('div', { class: 'row' }, el('span', {}, `${good.name}-Preis`), el('span', {}, `${formatEuro(good.pricePerT)}/t`)));
+        if (b.kind === 'biogas') sel.appendChild(el('div', {}, `Zu jeder Anlieferung gibt es Dünger mit, höchstens ${formatHa(FERT_MAX_PER_DELIVERY)} t.`));
+        if (b.kind === 'gaststaette') sel.appendChild(el('div', { class: 'muted' }, store.state.brauerei.owned
+          ? 'Der Kühllaster bringt Bier aus deiner Brauerei hierher, wenn du die Gaststätte im Auswahlfeld des Kühllasters als Ziel wählst.'
+          : 'Bier gibt es erst, wenn du die Brauerei Maisach gekauft hast.'));
+        if (b.kind !== 'gaststaette') sel.appendChild(el('div', { class: 'muted' }, `Traktoren mit Anhänger bringen ${good.name} aus dem Lager von selbst hierher, wenn du ${b.label} im Auswahlfeld des Traktors als Ziel wählst.`));
+      }
+      if (b.kind === 'brauerei' && !own) {
+        const msg = el('div', { class: 'err' });
+        sel.append(
+          el('div', { class: 'muted' }, `Kaufst du die Brauerei, wird deine Gerste zu Bier. Das bringt mehr als der Verkauf der Gerste. Ein Kühllaster ist im Preis enthalten.`),
+          el('div', { class: 'buttons' }, button(`Brauerei kaufen (${formatEuro(BRAUEREI.price)})`, () => {
+            if (!confirm(`Brauerei Maisach für ${formatEuro(BRAUEREI.price)} kaufen?`)) return;
+            const r = store.buyBrauerei();
+            api.playSfx(r.ok ? 'confirm' : 'error');
+            msg.textContent = r.ok ? '' : r.reason ?? '';
+          }, { disabled: store.state.money < BRAUEREI.price, title: store.state.money < BRAUEREI.price ? 'Nicht genug Geld' : '' })),
+          msg);
+      }
     } else {
       const def = store.fieldById.get(s.id);
       if (!def) { sel.style.display = 'none'; return; }
@@ -436,8 +467,14 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     const fs = store.state.fields[store.selection.id];
     if (ripeEl && fs?.crop) ripeEl.textContent = ripeText(fs);
   });
+  store.on('money', () => {
+    // Kaufknopf der Brauerei: bezahlbar oder nicht
+    const s = store.selection;
+    if (s?.type === 'abnehmer' && store.abnehmerById(s.id)?.kind === 'brauerei' && !store.state.brauerei.owned) renderSelection();
+  });
   store.on('storage', () => {
     const s = store.selection;
+    if (s?.type === 'abnehmer') renderSelection(); // Bierlager der Brauerei
     if (s?.type === 'machine' && MACHINES[store.state.machines.find((x) => x.id === s.id)?.type ?? 'traktor_saat_klein'].actions.includes('transport')) renderSelection();
   });
   store.on('machines', () => {

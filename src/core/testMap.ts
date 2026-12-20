@@ -29,6 +29,8 @@ export function makeTestMap(): MapData {
       { id: 'brau', kind: 'brauerei', label: 'Brauerei Test', name: 'Testbräu', address: 'Bierweg 1', x: 150, y: -20, node: 1 },
       { id: 'back1', kind: 'baeckerei', label: 'Bäckerei Eins', name: 'Eins', address: 'Brotweg 1', x: 200, y: -25, node: 2 },
       { id: 'back2', kind: 'baeckerei', label: 'Bäckerei Zwei', name: 'Zwei', address: 'Brotweg 2', x: 150, y: -30, node: 1 },
+      { id: 'gast1', kind: 'gaststaette', label: 'Gaststätte Eins', name: 'Eins', address: 'Wirtsweg 1', x: 200, y: 25, node: 2 },
+      { id: 'gast2', kind: 'gaststaette', label: 'Gaststätte Zwei', name: 'Zwei', address: 'Wirtsweg 2', x: 150, y: 30, node: 1 },
     ],
     townhall: { name: 'Rathaus Testdorf', address: 'Rathausweg 1', x: -40, y: 30 },
     hoefe: [{ id: 'testdorf', place: 'Testdorf', ring: rect(-20, -20, 40, 40), x: 0, y: 0, node: 0, startFieldIds: ['a1', 'a2'] }],

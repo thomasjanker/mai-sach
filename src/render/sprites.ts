@@ -238,6 +238,31 @@ const trailerTractor: Painter = (rc, w, h, ctx) => {
   ctx.restore();
 };
 
+/** Kühllaster: hinten der weiße Kühlkoffer mit blauem Streifen, vorn das Fahrerhaus. */
+const coolTruck: Painter = (rc, w, h, ctx) => {
+  const cy = h / 2;
+  halo(ctx, 2, 3, w - 4, h - 6);
+  for (const [x, o, seed] of [[0.1, 'top', 70], [0.1, 'bottom', 71], [0.32, 'top', 72], [0.32, 'bottom', 73], [0.72, 'top', 74], [0.72, 'bottom', 75]] as const)
+    tire(rc, ctx, w * x, o === 'top' ? 1 : h - 1 - h * 0.18, w * 0.2, h * 0.18, '#d8d8d8', o, seed);
+  box(rc, w * 0.02, cy - h * 0.36, w * 0.62, h * 0.72, '#eef5f9', 76); // Kühlkoffer
+  ctx.save();
+  ctx.fillStyle = '#2b8fd9';
+  ctx.fillRect(w * 0.04, cy - 4, w * 0.58, 8); // Streifen
+  ctx.strokeStyle = '#b9ccd6';
+  ctx.lineWidth = 1.2;
+  for (let x = w * 0.1; x < w * 0.6; x += 7) {
+    ctx.beginPath();
+    ctx.moveTo(x, cy - h * 0.3);
+    ctx.lineTo(x, cy - 6);
+    ctx.moveTo(x, cy + 6);
+    ctx.lineTo(x, cy + h * 0.3);
+    ctx.stroke();
+  }
+  ctx.restore();
+  box(rc, w * 0.66, cy - h * 0.3, w * 0.3, h * 0.6, '#2b8fd9', 77); // Fahrerhaus
+  glassRoof(rc, w * 0.8, cy - h * 0.22, w * 0.14, h * 0.44, 78);
+};
+
 const harvester = (look: HarvesterLook): Painter => (rc, w, h, ctx) => {
   const cy = h / 2;
   halo(ctx, 2, 3, w - 4, h - 6);
@@ -293,6 +318,7 @@ const SPRITES: Record<string, SpriteSpec> = {
     paint: harvester({ body: '#4c9a4a', crane: '#ffd60a', rim: '#ffd60a' }),
   },
   traktor_anhaenger: { w: 150, h: 56, beacon: [150 * 0.48 + 78 * 0.27, 28], badge: '#bcd6f0', scale: 1.35, paint: trailerTractor },
+  kuehllaster: { w: 150, h: 56, beacon: [150 * 0.82, 28], badge: '#cfe6f2', scale: 1.35, paint: coolTruck },
   harvester: { w: 112, h: 64, beacon: [112 * 0.58, 32], badge: '#d7bf93', paint: harvester({ body: '#f2b81c', crane: '#ee6a1f', rim: '#d93a2b' }) },
   hof_flagge: {
     w: 48, h: 64,
@@ -332,6 +358,7 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('biogas', makeBiogasIcon());
   scene.textures.addCanvas('brauerei', makeBreweryIcon());
   scene.textures.addCanvas('baeckerei', makeBakeryIcon());
+  scene.textures.addCanvas('gaststaette', makeRestaurantIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
 }
 
@@ -395,6 +422,23 @@ function makeBakeryIcon(): HTMLCanvasElement {
   for (const [x, y] of [[28, 11], [36, 11], [28, 16], [36, 16], [32, 8]] as const) rc.ellipse(x, y, 5, 8, { fill: '#e2c25a', fillStyle: 'solid', stroke: INK, strokeWidth: 1, roughness: 0.3, seed: 122 + x + y });
   rc.ellipse(32, 40, 44, 24, { fill: '#c98a45', fillStyle: 'solid', stroke: INK, strokeWidth: 2.5, roughness: 0.6, seed: 130 }); // Brot
   for (const x of [22, 32, 42]) rc.line(x - 3, 44, x + 3, 33, { stroke: '#f0cf9a', strokeWidth: 3, roughness: 0.4, seed: 131 + x }); // Einschnitte
+  return canvas;
+}
+
+/** Kartensymbol der Gaststätte: Teller mit Gabel und Messer im runden Schild. */
+function makeRestaurantIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 140 });
+  rc.circle(32, 32, 26, { fill: '#ffffff', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.5, seed: 141 }); // Teller
+  rc.circle(32, 32, 15, { stroke: '#b9b09a', strokeWidth: 1.5, roughness: 0.4, seed: 142 });
+  rc.line(14, 14, 14, 50, { stroke: INK, strokeWidth: 2.6, roughness: 0.4, seed: 143 }); // Gabel
+  for (const x of [11, 14, 17]) rc.line(x, 14, x, 24, { stroke: INK, strokeWidth: 1.6, roughness: 0.3, seed: 144 + x });
+  rc.polygon([[48, 14], [52, 16], [52, 34], [48, 34]], { fill: '#d9d9d9', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.3, seed: 150 }); // Messer
+  rc.line(50, 34, 50, 50, { stroke: INK, strokeWidth: 2.6, roughness: 0.4, seed: 151 });
   return canvas;
 }
 

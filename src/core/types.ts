@@ -1,3 +1,4 @@
+import type { LedgerKey } from './ledger';
 import type { ActionId, BuyerKind, CropId, GoodId, MachineTypeId } from '../config/balance';
 
 /** Lagerbestand oder Ladung in t: die Lagerwaren und Dünger. */
@@ -35,6 +36,8 @@ export interface Job {
   workDone: number;
   /** Transport: Kennung der Biogasanlage, zu der gefahren wird. */
   target?: string;
+  /** Transport ab der Brauerei: Kennung der Brauerei, solange das Bier dort noch abgeholt wird. */
+  pickup?: string;
 }
 
 export type MachineStatus = 'bereit' | 'anfahrt' | 'arbeit' | 'rueckfahrt' | 'zurTankstelle' | 'tankt';
@@ -87,12 +90,15 @@ export interface GameState {
   hofId: string;
   day: number;
   dayFrac: number;
-  speed: 0 | 1 | 2 | 4 | 10;
+  speed: 0 | 1 | 2 | 4 | 10 | 100;
   money: number;
   totalRevenue: number;
+  /** Wirtschaftsstatistik: je Spieljahr Einnahmen (+) und Ausgaben (−) nach Quelle. */
+  ledger: Record<number, Partial<Record<LedgerKey, number>>>;
   overdrawnWarned: boolean;
   seeds: Record<CropId, number>;
-  storage: Stock; // Lager am Hof in t
+  storage: Stock; // Lager am Hof in t; das Bier lagert in der eigenen Brauerei
+  brauerei: { owned: boolean };
   fields: Record<string, FieldState>; // jemals gepachtete Felder
   machines: MachineState[];
   nextMachineId: number;

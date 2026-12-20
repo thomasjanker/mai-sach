@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
-  "description": "Mai-Sach – Landwirtschaftssimulator im Browser (Gemeinde Maisach)",
+  "description": "Maisacher Leben – Landwirtschaftssimulator im Browser (Gemeinde Maisach)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

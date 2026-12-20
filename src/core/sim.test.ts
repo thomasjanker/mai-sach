@@ -164,12 +164,12 @@ describe('Konto & Pause', () => {
 });
 
 describe('Geschwindigkeit', () => {
-  it('10× liefert dasselbe Ergebnis wie 1× in der zehnfachen Echtzeit', () => {
+  it.each([10, 100] as const)('%i× erledigt den Auftrag genauso', (speed) => {
     const fs = store.state.fields['a1']!;
     fs.crop = 'weizen';
     fs.sownAt = store.state.day - 300;
     store.assignJob('m2', 'a1', null);
-    store.setSpeed(10);
+    store.setSpeed(speed);
     const m = store.state.machines.find((x) => x.id === 'm2')!;
     runUntil(() => m.status === 'bereit');
     expect(fs.crop).toBeNull();

@@ -64,6 +64,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 .window th { font-weight: normal; color: #8a7d68; font-size: 15px; }
 .window tr + tr td { border-top: 1px dotted #c9b99a; }
 .window .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+.window .statsum { margin-bottom: 4px; }
+.window .statsum .row { display: flex; justify-content: space-between; padding: 2px 0; }
+.window .barcell { width: 40%; }
+.statbar { display: block; height: 10px; background: #e6dfca; border: 1.5px solid #4a3b28; border-radius: 6px; overflow: hidden; }
+.statbar i { display: block; height: 100%; }
+.statbar.in i { background: #5aa845; }
+.statbar.out i { background: #c9663a; }
 .window .filters { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
 .window .pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 8px; }
 .window .num { text-align: right; white-space: nowrap; }
@@ -112,6 +119,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #start h1 { margin: 0; font-size: 56px; line-height: 1; }
 #start .sub { margin: 6px 0 22px; color: #8a7d68; }
 #start .menu { display: flex; flex-direction: column; gap: 12px; }
+#start .author { margin-top: 18px; font-size: 15px; color: #8a7d68; }
 #start .menu button { font-size: 24px; padding: 8px 14px; }
 #start .menu .detail { display: block; font-size: 15px; color: #8a7d68; margin-top: 2px; }
 #start .menu button.primary { background: #e0cf9c; }

@@ -1,5 +1,5 @@
 import {
-  CROPS, DISPO_LIMIT, GOODS, MACHINES, SELL_FACTOR,
+  BRAUEREI, CROPS, DISPO_LIMIT, GOODS, MACHINES, SELL_FACTOR,
   type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
@@ -8,6 +8,7 @@ import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fiel
 import { PLAN_YEARS, checkPlan, emptyPlan, resizePlan } from './plan';
 import { formatEuro } from './format';
 import { hofOf } from './hof';
+import { recordLedger, type LedgerKey } from './ledger';
 import type { Abnehmer, FieldDef, HofDef, MapData } from './mapTypes';
 import { RoadGraph } from './roads';
 import { abortJob, createMachine, startJob, startTransport } from './sim';
@@ -73,6 +74,11 @@ export class GameStore {
     if (changed) this.emit('mail');
   }
 
+  /** Buchung in die Wirtschaftsstatistik (das Konto ändert der Aufrufer). */
+  record(key: LedgerKey, amount: number): void {
+    recordLedger(this.state, key, amount);
+  }
+
   // ---------- Pacht ----------
   leaseField(id: string): Result {
     const def = this.fieldById.get(id);
@@ -82,6 +88,7 @@ export class GameStore {
     const rent = rentPerYear(def);
     if (this.state.money < rent) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= rent;
+    this.record('pacht', -rent);
     if (fs) {
       fs.owned = true;
       fs.leasedAt = this.state.day;
@@ -125,23 +132,51 @@ export class GameStore {
     const price = ha * CROPS[crop].seedPricePerHa;
     if (this.state.money - price < DISPO_LIMIT) return { ok: false, reason: 'Dispo-Rahmen reicht nicht aus' };
     this.state.money -= price;
+    this.record('saatgut', -price);
     this.state.seeds[crop] += ha;
     this.emit('money');
     this.emit('seeds');
     return { ok: true };
   }
 
-  buyMachine(type: MachineTypeId): Result {
-    const spec = MACHINES[type];
-    if (this.state.money < spec.price) return { ok: false, reason: 'Nicht genug Geld' };
+  private addMachine(type: MachineTypeId): MachineState {
     const used = new Set(this.state.machines.map((m) => m.parkSlot));
     let slot = 0;
     while (used.has(slot)) slot++;
+    const m = createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof, this.map.abnehmer);
+    this.state.machines.push(m);
+    return m;
+  }
+
+  buyMachine(type: MachineTypeId): Result {
+    const spec = MACHINES[type];
+    if (type === 'kuehllaster' && !this.state.brauerei.owned) return { ok: false, reason: 'Kühllaster gibt es erst mit der eigenen Brauerei' };
+    if (this.state.money < spec.price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= spec.price;
-    this.state.machines.push(createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof, this.map.abnehmer));
+    this.record('maschinen', -spec.price);
+    this.addMachine(type);
     this.addMail(`${spec.name} wurde auf deinen Hof geliefert.`);
     this.emit('money');
     this.emit('machines');
+    return { ok: true };
+  }
+
+  /** Die Brauerei Maisach kaufen; ein Kühllaster für das Bier ist dabei. Danach wird die gelieferte Gerste dort zu Bier. */
+  buyBrauerei(): Result {
+    if (this.state.brauerei.owned) return { ok: false, reason: 'Die Brauerei gehört dir schon' };
+    if (this.state.money < BRAUEREI.price) return { ok: false, reason: 'Nicht genug Geld' };
+    this.state.money -= BRAUEREI.price;
+    this.record('brauerei', -BRAUEREI.price);
+    this.state.brauerei.owned = true;
+    this.addMachine('kuehllaster');
+    this.addMail(
+      `Die Brauerei Maisach gehört jetzt dir! Gerste, die du dort ablieferst, wird zu Bier (${BRAUEREI.bierPerTGerste} t Bier je t Gerste) und bringt nichts mehr direkt. `
+      + `Den Kühllaster, der dabei war, schickst du mit dem Bier zu den Gaststätten in Maisach: Er holt es von selbst in der Brauerei ab.`,
+    );
+    this.emit('money');
+    this.emit('machines');
+    this.emit('storage');
+    this.emit('selection');
     return { ok: true };
   }
 
@@ -153,6 +188,7 @@ export class GameStore {
     const spec = MACHINES[m.type];
     const amount = Math.round(spec.price * SELL_FACTOR);
     this.state.money += amount;
+    this.record('verkauf', amount);
     this.state.machines.splice(idx, 1);
     const freed: string[] = [];
     for (const [fid, fs] of Object.entries(this.state.fields)) {

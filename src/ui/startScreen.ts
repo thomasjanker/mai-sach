@@ -50,9 +50,10 @@ export function showStartScreen(root: HTMLElement, saved: GameState | null, map:
       menu.appendChild(button('Anleitung', showHelp));
       screen.replaceChildren(el('div', { class: 'panel card' },
         el('img', { class: 'crest-big', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }),
-        el('h1', {}, 'Mai-Sach'),
-        el('div', { class: 'sub' }, 'Landwirtschaftssimulator rund um Maisach'),
-        menu, confirmBox));
+        el('h1', {}, 'Maisacher Leben'),
+        el('div', { class: 'sub' }, 'Wirtschaft in Maisach'),
+        menu, confirmBox,
+        el('div', { class: 'author' }, 'Von Fabian Janker')));
     };
 
     const showHelp = () => {

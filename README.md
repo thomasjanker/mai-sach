@@ -1,11 +1,11 @@
-# Mai-Sach
+# Maisacher Leben
 
 Landwirtschaftssimulator im Browser auf Basis der echten Karte der Gemeinde Maisach bei München (OpenStreetMap).
 Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen und baust deinen Betrieb aus.
 
-![Mai-Sach: Sämaschine auf einem Acker, Maschinenauswahl mit Auslastung und Anbauplan im Auswahlfeld](docs/screenshot.jpg)
+![Maisacher Leben: Sämaschine auf einem Acker, Maschinenauswahl mit Auslastung und Anbauplan im Auswahlfeld](docs/screenshot.jpg)
 
-![Traktor mit Anhänger bringt Mais zur Biogasanlage Frauenberg](docs/screenshot-lieferung.jpg)
+![Traktor mit Anhänger bringt Mais zur Biogasanlage, Maschinenpanel mit Auslastung](docs/screenshot-lieferung.jpg)
 
 ![Fuhrpark mit Auslastung jeder Maschine](docs/screenshot-fuhrpark.jpg)
 
@@ -17,12 +17,13 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 - **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
 - **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für Äcker legst du in einem Kuchendiagramm nach Monaten fest, was gesät wird (Fruchtwechsel). Ein geplanter Monat belegt das Feld gleich bis zur Ernte. Optional gilt der Plan über drei Jahre (Fruchtfolge), jedes Jahr mit eigenem Anbau, reihum wiederholt.
 - **Lager und Abnehmer:** Mais, Gerste und Weizen bringen beim Ernten kein Geld, sie kommen ins Lager am Hof (je eine eigene Anzeige). Bezahlt wird erst beim Abnehmer: Mais an einer der beiden Biogasanlagen (Zötzelhofen, Frauenberg, dazu gibt es Dünger zum Mitnehmen, begrenzt je Anlieferung), Gerste in der Brauerei Maisach, Weizen in einer der sechs Bäckereien der Gemeinde. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Welche Abnehmer er beliefert, stellst du ein, bei mehreren einer Art fährt er abwechselnd.
+- **Eigene Brauerei:** Mit genug Geld kaufst du die Brauerei Maisach (250.000 €, Kühllaster inklusive). Gerste, die du dort ablieferst, wird zu Bier (3 t Bier je t Gerste), das der Kühllaster von selbst in der Brauerei abholt und zu den 15 Gaststätten der Gemeinde bringt (450 € je t).
 - **Düngen:** Dünger aus dem Lager bringt den Ertrag eines wachsenden Ackers um 25 % nach oben. Der zugeordnete Traktor mit Anhänger düngt von selbst.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt Mais und Dünger am Hof.
 - **Saatgut:** Der Vorrat steht im Menü. Der Knopf „Saatgut“ blinkt, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
-- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis.
-- **Zeit:** 1 Spieltag = 10 Sekunden bei 1×. Geschwindigkeiten 1×, 2×, 4× und 10×, Pause mit der Leertaste.
+- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Frucht, Gras, Holz) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen) je Spieljahr.
+- **Zeit:** 1 Spieltag = 10 Sekunden bei 1×. Geschwindigkeiten 1×, 2×, 4×, 10× und 100× (zum Testen), Pause mit der Leertaste.
 - Der Spielstand liegt im `localStorage` des Browsers. Beim Start wählst du zwischen Weiterspielen und neuem Spiel. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
 
 ## Steuerung
@@ -63,7 +64,7 @@ src/render/    Kartenzeichnung (Kacheln, rough.js), Maschinen-Sprites, Feld-Over
 src/scenes/    Phaser-Szene: Kamera, Eingabe, Sprites
 src/ui/        DOM-Oberfläche: Fenster, Auswahlfeld, Kuchendiagramm, Startbildschirm, Anleitung
 scripts/       Kartenbau aus OSM-Daten, Audio-Download
-public/map/    fertig gebaute Karte (Felder, Straßengraph, Tankstellen, Biogasanlagen, Brauerei, Bäckereien, Rathaus)
+public/map/    fertig gebaute Karte (Felder, Straßengraph, Tankstellen, Biogasanlagen, Brauerei, Bäckereien, Gaststätten, Rathaus)
 public/img/    Wappen der Gemeinde Maisach
 public/audio/  Musik und Geräusche
 docs/          Screenshots für dieses README
@@ -76,7 +77,8 @@ Die Karte wird einmalig aus OpenStreetMap-Daten gebaut und ist eingecheckt. Bena
 - Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Straßennamen, Grundstücksformen und Tankstellen stammen aus OpenStreetMap.
 - Audio (alle CC0): Quellen in `public/audio/CREDITS.txt`.
 - Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur, Datenlizenz Deutschland – Namensnennung – Version 2.0.
-- Standorte von Brauerei und Bäckereien: OpenStreetMap-Mitwirkende (ODbL).
-- Wappen der Gemeinde Maisach: [DEU Maisach COA.svg](https://commons.wikimedia.org/wiki/File:DEU_Maisach_COA.svg) von Gliwi, Wikimedia Commons (gemeinfrei). Mai-Sach ist ein inoffizielles Fanprojekt und nicht von der Gemeinde herausgegeben.
+- Standorte von Brauerei, Bäckereien und Gaststätten: OpenStreetMap-Mitwirkende (ODbL).
+- Wappen der Gemeinde Maisach: [DEU Maisach COA.svg](https://commons.wikimedia.org/wiki/File:DEU_Maisach_COA.svg) von Gliwi, Wikimedia Commons (gemeinfrei). Maisacher Leben ist ein inoffizielles Fanprojekt und nicht von der Gemeinde herausgegeben.
 - Schrift: Patrick Hand (OFL).
+- Autor: Fabian Janker.
 - Lizenz des Codes: GPL-3.0, siehe `LICENSE`.

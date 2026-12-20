@@ -330,6 +330,8 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('beacon', makeBeaconGlow());
   scene.textures.addCanvas('tankstelle', makeStationIcon());
   scene.textures.addCanvas('biogas', makeBiogasIcon());
+  scene.textures.addCanvas('brauerei', makeBreweryIcon());
+  scene.textures.addCanvas('baeckerei', makeBakeryIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
 }
 
@@ -363,6 +365,36 @@ function makeBiogasIcon(): HTMLCanvasElement {
   box(rc, 15, 43, 34, 8, '#8bbf4a', 72, 0.4, 2);
   rc.polygon([[32, 10], [39, 22], [36, 30], [28, 30], [25, 22]], { fill: '#f08a1c', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.5, seed: 73 });
   rc.polygon([[32, 18], [35, 24], [33, 29], [30, 29], [29, 24]], { fill: '#ffd23f', fillStyle: 'solid', stroke: 'none', roughness: 0.3, seed: 74 });
+  return canvas;
+}
+
+/** Kartensymbol der Brauerei: Bierkrug mit Schaumkrone im runden Schild. */
+function makeBreweryIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 100 });
+  rc.arc(45, 34, 20, 20, -Math.PI / 2, Math.PI / 2, false, { stroke: INK, strokeWidth: 3.5, roughness: 0.5, seed: 101 }); // Henkel
+  box(rc, 16, 22, 28, 28, '#f2b632', 102, 0.5, 2); // Krug
+  for (const x of [23, 30, 37]) rc.line(x, 28, x, 44, { stroke: '#fbe29a', strokeWidth: 2, roughness: 0.4, seed: 103 + x }); // Perlen
+  rc.ellipse(30, 21, 32, 11, { fill: '#ffffff', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.6, seed: 110 }); // Schaum
+  return canvas;
+}
+
+/** Kartensymbol der Bäckerei: Brotlaib mit Einschnitten und Ähre im runden Schild. */
+function makeBakeryIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 120 });
+  rc.line(32, 8, 32, 22, { stroke: INK, strokeWidth: 2, roughness: 0.4, seed: 121 }); // Ähre
+  for (const [x, y] of [[28, 11], [36, 11], [28, 16], [36, 16], [32, 8]] as const) rc.ellipse(x, y, 5, 8, { fill: '#e2c25a', fillStyle: 'solid', stroke: INK, strokeWidth: 1, roughness: 0.3, seed: 122 + x + y });
+  rc.ellipse(32, 40, 44, 24, { fill: '#c98a45', fillStyle: 'solid', stroke: INK, strokeWidth: 2.5, roughness: 0.6, seed: 130 }); // Brot
+  for (const x of [22, 32, 42]) rc.line(x - 3, 44, x + 3, 33, { stroke: '#f0cf9a', strokeWidth: 3, roughness: 0.4, seed: 131 + x }); // Einschnitte
   return canvas;
 }
 

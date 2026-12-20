@@ -1,5 +1,5 @@
 import {
-  CROPS, FERT_PER_HA, FERT_YIELD_BONUS, GRAS, LEASE_YEAR_DAYS, MACHINES, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
+  CROPS, FERT_PER_HA, FERT_YIELD_BONUS, GRAS, LEASE_YEAR_DAYS, MACHINES, isGood, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { formatMonths, monthOf, yearOf } from './clock';
@@ -75,12 +75,12 @@ export function harvestTonnes(def: FieldDef, fs: FieldState, day: number): numbe
   return def.areaHa * CROPS[fs.crop].yieldT * yieldFactor(fs, day) * fertilizerFactor(fs);
 }
 
-/** Erlös beim Ernten, Mähen oder Abholzen. Mais bringt hier nichts: er kommt ins Lager und wird an der Biogasanlage bezahlt. */
+/** Erlös beim Ernten, Mähen oder Abholzen. Lagerwaren (Mais, Gerste, Weizen) bringen hier nichts: sie kommen ins Lager und werden beim Abnehmer bezahlt. */
 export function revenueFor(def: FieldDef, fs: FieldState, action: ActionId, day: number): number {
   switch (action) {
     case 'ernten': {
-      if (!fs.crop || fs.crop === 'mais') return 0;
-      return Math.round(harvestTonnes(def, fs, day) * CROPS[fs.crop].pricePerT);
+      if (!fs.crop || isGood(fs.crop)) return 0;
+      return Math.round(harvestTonnes(def, fs, day) * (CROPS[fs.crop].pricePerT ?? 0));
     }
     case 'maehen':
       return Math.round(def.areaHa * GRAS.yieldT * GRAS.pricePerT);

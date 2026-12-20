@@ -1,4 +1,5 @@
-import { CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, MACHINES, MAIS_DELIVERY_PRICE_PER_T, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
+import { BUYERS, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
+import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
 import { actionsForKind, checkAction, fieldStage, leaseYearEnd, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
@@ -8,7 +9,7 @@ import type { GameStore } from '../core/store';
 import type { FieldKind } from '../core/mapTypes';
 import type { GameApi } from '../game';
 import { button, el, setClickHook } from './dom';
-import { ACTION_LABEL, KIND_LABEL, fuelText, growTitle, machineLabel, machineStatus, stageLabel } from './labels';
+import { ACTION_LABEL, KIND_LABEL, cargoText, fuelText, growTitle, machineLabel, machineStatus, stageLabel } from './labels';
 import { checkPlan, occupancy, planIndex, planYears } from '../core/plan';
 import { utilization } from '../core/usage';
 import { planPie } from './pie';
@@ -78,14 +79,13 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     return cell;
   }));
   const seedBtn = button(el('span', {}, 'Saatgut', stockGrid), () => openWindow('saatgut'));
-  const storeMais = el('span', { class: 'cell' });
-  const storeDung = el('span', { class: 'cell' });
-  const storageBtn = button(el('span', {}, 'Lager', el('span', { class: 'stock one' }, storeMais, storeDung)), () => openWindow('lager'));
+  const storeItems = [...GOOD_IDS.map((g) => ({ key: g, name: GOODS[g].name, color: GOODS[g].color })), { key: 'duenger' as const, name: 'Dünger', color: '#8a6f3d' }];
+  const storeCells = storeItems.map(() => el('span', { class: 'cell' }));
+  const storageBtn = button(el('span', {}, 'Lager', el('span', { class: 'stock' }, ...storeCells)), () => openWindow('lager'));
   const refreshStorage = () => {
     const st = store.state.storage;
-    storeMais.replaceChildren(el('i', { style: 'background:#f0cd5c' }), `Mais ${formatHa(st.mais)} t`);
-    storeDung.replaceChildren(el('i', { style: 'background:#8a6f3d' }), `Dünger ${formatHa(st.duenger)} t`);
-    storageBtn.title = `Lager am Hof\nMais: ${formatHa(st.mais)} t\nDünger: ${formatHa(st.duenger)} t`;
+    storeItems.forEach((it, i) => storeCells[i]!.replaceChildren(el('i', { style: `background:${it.color}` }), `${it.name[0]} ${formatHa(st[it.key])}`));
+    storageBtn.title = `Lager am Hof\n${storeItems.map((it) => `${it.name}: ${formatHa(st[it.key])} t`).join('\n')}`;
   };
   store.on('storage', refreshStorage);
   refreshStorage();
@@ -295,7 +295,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
           () => done(store.assignMachine(fieldId, action, id || null)), { class: 'opt' + (current === id ? ' sel' : '') });
       box.appendChild(el('div', { class: 'picker' },
         el('div', { class: 'picker-label' }, `${ACTION_LABEL[action]}:`),
-        option('', [el('span', { class: 'opt-name' }, action === 'duengen' ? 'von Hand' : 'keine Maschine')]),
+        option('', [el('span', { class: 'opt-name' }, 'keine Maschine')]),
         ...machines.map((x) => {
           const n = store.fieldsOfMachine(x.id).length;
           return option(x.id, [
@@ -359,25 +359,26 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
         (machineUsage = usageView(m)).el,
         el('div', {}, mine.length ? `Automatisch auf: ${mine.map((f) => f.name).join(', ')}` : 'Keinem Feld dauerhaft zugeordnet'));
       const hauler = spec.actions.includes('transport');
-      if (m.cargo.mais + m.cargo.duenger > 0) {
-        sel.appendChild(el('div', {}, `Ladung: ${[m.cargo.mais > 0 ? `${formatHa(m.cargo.mais)} t Mais` : '', m.cargo.duenger > 0 ? `${formatHa(m.cargo.duenger)} t Dünger` : ''].filter(Boolean).join(', ')}`));
-      }
+      if (stockTotal(m.cargo) > 0) sel.appendChild(el('div', {}, `Ladung: ${cargoText(m.cargo)}`));
       sel.appendChild(el('div', { class: 'muted' }, hauler
-        ? 'Der Traktor mit Anhänger liefert Mais von selbst. Klicke auf eines deiner Felder, um ihm das Düngen dauerhaft zuzuordnen.'
+        ? 'Der Traktor mit Anhänger liefert Mais, Gerste und Weizen von selbst. Klicke auf eines deiner Felder, um ihm das Düngen dauerhaft zuzuordnen.'
         : 'Klicke auf eines deiner Felder, um die Maschine dem Feld dauerhaft zuzuordnen.'));
       if (hauler) {
         sel.appendChild(el('div', { class: 'targets' },
-          el('div', { class: 'muted' }, 'Beliefert (bei mehreren abwechselnd):'),
-          ...store.map.biogas.map((b) => el('label', { class: 'setting' },
-            el('input', {
-              type: 'checkbox', checked: m.deliverTo.includes(b.id),
-              onchange: (e: Event) => {
-                const on = (e.target as HTMLInputElement).checked;
-                const r = store.setDeliverTargets(m.id, on ? [...m.deliverTo, b.id] : m.deliverTo.filter((x) => x !== b.id));
-                api.playSfx(r.ok ? 'confirm' : 'error');
-                renderSelection();
-              },
-            }), b.label))));
+          el('div', { class: 'muted' }, 'Beliefert (je Art abwechselnd):'),
+          ...BUYER_KINDS.flatMap((kind) => [
+            el('div', { class: 'muted kind' }, `${BUYERS[kind].plural} (${GOODS[BUYERS[kind].good].name})`),
+            ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) => el('label', { class: 'setting' },
+              el('input', {
+                type: 'checkbox', checked: m.deliverTo.includes(b.id),
+                onchange: (e: Event) => {
+                  const on = (e.target as HTMLInputElement).checked;
+                  const r = store.setDeliverTargets(m.id, on ? [...m.deliverTo, b.id] : m.deliverTo.filter((x) => x !== b.id));
+                  api.playSfx(r.ok ? 'confirm' : 'error');
+                  renderSelection();
+                },
+              }), b.label)),
+          ])));
       }
       const btns = el('div', { class: 'buttons' });
       if (m.status === 'anfahrt' || m.status === 'arbeit')
@@ -387,13 +388,14 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
           if (confirm(`${spec.name} wirklich verkaufen?`)) { const r = store.sellMachine(m.id); api.playSfx(r.ok ? 'confirm' : 'error'); }
         }));
       sel.appendChild(btns);
-    } else if (s.type === 'biogas') {
-      const b = store.biogasById(s.id);
+    } else if (s.type === 'abnehmer') {
+      const b = store.abnehmerById(s.id);
       if (!b) { sel.style.display = 'none'; return; }
+      const good = GOODS[BUYERS[b.kind].good];
       sel.append(el('h3', {}, b.label), el('div', {}, b.name), el('div', { class: 'muted' }, b.address),
-        el('div', { class: 'row' }, el('span', {}, 'Mais-Preis'), el('span', {}, `${formatEuro(MAIS_DELIVERY_PRICE_PER_T)}/t`)),
-        el('div', {}, `Zu jeder Anlieferung gibt es Dünger mit, höchstens ${formatHa(FERT_MAX_PER_DELIVERY)} t.`),
-        el('div', { class: 'muted' }, 'Traktoren mit Anhänger bringen Mais aus dem Lager von selbst hierher, wenn du die Anlage im Auswahlfeld des Traktors als Ziel wählst.'));
+        el('div', { class: 'row' }, el('span', {}, `${good.name}-Preis`), el('span', {}, `${formatEuro(good.pricePerT)}/t`)),
+        ...(b.kind === 'biogas' ? [el('div', {}, `Zu jeder Anlieferung gibt es Dünger mit, höchstens ${formatHa(FERT_MAX_PER_DELIVERY)} t.`)] : []),
+        el('div', { class: 'muted' }, `Traktoren mit Anhänger bringen ${good.name} aus dem Lager von selbst hierher, wenn du ${b.label} im Auswahlfeld des Traktors als Ziel wählst.`));
     } else {
       const def = store.fieldById.get(s.id);
       if (!def) { sel.style.display = 'none'; return; }

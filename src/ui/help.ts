@@ -1,4 +1,4 @@
-import { DISPO_LIMIT, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, MAIS_DELIVERY_PRICE_PER_T, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
+import { DISPO_LIMIT, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
 import { formatEuro } from '../core/format';
 import { el } from './dom';
 
@@ -34,7 +34,7 @@ export function helpContent(): HTMLElement {
     section('Maschinen',
       list(
         'Beim Maschinenhändler kaufst du Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk und Forst-Harvester, jeweils in klein und groß. Auf dem Hof stehen schon ein kleiner Traktor, ein kleiner Mähdrescher und ein Traktor mit Anhänger.',
-        'Es gibt keine Handarbeit: Gesät, geerntet, gemäht, abgeholzt und gedüngt wird nur von Maschinen, die du einem Feld dauerhaft zuordnest (Abschnitt „Automatik“). Der Mais wird von selbst zu den Biogasanlagen gefahren, die du dem Traktor mit Anhänger als Ziel gibst.',
+        'Es gibt keine Handarbeit: Gesät, geerntet, gemäht, abgeholzt und gedüngt wird nur von Maschinen, die du einem Feld dauerhaft zuordnest (Abschnitt „Automatik“). Mais, Gerste und Weizen werden von selbst zu Biogasanlagen, Brauerei und Bäckereien gefahren, die du dem Traktor mit Anhänger als Ziel gibst.',
         'Die Maschine fährt über die Straßen zum Feld, arbeitet Spur für Spur und kehrt danach zum Hof zurück. Mit „Abbrechen“ im Auswahlfeld rechts holst du sie zurück.',
         `Fahren und Arbeiten kosten nichts, nur das Tanken. Verkaufen kannst du eine Maschine nur am Hof, zum halben Preis (${Math.round(SELL_FACTOR * 100)} %).`,
       )),
@@ -50,13 +50,14 @@ export function helpContent(): HTMLElement {
         'Zugeordnete Felder tragen auf der Karte ein Symbol der Maschine. Es geht auch über die Maschine: Maschine anklicken, Feld anklicken und im Menü „Dauerhaft zuordnen“ wählen.',
         'Die Zuordnung hebst du im Auswahlfeld wieder auf („keine Maschine“).',
       )),
-    section('Mais, Lager und Biogasanlagen',
+    section('Lager, Abnehmer und Lieferung',
       list(
-        'Mais bringt beim Ernten kein Geld. Der Mähdrescher bringt ihn ins Lager am Hof (Knopf „Lager“ im Menü).',
-        `Bezahlt wird der Mais erst an einer Biogasanlage (${formatEuro(MAIS_DELIVERY_PRICE_PER_T)} je Tonne). In Maisach gibt es zwei: in Zötzelhofen und in Frauenberg. Beide sind auf der Karte markiert, im Lager-Fenster stehen Name und Adresse.`,
-        'Dorthin fährt der Traktor mit Anhänger. Einer steht gratis auf dem Hof, weitere gibt es beim Maschinenhändler. Ein Anhänger fasst 12 t.',
-        'Im Auswahlfeld des Traktors legst du fest, welche Anlagen er beliefert. Sind mehrere angehakt, fährt er immer abwechselnd. Er fährt von selbst los, sobald genug Mais im Lager liegt.',
-        `Bei der Anlieferung kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, aber höchstens ${FERT_MAX_PER_DELIVERY} t je Fahrt. Er kommt ins Düngerlager am Hof.`,
+        'Mais, Gerste und Weizen bringen beim Ernten kein Geld. Der Mähdrescher bringt sie ins Lager am Hof (Knopf „Lager“ im Menü). Raps, Gras und Holz werden gleich verkauft.',
+        `Bezahlt wird erst beim Abnehmer: Mais an einer Biogasanlage (${formatEuro(GOODS.mais.pricePerT)} je Tonne), Gerste in der Brauerei (${formatEuro(GOODS.gerste.pricePerT)}) und Weizen in einer Bäckerei (${formatEuro(GOODS.weizen.pricePerT)}).`,
+        'In Maisach gibt es zwei Biogasanlagen (Zötzelhofen, Frauenberg), die Brauerei Maisach und sechs Bäckereien. Alle sind auf der Karte markiert, im Lager-Fenster stehen Name und Adresse.',
+        'Dorthin fährt der Traktor mit Anhänger. Einer steht gratis auf dem Hof, weitere gibt es beim Maschinenhändler. Ein Anhänger fasst 12 t und lädt immer nur eine Sorte, zuerst die mit dem größten Vorrat.',
+        'Im Auswahlfeld des Traktors legst du fest, welche Abnehmer er beliefert. Sind mehrere einer Art angehakt, fährt er immer abwechselnd. Er fährt von selbst los, sobald genug im Lager liegt.',
+        `Bei der Biogasanlage kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, aber höchstens ${FERT_MAX_PER_DELIVERY} t je Fahrt. Er kommt ins Düngerlager am Hof.`,
       )),
     section('Düngen',
       p(`Der Traktor mit Anhänger bringt Dünger auch auf die Felder: ${FERT_PER_HA} t je Hektar, auf einen Acker, auf dem gerade etwas wächst. Das steigert den Ertrag dieser Ernte um ${Math.round((FERT_YIELD_BONUS - 1) * 100)} %. Dazu ordnest du dem Feld den Traktor über „Automatik“ im Auswahlfeld des Feldes zu („Düngen“). Er düngt, sobald Dünger im Lager liegt und etwas wächst.`)),

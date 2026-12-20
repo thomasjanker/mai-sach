@@ -1,3 +1,5 @@
+import type { BuyerKind } from '../config/balance';
+
 export type Ring = number[]; // [x0,y0,x1,y1,...] in Metern
 export type FieldKind = 'acker' | 'wiese' | 'wald';
 export type AreaKind =
@@ -27,9 +29,10 @@ export interface Station {
   node: number;
 }
 
-/** Biogasanlagen: nehmen Mais ab und geben Dünger (Gärrest) mit. */
-export interface Biogas {
+/** Abnehmer der Lagerwaren: Biogasanlagen (Mais, geben Dünger mit), Brauereien (Gerste) und Bäckereien (Weizen). */
+export interface Abnehmer {
   id: string;
+  kind: BuyerKind;
   /** Kurzname für Karte und Listen, z. B. „Biogasanlage Frauenberg“. */
   label: string;
   name: string;
@@ -69,7 +72,7 @@ export interface MapData {
   railways: { pts: Ring }[];
   places: { name: string; kind: string; x: number; y: number }[];
   stations: Station[];
-  biogas: Biogas[];
+  abnehmer: Abnehmer[];
   townhall: Townhall;
   fields: FieldDef[];
   graph: { nodes: number[]; edges: number[] }; // nodes [x,y,...], edges [a,b,...]

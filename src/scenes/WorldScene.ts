@@ -36,7 +36,7 @@ export class WorldScene extends Phaser.Scene {
   private beacons = new Map<string, Phaser.GameObjects.Image>();
   private badges: { img: Phaser.GameObjects.Image; fx: number; fy: number; dx: number }[] = [];
   private badgeSig = '';
-  private biogasIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
+  private abnehmerIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   private townhallIcon: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text } | null = null;
   private stationIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   private selRing!: Phaser.GameObjects.Image;
@@ -247,9 +247,9 @@ export class WorldScene extends Phaser.Scene {
       this.audio.sfx('select');
       return;
     }
-    const plant = store.map.biogas.find((b) => Math.hypot(b.x - wx, b.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
-    if (plant) {
-      store.select({ type: 'biogas', id: plant.id });
+    const buyer = store.map.abnehmer.find((b) => Math.hypot(b.x - wx, b.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
+    if (buyer) {
+      store.select({ type: 'abnehmer', id: buyer.id });
       this.audio.sfx('select');
       return;
     }
@@ -288,10 +288,10 @@ export class WorldScene extends Phaser.Scene {
       img: this.add.image(th.x, th.y, 'rathaus').setDepth(37),
       label: this.add.text(th.x, th.y, th.name, style(16)).setOrigin(0.5, 0).setDepth(50),
     };
-    for (const b of this.store.map.biogas) {
-      const img = this.add.image(b.x, b.y, 'biogas').setDepth(37);
+    for (const b of this.store.map.abnehmer) {
+      const img = this.add.image(b.x, b.y, b.kind).setDepth(37);
       const label = this.add.text(b.x, b.y, b.label, style(16)).setOrigin(0.5, 0).setDepth(50);
-      this.biogasIcons.push({ img, label, x: b.x, y: b.y });
+      this.abnehmerIcons.push({ img, label, x: b.x, y: b.y });
     }
     const hof = this.store.hof;
     const t = this.add.text(hof.x, hof.y + 8, 'Dein Hof', style(18)).setOrigin(0.5, 0).setDepth(50);
@@ -433,7 +433,7 @@ export class WorldScene extends Phaser.Scene {
         l.text.setScale(1 / zoom);
         l.text.setVisible(zoom >= l.minZoom);
       }
-      for (const b of this.biogasIcons) {
+      for (const b of this.abnehmerIcons) {
         b.img.setScale(STATION_PX / b.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);
         b.label.setScale(1 / zoom).setPosition(b.x, b.y + (STATION_PX / 2 + 2) / zoom).setVisible(zoom >= STATION_LABEL_MIN_ZOOM);
       }

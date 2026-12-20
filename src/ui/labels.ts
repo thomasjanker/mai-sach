@@ -1,15 +1,17 @@
-import { CROPS, DAYS_PER_MONTH, MACHINES, type ActionId, type CropId } from '../config/balance';
+import { CROPS, DAYS_PER_MONTH, GOODS, GOOD_IDS, MACHINES, type ActionId, type CropId } from '../config/balance';
+import { formatHa } from '../core/format';
+import { cargoGood } from '../core/stock';
 import { monthName } from '../core/clock';
 import type { FieldDef } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
-import type { FieldStage, FieldState, MachineState } from '../core/types';
+import type { FieldStage, FieldState, MachineState, Stock } from '../core/types';
 
 export const KIND_LABEL = { acker: 'Acker', wiese: 'Wiese', wald: 'Wald' } as const;
 export const ACTION_LABEL: Record<ActionId, string> = {
-  saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen', duengen: 'Düngen', transport: 'Mais liefern',
+  saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen', duengen: 'Düngen', transport: 'Waren liefern',
 };
 export const ACTION_VERB: Record<ActionId, string> = {
-  saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab', duengen: 'Düngt', transport: 'Liefert Mais',
+  saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab', duengen: 'Düngt', transport: 'Liefert Waren',
 };
 
 /** Mouse-over: wie lange eine Frucht bis zur Ernte braucht. `sowMonth`: Aussaat irgendwann in diesem Monat (0–11). */
@@ -35,6 +37,10 @@ export function stageLabel(def: FieldDef, stage: FieldStage, fs: FieldState | un
   }
 }
 
+/** Ladung in Worten, z. B. „12,0 t Gerste“ oder „5,0 t Dünger“. */
+export const cargoText = (c: Stock): string =>
+  [...GOOD_IDS.map((g) => [g, GOODS[g].name] as const), ['duenger', 'Dünger'] as const].filter(([k]) => c[k] > 0).map(([k, name]) => `${formatHa(c[k])} t ${name}`).join(', ');
+
 export const machineLabel = (m: { id: string; type: keyof typeof MACHINES }): string => `${MACHINES[m.type].name} Nr. ${m.id.slice(1)}`;
 
 export const machineName = (type: keyof typeof MACHINES): string => MACHINES[type].name;
@@ -42,9 +48,10 @@ export const machineName = (type: keyof typeof MACHINES): string => MACHINES[typ
 export function machineStatus(store: GameStore, m: MachineState): string {
   const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';
   const fmt = (v: number) => v.toFixed(1).replace('.', ',');
-  if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo.mais)} t Mais zur ${store.biogasById(m.job.target ?? '')?.label ?? 'Biogasanlage'}`;
+  const good = cargoGood(m.cargo);
+  if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo[good!])} t ${GOODS[good!].name} zu ${store.abnehmerById(m.job.target ?? '')?.label}`;
   if (m.status === 'rueckfahrt' && m.cargo.duenger > 0) return `Fährt mit ${fmt(m.cargo.duenger)} t Dünger zum Hof`;
-  if (m.status === 'rueckfahrt' && m.cargo.mais > 0) return `Fährt mit ${fmt(m.cargo.mais)} t Mais zurück zum Hof`;
+  if (m.status === 'rueckfahrt' && good) return `Fährt mit ${fmt(m.cargo[good])} t ${GOODS[good].name} zurück zum Hof`;
   switch (m.status) {
     case 'bereit': return 'Bereit am Hof';
     case 'anfahrt': return `Fährt zu ${fname}`;

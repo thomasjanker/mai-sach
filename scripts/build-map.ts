@@ -532,12 +532,35 @@ const BIOGAS_SITES = [
   { id: 'zoetzelhofen', label: 'Biogasanlage Zötzelhofen', name: 'Schwarz Biogas GbR', address: 'Zötzelhofen 5, 82216 Maisach', lat: 48.2576, lon: 11.2573 },
   { id: 'frauenberg', label: 'Biogasanlage Frauenberg', name: 'Leonbacher Bioenergie', address: 'Frauenberg, 82216 Maisach', lat: 48.228699, lon: 11.238017 },
 ];
-const biogas: MapData['biogas'] = BIOGAS_SITES.map((s) => {
+const biogas: MapData['abnehmer'] = BIOGAS_SITES.map((s) => {
   const x = px(s.lon), y = py(s.lat);
   const node = rg.nearestNode(x, y);
   console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
-  return { id: s.id, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
+  return { id: s.id, kind: 'biogas' as const, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
 });
+
+// ---------- Brauerei und Bäckereien ----------
+// Brauerei Maisach GmbH, Hauptstraße 24 (OSM way/218364722, craft=brewery; Lage deckt sich mit den Angaben auf brauerei-maisach.de).
+// Bäckereien: OSM-Knoten shop=bakery in der Gemeinde (Overpass-Abfrage, Dezember 2026); sie stehen im Abruf der Kartenebene nicht,
+// deshalb fest hier. Fehlt in OSM die Adresse, steht der nächste Ortsname.
+const SHOP_SITES = [
+  { id: 'brauerei-maisach', kind: 'brauerei' as const, label: 'Brauerei Maisach', name: 'Brauerei Maisach GmbH', address: 'Hauptstraße 24, 82216 Maisach', lat: 48.216837, lon: 11.263121 },
+  { id: 'wimmer', kind: 'baeckerei' as const, label: 'Bäckerei Wimmer', name: 'Wimmer', address: 'Estinger Straße 2, 82216 Maisach', lat: 48.2169444, lon: 11.2644528 },
+  { id: 'dafner', kind: 'baeckerei' as const, label: 'Café Dafner', name: 'Café Dafner', lat: 48.2151586, lon: 11.2576038 },
+  { id: 'fischer', kind: 'baeckerei' as const, label: 'Bäckerei Fischer', name: 'Fischer', lat: 48.242415, lon: 11.2749662 },
+  { id: 'ihle', kind: 'baeckerei' as const, label: 'Bäckerei Ihle', name: 'Ihle', lat: 48.2143493, lon: 11.2692375 },
+  { id: 'boemmel', kind: 'baeckerei' as const, label: 'Bäckerei Bömmel', name: 'Bäckerei Bömmel', address: 'Brucker Straße 3, 82216 Maisach', lat: 48.2114625, lon: 11.2972604 },
+  { id: 'wuensche', kind: 'baeckerei' as const, label: 'Backstube Wünsche', name: 'Backstube Wünsche', address: 'Bahnhofstraße 10, 82216 Maisach', lat: 48.2159107, lon: 11.2584215 },
+] satisfies { id: string; kind: 'brauerei' | 'baeckerei'; label: string; name: string; address?: string; lat: number; lon: number }[];
+const shops: MapData['abnehmer'] = SHOP_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const node = rg.nearestNode(x, y);
+  const near = places.filter((p) => p.kind === 'village' || p.kind === 'hamlet').sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  const address = ('address' in s ? s.address : undefined) ?? `82216 ${near?.name ?? 'Maisach'}`;
+  console.log(`${s.label}: ${address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
+  return { id: s.id, kind: s.kind, label: s.label, name: s.name, address, x: r1(x), y: r1(y), node };
+});
+const abnehmer: MapData['abnehmer'] = [...biogas, ...shops];
 
 // ---------- Rathaus ----------
 // OSM-Knoten 339339768 (amenity=townhall, „Rathaus Maisach“), Gebäude Way 77182688; liegt nicht im Overpass-Abruf und steht deshalb fest hier.
@@ -548,7 +571,7 @@ const townhall: MapData['townhall'] = {
 console.log(`${townhall.name}: ${townhall.address} (${townhall.x}, ${townhall.y})`);
 
 const map: MapData = {
-  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations, biogas, townhall,
+  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations, abnehmer, townhall,
   fields, graph, hoefe,
 };
 

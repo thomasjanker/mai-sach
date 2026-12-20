@@ -24,14 +24,14 @@ function runUntil(cond: () => boolean, maxSteps = 5000) {
 describe('Ernte', () => {
   it('Erlös, Brache, Rückkehr zum Hof', () => {
     const fs = store.state.fields['a1']!;
-    fs.crop = 'weizen';
-    fs.sownAt = store.state.day - 300;
+    fs.crop = 'raps';
+    fs.sownAt = store.state.day - 330;
     const m = store.state.machines.find((x) => x.id === 'm2')!;
     expect(store.assignJob('m2', 'a1', null)).toEqual({ ok: true });
     const money0 = store.state.money;
     runUntil(() => m.status === 'bereit');
     const gain = store.state.money - money0;
-    expect(gain).toBe(1650); // Fahren und Arbeiten kosten nichts, nur das Tanken
+    expect(gain).toBe(1710); // Fahren und Arbeiten kosten nichts, nur das Tanken
     expect(fs.crop).toBeNull();
     expect(fs.lockedBy).toBeNull();
     const [px, py] = parkPosition(store.hof, m.parkSlot);

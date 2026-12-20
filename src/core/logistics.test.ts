@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FERT_MAX_PER_DELIVERY, MACHINES } from '../config/balance';
+import { FERT_MAX_PER_DELIVERY, GOODS, MACHINES } from '../config/balance';
 import { runDailyTick } from './daily';
 import { createNewGame } from './newGame';
+import { emptyStock, stockTotal } from './stock';
 import { SAVE_KEY, load } from './save';
 import { Simulation } from './sim';
 import { GameStore } from './store';
@@ -27,7 +28,7 @@ function runUntil(cond: () => boolean, maxSteps = 40000) {
 describe('Grundausstattung', () => {
   it('Neues Spiel enthält einen Traktor mit Anhänger und leere Lager', () => {
     expect(machine('m3').type).toBe('traktor_anhaenger');
-    expect(store.state.storage).toEqual({ mais: 0, duenger: 0 });
+    expect(store.state.storage).toEqual(emptyStock());
   });
 });
 
@@ -45,13 +46,24 @@ describe('Mais ins Lager', () => {
     expect(fieldA1().crop).toBeNull();
   });
 
-  it('andere Früchte werden weiter direkt bezahlt', () => {
-    fieldA1().crop = 'weizen';
-    fieldA1().sownAt = store.state.day - 300;
+  it.each([['gerste', 120, 6.5], ['weizen', 300, 7.5]] as const)('%s-Ernte bringt kein Geld, sondern Tonnen im Lager', (crop, days, yieldT) => {
+    store.state.machines = store.state.machines.filter((m) => m.id !== 'm3');
+    fieldA1().crop = crop;
+    fieldA1().sownAt = store.state.day - days;
     store.assignJob('m2', 'a1', null);
     runUntil(() => machine('m2').status === 'bereit');
+    expect(store.state.totalRevenue).toBe(0);
+    expect(store.state.storage[crop]).toBeCloseTo(yieldT, 6);
     expect(store.state.storage.mais).toBe(0);
-    expect(store.state.totalRevenue).toBe(1650);
+  });
+
+  it('Raps wird weiter direkt bezahlt', () => {
+    fieldA1().crop = 'raps';
+    fieldA1().sownAt = store.state.day - 330;
+    store.assignJob('m2', 'a1', null);
+    runUntil(() => machine('m2').status === 'bereit');
+    expect(store.state.storage).toEqual(emptyStock());
+    expect(store.state.totalRevenue).toBe(1710);
   });
 });
 
@@ -65,9 +77,9 @@ describe('Biogasanlage', () => {
     runUntil(() => machine('m3').status === 'bereit');
     expect(store.state.money).toBe(money + 12 * 200);
     expect(store.state.storage.duenger).toBe(FERT_MAX_PER_DELIVERY); // 12 t × 0,5 = 6 t, begrenzt auf 5 t
-    expect(machine('m3').cargo).toEqual({ mais: 0, duenger: 0 });
+    expect(machine('m3').cargo).toEqual(emptyStock());
     expect(store.state.mail[0]!.text).toContain('je Anlieferung begrenzt');
-    expect(store.state.mail[0]!.text).toContain('an der Biogasanlage Nord abgeliefert');
+    expect(store.state.mail[0]!.text).toContain('bei Biogasanlage Nord abgeliefert');
   });
 
   it('kleine Menge: Dünger anteilig', () => {
@@ -79,7 +91,7 @@ describe('Biogasanlage', () => {
   });
 
   it('ohne Mais keine Fahrt, nur Anhänger-Traktoren liefern', () => {
-    expect(store.startTransport('m3')).toEqual({ ok: false, reason: 'Kein Mais im Lager' });
+    expect(store.startTransport('m3')).toEqual({ ok: false, reason: 'Nichts im Lager, das ein ausgewählter Abnehmer abnimmt' });
     store.state.storage.mais = 5;
     expect(store.startTransport('m1').ok).toBe(false);
   });
@@ -95,12 +107,12 @@ describe('Biogasanlage', () => {
     expect(store.state.totalRevenue).toBe(0);
   });
 
-  /** Läuft, bis der Mais verfahren ist, und liefert die Ziele der Fahrten in der Reihenfolge. */
+  /** Läuft, bis alles verfahren ist, und liefert die Ziele der Fahrten in der Reihenfolge. */
   const deliveryTargets = (): string[] => {
     runDailyTick(store, store.state.day);
     const targets: string[] = [];
     let last: string | null = null;
-    for (let i = 0; i < 400000 && (store.state.storage.mais > 0 || machine('m3').status !== 'bereit'); i++) {
+    for (let i = 0; i < 400000 && (stockTotal(store.state.storage) - store.state.storage.duenger > 0 || machine('m3').status !== 'bereit'); i++) {
       sim.update(0.1);
       const t = machine('m3').job?.target ?? null;
       if (t && t !== last) targets.push(t);
@@ -110,10 +122,10 @@ describe('Biogasanlage', () => {
   };
 
   it('mehrere ausgewählte Anlagen werden abwechselnd beliefert', () => {
-    expect(machine('m3').deliverTo).toEqual(['nord', 'sued']);
+    expect(store.setDeliverTargets('m3', ['nord', 'sued'])).toEqual({ ok: true });
     store.state.storage.mais = 40; // Fuhren zu 12, 12, 12 und 4 t
     expect(deliveryTargets()).toEqual(['nord', 'sued', 'nord', 'sued']);
-    expect(store.state.mail.some((m) => m.text.includes('an der Biogasanlage Süd abgeliefert'))).toBe(true);
+    expect(store.state.mail.some((m) => m.text.includes('bei Biogasanlage Süd abgeliefert'))).toBe(true);
   });
 
   it('nur eine ausgewählte Anlage wird immer beliefert, mindestens eine muss bleiben', () => {
@@ -126,12 +138,32 @@ describe('Biogasanlage', () => {
     expect(store.setDeliverTargets('m1', ['nord']).ok).toBe(false); // Sämaschine liefert nicht
   });
 
+  it('Gerste geht zur Brauerei und Weizen zu den Bäckereien, bezahlt wird erst dort', () => {
+    store.state.storage.gerste = 5;
+    store.state.storage.weizen = 30; // Fuhren zu 12, 12 und 6 t; die größere Menge zuerst
+    const money = store.state.money;
+    const targets = deliveryTargets();
+    expect(targets).toEqual(['back1', 'back2', 'back1', 'brau']);
+    expect(store.state.money - money).toBeCloseTo(30 * GOODS.weizen.pricePerT + 5 * GOODS.gerste.pricePerT, 6);
+    expect(store.state.storage.duenger).toBe(0); // Dünger gibt es nur von der Biogasanlage
+    expect(store.state.mail.some((m) => m.text.includes('5,0 t Gerste bei Brauerei Test abgeliefert'))).toBe(true);
+  });
+
+  it('ohne ausgewählten Abnehmer bleibt die Ware im Lager', () => {
+    expect(store.setDeliverTargets('m3', ['nord', 'sued'])).toEqual({ ok: true });
+    store.state.storage.gerste = 20;
+    expect(store.startTransport('m3').ok).toBe(false);
+    runDailyTick(store, store.state.day);
+    expect(machine('m3').status).toBe('bereit');
+    expect(store.state.storage.gerste).toBe(20);
+  });
+
   it('Abbruch zählt nicht als Lieferung', () => {
     store.state.storage.mais = 1.5;
     store.startTransport('m3');
     store.cancelJob('m3');
     runUntil(() => machine('m3').status === 'bereit');
-    expect(machine('m3').lastDelivery).toBeNull();
+    expect(machine('m3').lastDelivery).toEqual({});
     store.startTransport('m3');
     expect(machine('m3').job!.target).toBe('nord');
   });
@@ -148,7 +180,7 @@ describe('Biogasanlage', () => {
 
 describe('Dünger', () => {
   const growing = () => {
-    fieldA1().crop = 'weizen';
+    fieldA1().crop = 'raps';
     fieldA1().sownAt = store.state.day - 60;
   };
 
@@ -157,7 +189,7 @@ describe('Dünger', () => {
     expect(store.assignJob('m3', 'a1', null, 'duengen')).toEqual({ ok: false, reason: 'Zu wenig Dünger (0,00 von 1,00 t)' });
     store.state.storage.duenger = 3;
     expect(store.assignJob('m1', 'a1', null, 'duengen').ok).toBe(false); // Sämaschine kann das nicht
-    fieldA1().sownAt = store.state.day - 300; // reif: zu spät zum Düngen
+    fieldA1().sownAt = store.state.day - 330; // reif: zu spät zum Düngen
     expect(store.assignJob('m3', 'a1', null, 'duengen').ok).toBe(false);
   });
 
@@ -169,10 +201,10 @@ describe('Dünger', () => {
     runUntil(() => machine('m3').status === 'bereit');
     expect(fieldA1().fertilized).toBe(true);
     expect(store.assignJob('m3', 'a1', null, 'duengen').ok).toBe(false); // nur einmal je Anbau
-    fieldA1().sownAt = store.state.day - 300;
+    fieldA1().sownAt = store.state.day - 330;
     store.assignJob('m2', 'a1', null);
     runUntil(() => machine('m2').status === 'bereit');
-    expect(store.state.totalRevenue).toBe(Math.round(7.5 * 220 * 1.25));
+    expect(Math.abs(store.state.totalRevenue - 3.8 * 450 * 1.25)).toBeLessThanOrEqual(0.5);
     expect(fieldA1().fertilized).toBe(false);
   });
 
@@ -204,10 +236,10 @@ describe('alter Spielstand', () => {
     for (const f of Object.values<any>(state.fields)) delete f.fertilized;
     (globalThis as any).localStorage = { getItem: () => JSON.stringify(state), setItem() {}, removeItem() {} };
     const loaded = load(map)!;
-    expect(loaded.storage).toEqual({ mais: 0, duenger: 0 });
+    expect(loaded.storage).toEqual(emptyStock());
     expect(loaded.machines.some((m) => m.type === 'traktor_anhaenger')).toBe(true);
-    expect(loaded.machines.every((m) => m.cargo && m.lastDelivery === null)).toBe(true);
-    expect(loaded.machines.every((m) => m.deliverTo.join() === 'nord,sued')).toBe(true);
+    expect(loaded.machines.every((m) => m.cargo && Object.keys(m.lastDelivery).length === 0)).toBe(true);
+    expect(loaded.machines.every((m) => m.deliverTo.join() === 'nord,sued,brau,back1,back2')).toBe(true);
     expect(loaded.machines.every((m) => m.usage.days.length === 0)).toBe(true);
     expect(loaded.fields['a1']!.fertilized).toBe(false);
     expect(loaded.mail[0]!.text).toContain('Traktor mit Anhänger');

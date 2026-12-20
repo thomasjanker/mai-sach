@@ -1,4 +1,7 @@
-import type { ActionId, CropId, MachineTypeId } from '../config/balance';
+import type { ActionId, BuyerKind, CropId, GoodId, MachineTypeId } from '../config/balance';
+
+/** Lagerbestand oder Ladung in t: die Lagerwaren und Dünger. */
+export type Stock = Record<GoodId, number> & { duenger: number };
 
 export interface FieldState {
   owned: boolean;
@@ -62,9 +65,9 @@ export interface MachineState {
   path: number[]; // verbleibende Wegpunkte als Tripel [x, y, w, ...]; w = 1 → Segment bis hierher ist Feldarbeit
   parkSlot: number;
   usage: Usage; // Auslastung der letzten Tage
-  cargo: { mais: number; duenger: number }; // Ladung des Anhängers in t
-  deliverTo: string[]; // Biogasanlagen, die dieser Transporter beliefert; bei mehreren abwechselnd
-  lastDelivery: string | null; // zuletzt belieferte Anlage
+  cargo: Stock; // Ladung des Anhängers in t (eine Sorte, bei der Rückfahrt von der Biogasanlage Dünger)
+  deliverTo: string[]; // Abnehmer, die dieser Transporter beliefert; je Art abwechselnd
+  lastDelivery: Partial<Record<BuyerKind, string>>; // je Art der zuletzt belieferte Abnehmer
   fuel: number; // Liter im Tank
   tankStop: TankStop | null;
   tankLeft: number; // verbleibende Tankzeit in Sekunden
@@ -89,7 +92,7 @@ export interface GameState {
   totalRevenue: number;
   overdrawnWarned: boolean;
   seeds: Record<CropId, number>;
-  storage: { mais: number; duenger: number }; // Lager am Hof in t
+  storage: Stock; // Lager am Hof in t
   fields: Record<string, FieldState>; // jemals gepachtete Felder
   machines: MachineState[];
   nextMachineId: number;

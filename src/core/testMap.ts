@@ -23,9 +23,12 @@ export function makeTestMap(): MapData {
     ],
     graph: { nodes: [0, 0, 150, 0, 200, 0], edges: [0, 1, 1, 2] },
     stations: [{ name: 'Teststation', address: 'Testweg 1', x: 150, y: 20, node: 1 }],
-    biogas: [
-      { id: 'nord', label: 'Biogasanlage Nord', name: 'Testgas Nord', address: 'Gasweg 2', x: 200, y: 30, node: 2 },
-      { id: 'sued', label: 'Biogasanlage Süd', name: 'Testgas Süd', address: 'Gasweg 9', x: 150, y: 25, node: 1 },
+    abnehmer: [
+      { id: 'nord', kind: 'biogas', label: 'Biogasanlage Nord', name: 'Testgas Nord', address: 'Gasweg 2', x: 200, y: 30, node: 2 },
+      { id: 'sued', kind: 'biogas', label: 'Biogasanlage Süd', name: 'Testgas Süd', address: 'Gasweg 9', x: 150, y: 25, node: 1 },
+      { id: 'brau', kind: 'brauerei', label: 'Brauerei Test', name: 'Testbräu', address: 'Bierweg 1', x: 150, y: -20, node: 1 },
+      { id: 'back1', kind: 'baeckerei', label: 'Bäckerei Eins', name: 'Eins', address: 'Brotweg 1', x: 200, y: -25, node: 2 },
+      { id: 'back2', kind: 'baeckerei', label: 'Bäckerei Zwei', name: 'Zwei', address: 'Brotweg 2', x: 150, y: -30, node: 1 },
     ],
     townhall: { name: 'Rathaus Testdorf', address: 'Rathausweg 1', x: -40, y: 30 },
     hoefe: [{ id: 'testdorf', place: 'Testdorf', ring: rect(-20, -20, 40, 40), x: 0, y: 0, node: 0, startFieldIds: ['a1', 'a2'] }],

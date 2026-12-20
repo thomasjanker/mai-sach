@@ -16,8 +16,8 @@ beforeEach(() => {
   sim = new Simulation(store);
   m = store.state.machines.find((x) => x.id === 'm2')!;
   const fs = store.state.fields['a1']!;
-  fs.crop = 'weizen';
-  fs.sownAt = store.state.day - 300;
+  fs.crop = 'raps'; // Weizen käme ins Lager und brächte beim Ernten kein Geld
+  fs.sownAt = store.state.day - 330;
 });
 
 function runUntil(cond: () => boolean, maxSteps = 20000) {
@@ -50,7 +50,7 @@ describe('Tank', () => {
     expect(store.state.fields['a1']!.crop).toBeNull(); // Ernte wurde trotzdem fertig
     expect(m.fuel).toBeGreaterThan(MACHINES.maehdrescher_klein.tank * 0.9);
     // die Tankrechnung (80 l …) wurde vom Erlös abgezogen
-    expect(store.state.money).toBeLessThan(money0 + 1650 - 100);
+    expect(store.state.money).toBeLessThan(money0 + 1710 - 100);
     expect(store.state.mail.some((x) => x.text.includes('getankt'))).toBe(true);
   });
 

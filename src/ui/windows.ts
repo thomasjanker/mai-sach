@@ -1,10 +1,11 @@
 import {
-  CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, MACHINES, MACHINE_IDS, MAIS_DELIVERY_PRICE_PER_T,
-  type ActionId, type CropId, type MachineTypeId,
+  BUYERS, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, MACHINE_IDS,
+  type ActionId, type BuyerKind, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { formatDate, formatMonths, monthName } from '../core/clock';
 import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
 import { formatEuro, formatHa } from '../core/format';
+import { stockTotal } from '../core/stock';
 import type { FieldKind } from '../core/mapTypes';
 import { clearSave } from '../core/save';
 import type { GameStore } from '../core/store';
@@ -14,7 +15,7 @@ import { append, button, el } from './dom';
 import { planYears } from '../core/plan';
 import { helpContent } from './help';
 import { usageView } from './usage';
-import { ACTION_LABEL, KIND_LABEL, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
+import { ACTION_LABEL, KIND_LABEL, cargoText, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
 
 export interface WindowContent {
   title: string;
@@ -241,7 +242,7 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('div', {}, 'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).'),
       el('div', {}, 'Klick- und Benachrichtigungstöne: Kenney „Interface Sounds“ (CC0).'),
       el('div', {}, 'Wappen der Gemeinde Maisach: Datei „DEU Maisach COA.svg“ von Gliwi auf Wikimedia Commons (gemeinfrei). Inoffizielles Fanprojekt, nicht von der Gemeinde Maisach herausgegeben.'),
-      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0).'),
+      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei und Bäckereien: OpenStreetMap-Mitwirkende (ODbL).'),
       el('div', {}, 'Schrift: Patrick Hand (OFL).')));
   append(body, []);
   return { title: 'Einstellungen', body };
@@ -259,10 +260,10 @@ export function fleetWindow(ctx: Ctx): WindowContent {
   const content = el('div');
   let shownIds = '';
   const fuelLine = (m: (typeof store.state.machines)[number]): string => {
-    const cargo = m.cargo.mais + m.cargo.duenger > 0
-      ? ` · Ladung: ${m.cargo.mais > 0 ? `${formatHa(m.cargo.mais)} t Mais` : `${formatHa(m.cargo.duenger)} t Dünger`}` : '';
-    const targets = store.map.biogas.filter((b) => m.deliverTo.includes(b.id)).map((b) => b.label.replace('Biogasanlage ', '')).join(' und ');
-    return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ` · liefert Mais automatisch (${targets})` : ''}`;
+    const cargo = stockTotal(m.cargo) > 0 ? ` · Ladung: ${cargoText(m.cargo)}` : '';
+    const targets = BUYER_KINDS.map((k) => ({ k, n: store.map.abnehmer.filter((b) => b.kind === k && m.deliverTo.includes(b.id)).length }))
+      .filter((t) => t.n > 0).map((t) => `${t.n} ${t.n === 1 ? BUYERS[t.k].name : BUYERS[t.k].plural}`).join(', ');
+    return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ` · liefert automatisch an ${targets}` : ''}`;
   };
   const statusEls = new Map<string, HTMLElement>();
   const fuelEls = new Map<string, HTMLElement>();
@@ -423,31 +424,37 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
 }
 
 // ---------------- Lager ----------------
-/** Lager am Hof (Mais, Dünger) und die Biogasanlage, zu der der Mais muss. */
+/** Lager am Hof (Mais, Gerste, Weizen, Dünger) und die Abnehmer, bei denen die Ware bezahlt wird. */
 export function storageWindow(ctx: Ctx): WindowContent {
   const { store, api } = ctx;
-  const mais = el('b');
-  const dung = el('b');
+  const cells = new Map<string, HTMLElement>();
+  const cell = (key: string): HTMLElement => { const b = el('b'); cells.set(key, b); return b; };
   const refresh = () => {
-    mais.textContent = `${formatHa(store.state.storage.mais)} t`;
-    dung.textContent = `${formatHa(store.state.storage.duenger)} t`;
+    for (const [key, b] of cells) b.textContent = `${formatHa(store.state.storage[key as keyof typeof store.state.storage])} t`;
   };
-  refresh();
   const trailers = store.state.machines.filter((m) => MACHINES[m.type].actions.includes('transport')).length;
-  const plants = el('div', { class: 'fleetfields' }, ...store.map.biogas.map((b) =>
-    el('div', { class: 'fleetfield' },
-      el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `${b.name}, ${b.address}`)),
-      el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'biogas', id: b.id }); })))));
+  const buyerSection = (kind: BuyerKind): HTMLElement[] => {
+    const good = GOODS[BUYERS[kind].good];
+    return [
+      el('h3', {}, BUYERS[kind].plural),
+      el('div', { class: 'fleetfields' }, ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) =>
+        el('div', { class: 'fleetfield' },
+          el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `${b.name}, ${b.address}`)),
+          el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }))))),
+      el('p', {}, `Hier bekommst du ${formatEuro(good.pricePerT)} je t ${good.name}.`
+        + (kind === 'biogas' ? ` Bei jeder Anlieferung kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, höchstens ${FERT_MAX_PER_DELIVERY} t.` : '')),
+    ];
+  };
   const body = el('div', {},
     el('table', {},
       el('tbody', {},
-        el('tr', {}, el('td', {}, 'Mais'), el('td', { class: 'num' }, mais), el('td', { class: 'muted' }, 'Mais bringt beim Ernten kein Geld, er kommt ins Lager und wird an einer Biogasanlage bezahlt.')),
-        el('tr', {}, el('td', {}, 'Dünger'), el('td', { class: 'num' }, dung), el('td', { class: 'muted' }, `Reicht für ${FERT_PER_HA} t je ha. Gedüngte Felder bringen ${Math.round((FERT_YIELD_BONUS - 1) * 100)} % mehr Ertrag.`)))),
-    el('h3', {}, 'Biogasanlagen'),
-    plants,
-    el('p', {}, `Hier bekommst du ${formatEuro(MAIS_DELIVERY_PRICE_PER_T)} je t Mais. Bei jeder Anlieferung kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, höchstens ${FERT_MAX_PER_DELIVERY} t.`),
+        ...GOOD_IDS.map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
+          el('td', { class: 'muted' }, `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))),
+        el('tr', {}, el('td', {}, 'Dünger'), el('td', { class: 'num' }, cell('duenger')), el('td', { class: 'muted' }, `Reicht für ${FERT_PER_HA} t je ha. Gedüngte Felder bringen ${Math.round((FERT_YIELD_BONUS - 1) * 100)} % mehr Ertrag.`)))),
+    ...BUYER_KINDS.flatMap(buyerSection),
     el('p', { class: 'muted' }, trailers
-      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Im Auswahlfeld des Traktors legst du fest, welche Anlagen er beliefert; sind mehrere gewählt, fährt er abwechselnd. Oder wähle ihn aus und klicke direkt auf eine Anlage.`
+      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie von selbst zu den Abnehmern, die du im Auswahlfeld des Traktors angekreuzt hast; je Art abwechselnd.`
       : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'));
+  refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
 }

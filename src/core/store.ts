@@ -1,6 +1,6 @@
 import {
-  CROPS, DISPO_LIMIT, MACHINES, SELL_FACTOR,
-  type ActionId, type CropId, type MachineTypeId,
+  CROPS, DISPO_LIMIT, GOODS, MACHINES, SELL_FACTOR,
+  type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
 import { formatDate, yearOf } from './clock';
@@ -8,7 +8,7 @@ import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fiel
 import { PLAN_YEARS, checkPlan, emptyPlan, resizePlan } from './plan';
 import { formatEuro } from './format';
 import { hofOf } from './hof';
-import type { Biogas, FieldDef, HofDef, MapData } from './mapTypes';
+import type { Abnehmer, FieldDef, HofDef, MapData } from './mapTypes';
 import { RoadGraph } from './roads';
 import { abortJob, createMachine, startJob, startTransport } from './sim';
 import type { FieldState, GameState, MachineState, MailMessage, Result } from './types';
@@ -16,13 +16,13 @@ import type { FieldState, GameState, MachineState, MailMessage, Result } from '.
 export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'speed' | 'seeds' | 'storage';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
 /** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
-export type Selection = { type: 'machine' | 'field' | 'biogas'; id: string } | null;
+export type Selection = { type: 'machine' | 'field' | 'abnehmer'; id: string } | null;
 
 type Listener = (payload?: any) => void;
 
 export class GameStore {
   readonly fieldById = new Map<string, FieldDef>();
-  private readonly plants = new Map<string, Biogas>();
+  private readonly buyers = new Map<string, Abnehmer>();
   readonly graph: RoadGraph;
   selection: Selection = null;
   private listeners = new Map<StoreEvent, Set<Listener>>();
@@ -34,7 +34,7 @@ export class GameStore {
 
   constructor(public state: GameState, public map: MapData) {
     for (const f of map.fields) this.fieldById.set(f.id, f);
-    for (const b of map.biogas) this.plants.set(b.id, b);
+    for (const b of map.abnehmer) this.buyers.set(b.id, b);
     this.graph = new RoadGraph(map.graph);
   }
 
@@ -138,7 +138,7 @@ export class GameStore {
     let slot = 0;
     while (used.has(slot)) slot++;
     this.state.money -= spec.price;
-    this.state.machines.push(createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof, this.map.biogas));
+    this.state.machines.push(createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof, this.map.abnehmer));
     this.addMail(`${spec.name} wurde auf deinen Hof geliefert.`);
     this.emit('money');
     this.emit('machines');
@@ -179,31 +179,32 @@ export class GameStore {
     }
     return r;
   }
-  biogasById(id: string): Biogas | undefined {
-    return this.plants.get(id);
+  abnehmerById(id: string): Abnehmer | undefined {
+    return this.buyers.get(id);
   }
 
-  /** Nächste Anlage der Abwechslung: nach der zuletzt belieferten die nächste ausgewählte, danach wieder von vorn. */
-  nextDeliveryTarget(m: MachineState): Biogas | null {
-    const chosen = this.map.biogas.filter((b) => m.deliverTo.includes(b.id));
+  /** Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn. */
+  nextDeliveryTarget(m: MachineState, good: GoodId): Abnehmer | null {
+    const kind = GOODS[good].buyer;
+    const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id));
     if (!chosen.length) return null;
-    const last = chosen.findIndex((b) => b.id === m.lastDelivery);
+    const last = chosen.findIndex((b) => b.id === m.lastDelivery[kind]);
     return chosen[(last + 1) % chosen.length]!;
   }
 
-  /** Festlegen, welche Biogasanlagen ein Transporter beliefert (mindestens eine). */
+  /** Festlegen, welche Abnehmer ein Transporter beliefert (mindestens einer). */
   setDeliverTargets(machineId: string, ids: string[]): Result {
     const m = this.state.machines.find((x) => x.id === machineId);
     if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
     if (!MACHINES[m.type].actions.includes('transport')) return { ok: false, reason: 'Diese Maschine kann nichts transportieren' };
-    const valid = this.map.biogas.map((b) => b.id).filter((id) => ids.includes(id));
-    if (!valid.length) return { ok: false, reason: 'Mindestens eine Biogasanlage muss ausgewählt sein' };
+    const valid = this.map.abnehmer.map((b) => b.id).filter((id) => ids.includes(id));
+    if (!valid.length) return { ok: false, reason: 'Mindestens ein Abnehmer muss ausgewählt sein' };
     m.deliverTo = valid;
     this.emit('machines');
     return { ok: true };
   }
 
-  /** Mais aus dem Lager zur nächsten Biogasanlage der Maschine fahren (abwechselnd nach Einstellung). */
+  /** Ware aus dem Lager zum nächsten Abnehmer der Maschine fahren (die mit dem größten Vorrat zuerst). */
   startTransport(machineId: string): Result {
     return startTransport(this, machineId);
   }

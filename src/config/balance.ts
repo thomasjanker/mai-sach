@@ -14,17 +14,35 @@ export const OVERRIPE_MIN_FACTOR = 0.3; // Ertrag sinkt höchstens auf 30 %
 export const HARVEST_REMINDER_DAYS = 50; // Erinnerung 10 Tage vor Beginn des Verlusts
 
 export type CropId = 'weizen' | 'gerste' | 'raps' | 'mais';
+/** pricePerT: nur für Früchte, die beim Ernten gleich verkauft werden (Raps); Lagerwaren (GOODS) werden erst beim Abnehmer bezahlt. */
 export const CROPS: Record<
   CropId,
-  { name: string; sowMonths: number[]; growDays: number; seedPricePerHa: number; yieldT: number; pricePerT: number; ripeColor: string; planColor: string }
+  { name: string; sowMonths: number[]; growDays: number; seedPricePerHa: number; yieldT: number; pricePerT?: number; ripeColor: string; planColor: string }
 > = {
-  weizen: { name: 'Weizen', sowMonths: [8, 9], growDays: 300, seedPricePerHa: 120, yieldT: 7.5, pricePerT: 220, ripeColor: '#e2c25a', planColor: '#d9962b' },
-  gerste: { name: 'Gerste', sowMonths: [2, 3], growDays: 120, seedPricePerHa: 100, yieldT: 6.5, pricePerT: 200, ripeColor: '#ead57f', planColor: '#9ccb62' },
+  weizen: { name: 'Weizen', sowMonths: [8, 9], growDays: 300, seedPricePerHa: 120, yieldT: 7.5, ripeColor: '#e2c25a', planColor: '#d9962b' },
+  gerste: { name: 'Gerste', sowMonths: [2, 3], growDays: 120, seedPricePerHa: 100, yieldT: 6.5, ripeColor: '#ead57f', planColor: '#9ccb62' },
   raps: { name: 'Raps', sowMonths: [7, 8], growDays: 330, seedPricePerHa: 150, yieldT: 3.8, pricePerT: 450, ripeColor: '#f2e23a', planColor: '#f4d41c' },
-  mais: { name: 'Mais', sowMonths: [3, 4], growDays: 150, seedPricePerHa: 200, yieldT: 10, pricePerT: 200, ripeColor: '#5f8f3a', planColor: '#d4682d' },
+  mais: { name: 'Mais', sowMonths: [3, 4], growDays: 150, seedPricePerHa: 200, yieldT: 10, ripeColor: '#5f8f3a', planColor: '#d4682d' },
 }; // Monate 0-basiert (0 = Januar)
 export const MONTHS_PER_YEAR = 12;
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
+
+/** Lagerwaren: kommen beim Ernten ins Lager am Hof und werden erst beim passenden Abnehmer bezahlt (€ je t). */
+export type GoodId = 'mais' | 'gerste' | 'weizen';
+export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei';
+export const GOODS: Record<GoodId, { name: string; buyer: BuyerKind; pricePerT: number; color: string }> = {
+  mais: { name: 'Mais', buyer: 'biogas', pricePerT: 200, color: '#f0cd5c' },
+  gerste: { name: 'Gerste', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
+  weizen: { name: 'Weizen', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
+};
+export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
+export const isGood = (crop: CropId): crop is GoodId => crop in GOODS;
+export const BUYERS: Record<BuyerKind, { name: string; plural: string; good: GoodId }> = {
+  biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', good: 'mais' },
+  brauerei: { name: 'Brauerei', plural: 'Brauereien', good: 'gerste' },
+  baeckerei: { name: 'Bäckerei', plural: 'Bäckereien', good: 'weizen' },
+};
+export const BUYER_KINDS = Object.keys(BUYERS) as BuyerKind[];
 
 export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, pricePerT: 150 };
 export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldFm: 100, pricePerFm: 60 };
@@ -59,12 +77,11 @@ export const FUEL_WORK_FACTOR = 2;
 export const FUEL_PRICE_PER_L = 1.8;
 export const REFUEL_SECONDS = 3;
 
-/** Dünger und Mais: Düngergabe je ha, Ertragsbonus, Gärrest-Abgabe der Biogasanlage (begrenzt je Anlieferung). */
+/** Dünger: Düngergabe je ha, Ertragsbonus, Gärrest-Abgabe der Biogasanlage (begrenzt je Anlieferung). */
 export const FERT_PER_HA = 1; // t Dünger je ha
 export const FERT_YIELD_BONUS = 1.25;
 export const FERT_PER_T_MAIS = 0.5; // t Dünger je angelieferter t Mais
 export const FERT_MAX_PER_DELIVERY = 5; // t Dünger höchstens je Anlieferung
-export const MAIS_DELIVERY_PRICE_PER_T = 200; // € je t Mais an der Biogasanlage
 
 export const MACHINE_IDS = Object.keys(MACHINES) as MachineTypeId[];
 

@@ -2,6 +2,8 @@ import { CROPS, MACHINES, type CropId } from '../config/balance';
 import { formatMonths, monthOf } from './clock';
 import { checkAction } from './fields';
 import { plannedCrop } from './plan';
+import { chooseGood } from './sim';
+import { stockTotal } from './stock';
 import { formatHa } from './format';
 import type { GameStore } from './store';
 import type { MachineState } from './types';
@@ -12,17 +14,17 @@ const WARN_EVERY_DAYS = 30;
 export const harvestableBeforeLeaseEnds = (fs: { endsAt: number | null }, crop: CropId, day: number): boolean =>
   fs.endsAt === null || day + CROPS[crop].growDays <= fs.endsAt;
 
-/** Ab dieser Menge im Lager fährt ein automatisch liefernder Transporter los. */
+/** Ab dieser Menge einer Ware im Lager fährt ein Transporter los. */
 const MIN_AUTO_LOAD_T = 2;
 
 /**
  * Schickt eine freie Maschine zum nächsten ihr zugeordneten Feld, auf dem eine ihrer Aufgaben jetzt möglich ist,
- * oder (Transporter mit Auto-Lieferung) mit Mais zur Biogasanlage.
+ * oder (Transporter) mit Ware zum Abnehmer.
  * Gibt true zurück, wenn ein Auftrag gestartet wurde.
  */
 export function dispatchMachine(store: GameStore, m: MachineState): boolean {
   if (m.status !== 'bereit' && m.status !== 'rueckfahrt') return false;
-  if (m.cargo.mais + m.cargo.duenger > 0) return false;
+  if (stockTotal(m.cargo) > 0) return false;
   const st = store.state;
   const spec = MACHINES[m.type];
   for (const action of spec.actions) {
@@ -49,7 +51,7 @@ export function dispatchMachine(store: GameStore, m: MachineState): boolean {
     candidates.sort((a, b) => a.d - b.d);
     for (const c of candidates) if (store.assignJob(m.id, c.id, c.crop, action).ok) return true;
   }
-  if (m.status === 'bereit' && spec.actions.includes('transport') && st.storage.mais >= MIN_AUTO_LOAD_T) {
+  if (m.status === 'bereit' && spec.actions.includes('transport') && chooseGood(store, m, MIN_AUTO_LOAD_T)) {
     if (store.startTransport(m.id).ok) return true;
   }
   return false;

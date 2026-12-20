@@ -1,8 +1,9 @@
-import { MACHINES } from '../config/balance';
+import { BUYER_KINDS, MACHINES } from '../config/balance';
 import { yearOf } from './clock';
 import { hofOf } from './hof';
 import { emptyPlan } from './plan';
 import { createMachine, parkPosition } from './sim';
+import { emptyStock } from './stock';
 import { emptyUsage } from './usage';
 import type { MapData } from './mapTypes';
 import type { GameState } from './types';
@@ -48,10 +49,15 @@ export function load(map?: MapData): GameState | null {
     m.tankStop ??= null;
     m.tankLeft ??= 0;
     // Spielstände vor Lager und Transport
-    m.cargo ??= { mais: 0, duenger: 0 };
+    m.cargo = { ...emptyStock(), ...m.cargo };
     m.usage ??= emptyUsage();
-    m.deliverTo = Array.isArray(m.deliverTo) ? m.deliverTo : map?.biogas.map((b) => b.id) ?? [];
-    m.lastDelivery ??= null;
+    m.deliverTo = Array.isArray(m.deliverTo) ? m.deliverTo : map?.abnehmer.map((b) => b.id) ?? [];
+    // Brauerei und Bäckereien kamen später dazu: Arten ohne Auswahl beliefert der Transporter vorerst alle
+    for (const kind of BUYER_KINDS) {
+      const ofKind = map?.abnehmer.filter((b) => b.kind === kind).map((b) => b.id) ?? [];
+      if (ofKind.length && !ofKind.some((id) => m.deliverTo.includes(id))) m.deliverTo.push(...ofKind);
+    }
+    if (typeof m.lastDelivery !== 'object' || m.lastDelivery === null) m.lastDelivery = {};
     const job = m.job as (typeof m.job & { seedReserved?: number }) | null;
     if (job && job.seedReserved !== undefined) {
       job.reserved = job.seedReserved;
@@ -59,7 +65,7 @@ export function load(map?: MapData): GameState | null {
     }
   }
   const hadStorage = !!state.storage;
-  state.storage ??= { mais: 0, duenger: 0 };
+  state.storage = { ...emptyStock(), ...state.storage };
   for (const m of state.mail) {
     // Pachten laufen nicht mehr aus: alte Verlängerungs-Hinweise entfallen
     if ((m.action as string | undefined) === 'verlaengern') delete m.action;
@@ -96,10 +102,10 @@ export function load(map?: MapData): GameState | null {
     const used = new Set(state.machines.map((m) => m.parkSlot));
     let slot = 0;
     while (used.has(slot)) slot++;
-    state.machines.push(createMachine('traktor_anhaenger', `m${state.nextMachineId++}`, slot, hofOf(map, state.hofId), map.biogas));
+    state.machines.push(createMachine('traktor_anhaenger', `m${state.nextMachineId++}`, slot, hofOf(map, state.hofId), map.abnehmer));
     state.mail.unshift({
       id: state.nextMailId++, day: state.day, read: false,
-      text: 'Neu auf dem Hof: ein Traktor mit Anhänger, gratis. Er fährt Mais aus dem neuen Lager zur Biogasanlage und bringt Dünger zurück. Mais bringt beim Ernten kein Geld mehr, er wird erst an der Biogasanlage bezahlt.',
+      text: 'Neu auf dem Hof: ein Traktor mit Anhänger, gratis. Er fährt Mais, Gerste und Weizen aus dem neuen Lager zu Biogasanlage, Brauerei und Bäckereien. Diese Ernten bringen beim Ernten kein Geld mehr, sie werden erst beim Abnehmer bezahlt.',
     });
   }
   return state;

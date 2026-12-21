@@ -1,7 +1,7 @@
 # Maisacher Leben
 
-Landwirtschaftssimulator im Browser auf Basis der echten Karte der Gemeinde Maisach bei München (OpenStreetMap).
-Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen und baust deinen Betrieb aus.
+Mehrspieler-Landwirtschaftssimulator im Browser auf Basis der echten Karte der Gemeinde Maisach bei München (OpenStreetMap).
+Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigenen Maschinen und bauen ihren Betrieb aus, jeder an seinem Computer in derselben Welt.
 
 ![Maisacher Leben: Sämaschine auf einem Acker, Maschinenauswahl mit Auslastung und Anbauplan im Auswahlfeld](docs/screenshot.jpg)
 
@@ -11,9 +11,11 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 
 ![Energie-Ansicht: Solarfeld mit Stromverteilung und Fenster Strom](docs/screenshot-energie.jpg)
 
+![Mehrspieler: Fenster Auswertung mit dem Vergleich aller Spieler, am unteren Rand rot das Feld eines Mitspielers](docs/screenshot-mehrspieler.jpg)
+
 ## Spielprinzip
 
-- **Hof wählen:** Beim Start eines neuen Spiels suchst du dir einen von 18 Höfen aus, je Dorf und Weiler einer, mit Liste und Übersichtskarte. Jeder Hof hat zwei Startäcker in der Nähe.
+- **Hof wählen:** Beim Beitritt gibst du deinen Namen ein und suchst dir einen freien von 18 Höfen aus, je Dorf und Weiler einer, mit Liste und Übersichtskarte (vergebene Höfe sind gesperrt). Jeder Hof hat zwei Startäcker in der Nähe.
 - **Felder pachten:** Im Rathaus (Knopf im Menü oder Symbol auf der Karte in Maisach) findest du rund 450 große Felder der Gemeinde: Acker (ocker), Wiese (hellgrün) und Wald (dunkelgrün). Ein Feld endet an Straßen, Gewässern und Bahn oder dort, wo eine andere Art beginnt; benachbarte Flurstücke gleicher Art sind zusammengefasst, nur Feldwege trennen nicht. Die Pacht läuft unbefristet, die Jahrespacht wird jährlich abgebucht. Gekündigt wird zum Ende des Pachtjahres.
 - **Säen und ernten:** Saatgut kaufen, zur Aussaatzeit säen, bis zur Erntereife warten und rechtzeitig ernten. Überreife Frucht bringt weniger Ertrag. Wiesen werden gemäht, Wald wird abgeholzt.
 - **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
@@ -26,9 +28,9 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 - **Saatgut:** Der Vorrat steht im Menü. Der Knopf „Saatgut“ blinkt, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
 - **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Frucht, Gras, Holz) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen) je Spieljahr.
-- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt. Jeder meldet sich nur mit einem Namen an und wählt einen freien Hof. Ein Feld, die Brauerei und jedes Kraftwerk gehören immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen, die Kopfzeile nennt den besten Konkurrenten.
+- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Ein Feld, die Brauerei und jedes Kraftwerk gehören immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken und Brauerei sowie Wert von Lager und Saatgut), die Kopfzeile nennt den besten Konkurrenten.
 - **Zeit:** Feste Geschwindigkeit 4× (1 Spieltag = 2,5 Sekunden), keine Pause. Ist kein Spieler verbunden, steht die Welt still.
-- **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Brauerei und Kraftwerke werden frei, und wer zurückkommt, fängt neu an. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Der Browser merkt sich den Spieler; eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
+- **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Brauerei und Kraftwerke werden frei, und wer zurückkommt, fängt neu an. Wer nur kurz getrennt ist, setzt nach dem Wiederverbinden im eigenen Hof fort. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
 
 ## Steuerung
 
@@ -41,11 +43,12 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 | Strom verteilen, Kraftwerk kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken (Menü „Energie“) |
 | Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Lieferziele des Anhängers | Traktor anklicken, rechts die Anlagen abhaken (mehrere: abwechselnd) |
+| Spieler vergleichen | Knopf „Auswertung“ links im Menü |
 | Fenster, Auswahl schließen | Esc |
 
 ## Entwicklung
 
-Phaser 4, TypeScript und Vite im Browser, dazu ein Node-Server (`ws`), der die Spielwelt rechnet und speichert. Die Spielwelt liegt im Server (`server/`); der Browser zeigt sie an und schickt Aktionen.
+Phaser 4, TypeScript und Vite im Browser, dazu ein Node-Server (`ws`). Der Server ist maßgeblich: Er rechnet die Simulation aller Spieler, prüft jede Aktion, speichert die Welt alle 30 Sekunden und beim Beenden in `data/server/world.json` und schickt jedem Client viermal pro Sekunde dessen Spielstand und die Mitspieler. Der Browser zeigt an und schickt Aktionen. `src/core/` läuft auf beiden Seiten.
 
 ```
 npm install
@@ -55,12 +58,16 @@ npm run typecheck    # nur Typprüfung
 npm test             # Spielkern-Tests (Vitest)
 npm run map:build    # Karte neu aus OSM erzeugen (public/map/maisach.json); --offline nutzt den Cache
 npm run audio:fetch  # CC0-Audio laden (public/audio/)
-npm run build && npm run server   # Mehrspieler-Server auf Port 8080 (liefert dist/ aus; PORT, DATA_DIR, SPEED einstellbar)
-npm run dev:server   # Server mit Neustart bei Änderungen; zusammen mit npm run dev (Proxy für /ws)
+npm run build && npm run server   # Server auf Port 8080 (liefert dist/ aus; Umgebung PORT, DATA_DIR, SPEED – z. B. SPEED=40 zum Testen)
+npm run dev:server   # Server mit Neustart bei Änderungen; zusammen mit npm run dev (Vite leitet /ws an Port 8080 weiter)
 npm run deploy       # bauen und auf die VM ausrollen (deploy/deploy.sh, Dienst maisacher-leben, Port 8080)
 ```
 
-Voraussetzung ist Node.js 22 oder neuer.
+Voraussetzung ist Node.js 22 oder neuer. Zum Entwickeln laufen `npm run dev` und `npm run dev:server` nebeneinander; der Browser öffnet `http://localhost:5173`. Mehrere Spieler testest du mit Tabs unter verschiedenen Adressen (`127.0.0.1` und `localhost`), weil sie ihre Anmeldung im `localStorage` getrennt halten.
+
+### Ausrollen
+
+`npm run deploy` baut das Spiel und überträgt Node, Programm und `node_modules` per SSH auf die VM (Standard `root@192.168.11.10`, Schlüssel `~/.ssh/id_omp`; `DEPLOY_HOST`, `SSH_KEY`, `NODE_DIR` überschreiben das). Dort läuft der systemd-Dienst `maisacher-leben` unter dem Benutzer `maisach` auf Port 8080, ohne HTTPS (`http://192.168.11.10:8080/`). Die Spielwelt liegt in `/var/lib/maisacher-leben/world.json`; Ausrollen ersetzt nur Programmdateien, nicht die Welt. Der Port steht in `deploy/maisacher-leben.service`.
 
 ### Aufbau
 

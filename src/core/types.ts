@@ -115,7 +115,7 @@ export interface GameState {
   hofId: string;
   day: number;
   dayFrac: number;
-  speed: 0 | 1 | 2 | 4 | 10 | 100;
+  speed: number;
   money: number;
   totalRevenue: number;
   /** Wirtschaftsstatistik: je Spieljahr Einnahmen (+) und Ausgaben (−) nach Quelle. */

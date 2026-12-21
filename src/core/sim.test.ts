@@ -153,7 +153,7 @@ describe('Konto & Pause', () => {
   });
   it('Pause: nichts bewegt sich, keine Kosten', () => {
     store.assignJob('m1', 'a2', 'gerste');
-    store.setSpeed(0);
+    store.state.speed = 0;
     const m = store.state.machines[0]!;
     const { x, money, day } = { x: m.x, money: store.state.money, day: store.state.day };
     for (let i = 0; i < 50; i++) sim.update(0.1);
@@ -169,7 +169,7 @@ describe('Geschwindigkeit', () => {
     fs.crop = 'weizen';
     fs.sownAt = store.state.day - 300;
     store.assignJob('m2', 'a1', null);
-    store.setSpeed(speed);
+    store.state.speed = speed;
     const m = store.state.machines.find((x) => x.id === 'm2')!;
     runUntil(() => m.status === 'bereit');
     expect(fs.crop).toBeNull();

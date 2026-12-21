@@ -26,8 +26,9 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 - **Saatgut:** Der Vorrat steht im Menü. Der Knopf „Saatgut“ blinkt, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
 - **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Frucht, Gras, Holz) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen) je Spieljahr.
-- **Zeit:** 1 Spieltag = 10 Sekunden bei 1×. Geschwindigkeiten 1×, 2×, 4×, 10× und 100× (zum Testen), Pause mit der Leertaste.
-- Der Spielstand liegt im `localStorage` des Browsers. Beim Start wählst du zwischen Weiterspielen und neuem Spiel. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
+- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt. Jeder meldet sich nur mit einem Namen an und wählt einen freien Hof. Ein Feld, die Brauerei und jedes Kraftwerk gehören immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen, die Kopfzeile nennt den besten Konkurrenten.
+- **Zeit:** Feste Geschwindigkeit 4× (1 Spieltag = 2,5 Sekunden), keine Pause. Ist kein Spieler verbunden, steht die Welt still.
+- **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Brauerei und Kraftwerke werden frei, und wer zurückkommt, fängt neu an. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Der Browser merkt sich den Spieler; eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
 
 ## Steuerung
 
@@ -40,12 +41,11 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 | Strom verteilen, Kraftwerk kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken (Menü „Energie“) |
 | Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Lieferziele des Anhängers | Traktor anklicken, rechts die Anlagen abhaken (mehrere: abwechselnd) |
-| Pause | Leertaste |
 | Fenster, Auswahl schließen | Esc |
 
 ## Entwicklung
 
-Phaser 4, TypeScript und Vite. Alles läuft statisch im Browser, es gibt kein Backend.
+Phaser 4, TypeScript und Vite im Browser, dazu ein Node-Server (`ws`), der die Spielwelt rechnet und speichert. Die Spielwelt liegt im Server (`server/`); der Browser zeigt sie an und schickt Aktionen.
 
 ```
 npm install
@@ -55,6 +55,9 @@ npm run typecheck    # nur Typprüfung
 npm test             # Spielkern-Tests (Vitest)
 npm run map:build    # Karte neu aus OSM erzeugen (public/map/maisach.json); --offline nutzt den Cache
 npm run audio:fetch  # CC0-Audio laden (public/audio/)
+npm run build && npm run server   # Mehrspieler-Server auf Port 8080 (liefert dist/ aus; PORT, DATA_DIR, SPEED einstellbar)
+npm run dev:server   # Server mit Neustart bei Änderungen; zusammen mit npm run dev (Proxy für /ws)
+npm run deploy       # bauen und auf die VM ausrollen (deploy/deploy.sh, Dienst maisacher-leben, Port 8080)
 ```
 
 Voraussetzung ist Node.js 22 oder neuer.
@@ -62,7 +65,10 @@ Voraussetzung ist Node.js 22 oder neuer.
 ### Aufbau
 
 ```
-src/core/      Spielkern ohne Browserbezug: Zeit, Felder, Simulation, Automatik, Anbauplan, Tank, Lager und Transport, Speichern
+src/core/      Spielkern ohne Browserbezug: Zeit, Felder, Simulation, Automatik, Anbauplan, Tank, Lager und Transport, Energie, Vermögen
+src/net/       Protokoll, Verbindung zum Server, Browser-Einstellungen
+server/        Mehrspieler-Server: Welt, Spieler, Speichern (data/server/world.json), statische Dateien
+deploy/        systemd-Dienst und Ausroll-Skript
 src/config/    alle Spielwerte (Preise, Maschinen, Früchte, Verbrauch) in balance.ts
 src/render/    Kartenzeichnung (Kacheln, rough.js), Maschinen-Sprites, Feld-Overlays
 src/scenes/    Phaser-Szene: Kamera, Eingabe, Sprites

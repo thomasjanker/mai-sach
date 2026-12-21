@@ -8,7 +8,7 @@ import type { AreaKind, FieldDef, MapData, Ring } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
 import type { FieldStage } from '../core/types';
 import {
-  AREA_COLOR, BUILDING_COLOR, BUILDING_SHADOW, FIELD_BASE, FONT, OWN_OUTLINE, PAPER, RAIL_COLOR, ROAD_ORDER, ROAD_STYLE, TEXT_COLOR,
+  AREA_COLOR, BUILDING_COLOR, BUILDING_SHADOW, FIELD_BASE, FONT, OWN_OUTLINE, PAPER, RAIL_COLOR, RIVAL_FILL, RIVAL_OUTLINE, ROAD_ORDER, ROAD_STYLE, TEXT_COLOR,
   TEXT_HALO, VEIL, WATERWAY_COLOR, WATERWAY_WIDTH, fieldColor, hatchColor, shade,
 } from './palette';
 import { SpatialIndex, type Rect } from './spatialIndex';
@@ -283,12 +283,19 @@ export class MapRenderer {
       }
     }
 
-    // ---- Umrisse eigener Felder (L0 separat per Graphics) ----
+    // ---- Umrisse eigener Felder (L0 separat per Graphics); fremd gepachtete rot ----
     if (level > 0) {
-      ctx.strokeStyle = OWN_OUTLINE;
       ctx.lineWidth = 3 * ppm;
       for (const f of this.fields.query(q)) {
-        if (!hit(f.bb) || !st.fields[f.def.id]?.owned) continue;
+        if (!hit(f.bb)) continue;
+        if (st.fields[f.def.id]?.owned) {
+          ctx.strokeStyle = OWN_OUTLINE;
+        } else if (this.store.world.fieldOwner(f.def.id)) {
+          polyPath(f.def.ring, f.def.holes);
+          ctx.fillStyle = RIVAL_FILL;
+          ctx.fill('evenodd');
+          ctx.strokeStyle = RIVAL_OUTLINE;
+        } else continue;
         polyPath(f.def.ring, f.def.holes);
         ctx.stroke();
       }

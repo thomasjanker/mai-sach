@@ -1,0 +1,28 @@
+import type { GameState, Result } from '../core/types';
+import type { Rival } from '../core/world';
+
+/** Aktionen, die ein Client am Server auslösen darf (Namen von GameStore-Methoden). */
+export const ACTION_OPS = [
+  'leaseField', 'cancelLease', 'revokeCancellation', 'buySeed', 'buyMachine', 'buyBrauerei', 'buyKraftwerk', 'buySpeicher',
+  'setShare', 'sellMachine', 'setDeliverTargets', 'assignJob', 'startTransport', 'cancelJob', 'assignMachine',
+  'setPlanMonth', 'setPlanYears', 'markMailRead',
+] as const;
+export type ActionOp = (typeof ACTION_OPS)[number];
+
+export interface LobbyPlayer { name: string; hofId: string }
+
+export type ClientMsg =
+  | { t: 'hello'; token: string | null }
+  | { t: 'join'; name: string; hofId: string }
+  | { t: 'act'; seq: number; op: ActionOp; args: unknown[] }
+  | { t: 'leave' };
+
+export interface LobbyMsg { t: 'lobby'; players: LobbyPlayer[]; full: boolean; resume: LobbyPlayer | null; expired: boolean }
+
+export type ServerMsg =
+  | LobbyMsg
+  | { t: 'joined'; token: string; playerId: string }
+  | { t: 'error'; reason: string }
+  | { t: 'state'; ack: number; you: GameState; rivals: Rival[] }
+  | { t: 'res'; seq: number; result: Result }
+  | { t: 'kicked'; reason: string };

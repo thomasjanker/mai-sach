@@ -1,0 +1,38 @@
+import type { GameState } from '../core/types';
+
+/** Was der Browser über den Spieler behält: Anmeldemarke, Name, Einstellungen und Kamera. */
+export interface Prefs {
+  token: string | null;
+  name: string;
+  settings: GameState['settings'];
+  camera: GameState['camera'] | null;
+}
+
+const KEY = 'maisacher-leben.client.v1';
+
+export const DEFAULT_SETTINGS: GameState['settings'] = { music: true, musicVolume: 0.35, sfx: true, machineSounds: true };
+
+export function loadPrefs(): Prefs {
+  const fresh: Prefs = { token: null, name: '', settings: { ...DEFAULT_SETTINGS }, camera: null };
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return fresh;
+    const p = JSON.parse(raw) as Partial<Prefs>;
+    return {
+      token: typeof p.token === 'string' ? p.token : null,
+      name: typeof p.name === 'string' ? p.name : '',
+      settings: { ...DEFAULT_SETTINGS, ...p.settings },
+      camera: p.camera ?? null,
+    };
+  } catch {
+    return fresh;
+  }
+}
+
+export function savePrefs(p: Prefs): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+  } catch {
+    // Speicher voll oder gesperrt: Spiel läuft weiter
+  }
+}

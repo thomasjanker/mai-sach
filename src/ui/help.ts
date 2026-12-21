@@ -11,18 +11,18 @@ const list = (...items: string[]): HTMLElement => el('ul', {}, ...items.map((t) 
 export function helpContent(): HTMLElement {
   return el('div', { class: 'help' },
     section('Worum geht es?',
-      p('Du bewirtschaftest einen Hof in der Gemeinde Maisach. Beim Start eines neuen Spiels wählst du, in welchem Ort dein Hof liegt: Jedes Dorf und jeder Weiler hat einen Hof in der Nähe, mit zwei Äckern zum Start. Pachte Felder, säe und ernte mit deinen Maschinen und verdiene Geld. Mit dem Gewinn kaufst du Saatgut, größere Maschinen und weitere Felder.')),
+      p('Du bewirtschaftest einen Hof in der Gemeinde Maisach, zusammen mit bis zu neun Mitspielern an anderen Computern. Beim Start gibst du deinen Namen ein und wählst, in welchem Ort dein Hof liegt: Jedes Dorf und jeder Weiler hat einen Hof in der Nähe, mit zwei Äckern zum Start. Pachte Felder, säe und ernte mit deinen Maschinen und verdiene Geld. Mit dem Gewinn kaufst du Saatgut, größere Maschinen und weitere Felder.')),
     section('Steuerung',
       list(
         'Karte verschieben: mit gedrückter linker Maustaste ziehen oder mit den Pfeiltasten bzw. W, A, S, D.',
         'Zoomen: Mausrad, die Tasten + und − oder die Knöpfe unten links.',
         'Die kleine Karte unten links zeigt die ganze Gemeinde. Ein Klick darauf springt dorthin, „Hof“ zentriert deinen Hof.',
-        'Leertaste: Pause. Oben stellst du die Geschwindigkeit ein (1×, 2×, 4×, 10× und 100× zum Testen). Ein Tag dauert bei 1× zehn Sekunden.',
+        'Die Zeit läuft für alle gleich schnell (4×, ein Tag dauert zweieinhalb Sekunden) und lässt sich nicht anhalten. Ist kein Spieler verbunden, steht die Welt still.',
         'Esc schließt Fenster, Menüs und die Auswahl.',
       )),
     section('Felder pachten',
       p(`Öffne das Rathaus (Knopf im Menü oder Klick auf das Rathaus-Symbol an der Schulstraße in Maisach). Dort siehst du alle freien Felder, nach Pacht aufsteigend sortiert (das günstigste zuerst). Mit „Zeigen“ springt die Karte hin, „Pachten“ bucht die erste Jahrespacht ab (Acker ${formatEuro(RENT_PER_HA_YEAR.acker)}, Wiese ${formatEuro(RENT_PER_HA_YEAR.wiese)}, Wald ${formatEuro(RENT_PER_HA_YEAR.wald)} je Hektar und Jahr).`),
-      p('Die Farben zeigen, was ein Grundstück ist: Acker sind ocker bis braun, Wiesen hellgrün, Wald dunkelgrün mit Bäumen. Blau umrandet sind deine eigenen Felder.'),
+      p('Die Farben zeigen, was ein Grundstück ist: Acker sind ocker bis braun, Wiesen hellgrün, Wald dunkelgrün mit Bäumen. Blau umrandet sind deine eigenen Felder, rot gefärbt die Felder deiner Mitspieler.'),
       p('Die Pacht läuft unbefristet. Die Jahrespacht wird jedes Jahr am Jahrestag der Pachtung abgebucht. Du kannst sie jederzeit kündigen: Im Auswahlfeld des Feldes oder im Rathaus unter „Meine Pachten“. Sie endet dann am nächsten Jahrestag der Pachtung, bis dahin kannst du das Feld weiter nutzen, und die Kündigung lässt sich zurücknehmen. Danach fällt das Feld an die Gemeinde zurück und was noch wächst, geht verloren. Auch wenn dein Konto für die Jahrespacht zu weit überzogen ist, wird die Pacht beendet.')),
     section('Säen und ernten',
       list(
@@ -81,7 +81,14 @@ export function helpContent(): HTMLElement {
     section('Geld',
       p(`Du startest mit etwas Kapital. Das Konto darf bis ${formatEuro(-DISPO_LIMIT)} ins Minus (Dispo). Saatgut lässt sich dann noch kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Ist das Konto zu weit überzogen, wird die Pacht gekündigt.`),
       p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Frucht (Weizen, Gerste, Mais, Raps), Gras, Holz und Maschinenverkauf, Ausgaben für Pacht, Saatgut, Kraftstoff und Maschinen, je Spieljahr oder insgesamt.')),
+    section('Mehrspieler und Auswertung',
+      list(
+        'Jeder Spieler hat einen eigenen Hof, eigene Felder und eigene Maschinen. Ein Feld, die Brauerei und jedes Kraftwerk gehören immer nur einem Spieler; was ein Mitspieler besitzt, kannst du nicht pachten oder kaufen.',
+        'Die Maschinen deiner Mitspieler siehst du blass auf der Karte, ihre Felder sind rot. Alles wird laufend abgeglichen.',
+        'Im Fenster „Auswertung“ vergleichst du alle Spieler nach Vermögen (Geld plus Wert von Maschinen, Kraftwerken, Brauerei, Lager und Saatgut). Oben in der Leiste steht der beste Konkurrent.',
+        'Wer die Verbindung verliert, kann mit demselben Browser zurückkehren. Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Brauerei und Kraftwerke werden wieder frei, wer danach zurückkommt, fängt neu an. Über „Spiel verlassen“ in den Einstellungen gibst du alles sofort frei.',
+      )),
     section('Speichern',
-      p('Das Spiel speichert automatisch in deinem Browser. Beim nächsten Start kannst du auf dem Startbildschirm weiterspielen oder neu beginnen.')),
+      p('Der Server speichert die Spielwelt laufend. Dein Browser merkt sich deinen Namen, so kommst du beim nächsten Start gleich in deinen Hof zurück.')),
   );
 }

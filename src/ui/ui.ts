@@ -16,17 +16,17 @@ import { utilization } from '../core/usage';
 import { planPie } from './pie';
 import { usageMini, usageView } from './usage';
 import {
-  fieldOverviewWindow, fleetWindow, helpWindow, kraftwerkeWindow, stromWindow, machineShopWindow, statsWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
+  auswertungWindow, fieldOverviewWindow, fleetWindow, helpWindow, kraftwerkeWindow, stromWindow, machineShopWindow, statsWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
   type Ctx, type WindowContent, type WindowId,
 } from './windows';
 
-export function createUI(store: GameStore, api: GameApi, root: HTMLElement): void {
+export function createUI(store: GameStore, api: GameApi, root: HTMLElement, session: { name: string; leave(): void }): void {
   root.replaceChildren();
   setClickHook(() => api.playSfx('click'));
 
   // ---------- Fenster ----------
   let win: { id: WindowId; el: HTMLElement; content: WindowContent } | null = null;
-  const ctx: Ctx = { store, api, closeWindow: () => closeWindow() };
+  const ctx: Ctx = { store, api, closeWindow: () => closeWindow(), me: session.name, leave: () => session.leave() };
 
   function closeWindow(): boolean {
     if (!win) return false;
@@ -40,7 +40,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     const was = win?.id;
     closeWindow();
     if (was === id) return;
-    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, statistik: statsWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow, strom: stromWindow, kraftwerke: kraftwerkeWindow }[id](ctx);
+    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, statistik: statsWindow, auswertung: auswertungWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow, strom: stromWindow, kraftwerke: kraftwerkeWindow }[id](ctx);
     const w = el('div', { class: 'window' },
       el('div', { class: 'head' }, el('h2', {}, content.title), button('✕', () => closeWindow())),
       el('div', { class: 'body' }, content.body));
@@ -53,10 +53,10 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   const areaEl = el('span');
   const revEl = el('span');
   const moneyEl = el('span', { class: 'money' });
-  const speedBtns = ([[0, 'II'], [1, '1×'], [2, '2×'], [4, '4×'], [10, '10×'], [100, '100×']] as const).map(([v, label]) => ({ v, b: button(label, () => store.setSpeed(v)) }));
+  const rivalEl = el('span', { class: 'rival', title: 'Vermögen: Geld plus Wert von Maschinen, Kraftwerken, Brauerei, Lager und Saatgut' });
   root.appendChild(el('div', { id: 'topbar', class: 'panel' },
     el('span', { class: 'title' }, el('img', { class: 'crest', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }), 'Maisacher Leben'),
-    el('div', { class: 'mid' }, dateEl, ...speedBtns.map((s) => s.b)),
+    el('div', { class: 'mid' }, dateEl, rivalEl),
     el('div', { class: 'right' }, areaEl, revEl, moneyEl, button('?', () => openWindow('anleitung'), { title: 'Anleitung' }), button('⚙', () => openWindow('einstellungen'), { title: 'Einstellungen' }))));
   const refreshBar = () => {
     const s = store.state;
@@ -66,9 +66,14 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     const m = Math.round(s.money);
     moneyEl.textContent = formatEuro(m) + (m < 0 ? ' (Dispo)' : '');
     moneyEl.classList.toggle('neg', m < 0);
-    for (const { v, b } of speedBtns) b.classList.toggle('active', s.speed === v);
   };
-  for (const e of ['day', 'money', 'fields', 'speed'] as const) store.on(e, refreshBar);
+  const refreshRival = () => {
+    const best = [...store.world.rivals()].sort((a, b) => b.score.vermoegen - a.score.vermoegen)[0];
+    rivalEl.textContent = best ? `Bester Konkurrent: ${best.name} · ${formatEuro(best.score.vermoegen)}` : 'Noch keine Mitspieler';
+  };
+  for (const e of ['day', 'money', 'fields'] as const) store.on(e, refreshBar);
+  store.on('rivals', refreshRival);
+  refreshRival();
   refreshBar();
 
   // ---------- Linke Leiste ----------
@@ -143,6 +148,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
           button('Kraftwerke', () => openWindow('kraftwerke')),
         ]),
       button('Statistik', () => openWindow('statistik')),
+      button('Auswertung', () => openWindow('auswertung')),
       mailBtn);
   };
   renderLeftbar();
@@ -449,7 +455,10 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
           el('div', { class: 'row' }, el('span', {}, 'Zugeteilter Strom'), el('span', {}, formatKwh(store.state.energie.accounts[b.id] ?? 0))),
           el('div', { class: 'muted' }, 'Strom für die Verarbeitung: erst der Anteil, den du diesem Abnehmer an einem Kraftwerk zugeteilt hast, dann das Stromlager, sonst teurer Netzstrom.'));
       }
-      if (b.kind === 'brauerei' && !own) {
+      const holder = store.world.brauereiOwner();
+      if (b.kind === 'brauerei' && !own && holder) {
+        sel.appendChild(el('div', { class: 'muted' }, `Die Brauerei gehört ${holder.name}.`));
+      } else if (b.kind === 'brauerei' && !own) {
         const msg = el('div', { class: 'err' });
         sel.append(
           el('div', { class: 'muted' }, `Kaufst du die Brauerei, wird deine Gerste zu Bier. Das bringt mehr als der Verkauf der Gerste. Ein Kühllaster ist im Preis enthalten.`),
@@ -469,7 +478,10 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
         el('div', { class: 'row' }, el('span', {}, 'Leistung'), el('span', {}, `${k.kw} kW`)),
         el('div', { class: 'row' }, el('span', {}, 'Ertrag heute'), el('span', {}, formatKwh(dailyYield(k, store.state.day)))),
         el('div', { class: 'row' }, el('span', {}, 'Ertrag im Jahr'), el('span', {}, `ca. ${formatKwh(yearlyYield(k))}`)));
-      if (!plant) {
+      const plantHolder = store.world.kraftwerkOwner(k.id);
+      if (!plant && plantHolder) {
+        sel.appendChild(el('div', { class: 'muted' }, `Gehört ${plantHolder.name}.`));
+      } else if (!plant) {
         const price = plantPrice(k);
         const msg = el('div', { class: 'err' });
         sel.append(
@@ -519,6 +531,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
         sel.appendChild(el('div', {}, `Pacht: ${formatEuro(rentPerYear(def))}/Jahr`));
         sel.appendChild(leaseSection(def.id, def.name));
         sel.appendChild(automationSection(def.id, def.kind));
+      } else if (store.world.fieldOwner(def.id)) {
+        sel.append(el('div', {}, `Pacht: ${formatEuro(rentPerYear(def))}/Jahr`), el('div', { class: 'neg' }, `Gepachtet von ${store.world.fieldOwner(def.id)!.name}`));
       } else {
         const msg = el('div', { class: 'err' });
         sel.append(el('div', {}, `Pacht: ${formatEuro(rentPerYear(def))}/Jahr`),
@@ -591,11 +605,12 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     const fs = store.state.fields[fieldId];
     const p = el('div', { class: 'popup' }, el('h4', {}, def.name));
     if (!fs?.owned) {
-      p.append(el('div', {}, 'Feld gehört dir nicht'),
-        el('div', { class: 'entry' }, button('Im Rathaus pachten', () => {
-          closePopup();
-          store.select({ type: 'field', id: fieldId });
-        })));
+      const holder = store.world.fieldOwner(fieldId);
+      p.append(el('div', {}, holder ? `Gepachtet von ${holder.name}` : 'Feld gehört dir nicht'));
+      if (!holder) p.append(el('div', { class: 'entry' }, button('Im Rathaus pachten', () => {
+        closePopup();
+        store.select({ type: 'field', id: fieldId });
+      })));
     } else {
       const actions = spec.actions.filter((a) => actionsForKind(def.kind).includes(a));
       if (!actions.length) p.appendChild(el('div', {}, 'Diese Maschine kann hier nichts tun.'));
@@ -629,6 +644,33 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     document.addEventListener('pointerdown', onDown, true);
     popupOff = () => document.removeEventListener('pointerdown', onDown, true);
   };
+
+  // ---------- Hinweise des Servers ----------
+  let noticeEl: HTMLElement | null = null;
+  let noticeTimer = 0;
+  store.on('notice', (text: string) => {
+    noticeEl?.remove();
+    noticeEl = el('div', { class: 'notice panel' }, text);
+    root.appendChild(noticeEl);
+    api.playSfx('error');
+    clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(() => { noticeEl?.remove(); noticeEl = null; }, 4000);
+  });
+  // Besitzer eines Kraftwerks oder der Brauerei gewechselt: Auswahlfeld neu zeichnen (nicht bei jeder Übertragung)
+  const holderSig = (): string => {
+    const s = store.selection;
+    if (s?.type === 'kraftwerk') return store.world.kraftwerkOwner(s.id)?.id ?? '';
+    if (s?.type === 'abnehmer') return store.world.brauereiOwner()?.id ?? '';
+    return '';
+  };
+  let shownHolder = holderSig();
+  store.on('selection', () => { shownHolder = holderSig(); });
+  store.on('rivals', () => {
+    const h = holderSig();
+    if (h === shownHolder) return;
+    shownHolder = h;
+    renderSelection();
+  });
 
   // ---------- Esc ----------
   window.addEventListener('keydown', (e) => {

@@ -41,6 +41,8 @@ export const BUILDING_COLOR = { house: '#c5653f', farm: '#a0522d', church: '#9c9
 export const BUILDING_SHADOW = 'rgba(0,0,0,0.18)';
 
 export const OWN_OUTLINE = '#2f5fa8';
+export const RIVAL_OUTLINE = '#c62828';
+export const RIVAL_FILL = 'rgba(198,40,40,0.28)';
 export const HOVER_OUTLINE = '#ffffff';
 export const TEXT_COLOR = '#4a3b28';
 export const TEXT_HALO = '#fbf6ea';

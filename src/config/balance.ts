@@ -125,3 +125,6 @@ export const ENERGIE = {
   windCapacityFactor: [0.3, 0.28, 0.26, 0.2, 0.16, 0.14, 0.13, 0.14, 0.17, 0.22, 0.27, 0.3],
   kindName: { solar: 'Solarfeld', wind: 'Windkraftwerk' } as Record<EnergieKind, string>,
 };
+
+/** Mehrspieler: feste Geschwindigkeit, Spielerzahl, Zeit bis zum Ausscheiden, Takt von Simulation und Zustandsübertragung. */
+export const MP = { maxPlayers: 10, idleMinutes: 30, speed: 4, snapshotMs: 250, tickMs: 100 } as const;

@@ -1,11 +1,10 @@
-import { formatDate } from '../core/clock';
-import { formatEuro, formatHa } from '../core/format';
+import { formatHa } from '../core/format';
 import type { MapData } from '../core/mapTypes';
-import type { GameState } from '../core/types';
+import type { LobbyMsg } from '../net/protocol';
 import { button, el } from './dom';
 import { helpContent } from './help';
 
-export type StartChoice = { kind: 'weiter' } | { kind: 'neu'; hofId: string };
+export type StartChoice = { kind: 'weiter' } | { kind: 'neu'; name: string; hofId: string };
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgNode = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
@@ -20,51 +19,82 @@ const pathOf = (pts: number[], close: boolean): string => {
   return d + (close ? 'Z' : '');
 };
 
-function summary(state: GameState, map: MapData): string {
-  let ha = 0;
-  for (const [id, fs] of Object.entries(state.fields)) if (fs.owned) ha += map.fields.find((f) => f.id === id)?.areaHa ?? 0;
-  return `${formatDate(state.day)} · ${formatEuro(Math.round(state.money))} · ${formatHa(ha)} ha`;
-}
-
-/** Startbildschirm: gespeichertes Spiel fortsetzen, neu beginnen oder die Anleitung lesen. */
-export function showStartScreen(root: HTMLElement, saved: GameState | null, map: MapData): Promise<StartChoice> {
+/**
+ * Startbildschirm: im laufenden Spiel weitermachen, mit Namen und Hof mitspielen oder die Anleitung lesen.
+ * `lobby` liefert den aktuellen Stand der Anmeldungen; `onLobby` meldet jede Änderung.
+ */
+export function showStartScreen(
+  root: HTMLElement,
+  map: MapData,
+  lobby: () => LobbyMsg,
+  onLobby: (fn: () => void) => () => void,
+  opts: { name: string; notice: string | null },
+): Promise<StartChoice> {
   return new Promise((resolve) => {
     root.replaceChildren();
     const screen = el('div', { id: 'start' });
     root.appendChild(screen);
 
+    let view: 'menu' | 'help' | 'hofs' = 'menu';
+    let name = opts.name;
+    let nameError = '';
+    let chosen: string | null = null;
+
+    const hofName = (id: string): string => `Hof in ${map.hoefe.find((h) => h.id === id)?.place ?? id}`;
+    const takenBy = (hofId: string): string | null => lobby().players.find((p) => p.hofId === hofId)?.name ?? null;
+    const done = (c: StartChoice) => {
+      off();
+      resolve(c);
+    };
+
     const showMenu = () => {
+      view = 'menu';
+      const l = lobby();
       const menu = el('div', { class: 'menu' });
-      const confirmBox = el('div');
-      const startNew = () => showHofs();
-      if (saved) {
-        menu.appendChild(button(el('span', {}, 'Weiterspielen', el('span', { class: 'detail' }, summary(saved, map))), () => resolve({ kind: 'weiter' }), { class: 'primary' }));
-        menu.appendChild(button('Neues Spiel', () => {
-          confirmBox.replaceChildren(el('div', { class: 'confirm' },
-            'Dein gespeichertes Spiel geht dabei verloren. Wirklich von vorne anfangen?',
-            el('div', { class: 'buttons' }, button('Ja, neu beginnen', startNew), button('Abbrechen', () => confirmBox.replaceChildren()))));
-        }));
+      if (l.resume) {
+        menu.appendChild(button(el('span', {}, 'Weiterspielen', el('span', { class: 'detail' }, `${l.resume.name} · ${hofName(l.resume.hofId)}`)), () => done({ kind: 'weiter' }), { class: 'primary' }));
+      } else if (l.full) {
+        menu.appendChild(el('div', { class: 'muted' }, 'Das Spiel ist voll (10 von 10 Spielern).'));
       } else {
-        menu.appendChild(button('Spiel starten', startNew, { class: 'primary' }));
+        const input = el('input', { type: 'text', class: 'namefield', maxlength: 20, placeholder: 'Dein Name', value: name, 'aria-label': 'Dein Name' });
+        input.addEventListener('input', () => { name = input.value; });
+        const go = () => {
+          name = input.value.trim();
+          if (!name) { nameError = 'Bitte einen Namen eingeben'; showMenu(); return; }
+          nameError = '';
+          showHofs();
+        };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+        menu.appendChild(el('label', { class: 'namerow' }, el('span', {}, 'Dein Name'), input));
+        menu.appendChild(button('Mitspielen', go, { class: 'primary' }));
       }
       menu.appendChild(button('Anleitung', showHelp));
+      const others = l.players.map((p) => `${p.name} (${hofName(p.hofId)})`);
       screen.replaceChildren(el('div', { class: 'panel card' },
         el('img', { class: 'crest-big', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }),
         el('h1', {}, 'Maisacher Leben'),
         el('div', { class: 'sub' }, 'Wirtschaft in Maisach'),
-        menu, confirmBox,
+        opts.notice ? el('div', { class: 'err' }, opts.notice) : null,
+        nameError ? el('div', { class: 'err' }, nameError) : null,
+        menu,
+        others.length ? el('div', { class: 'players muted' }, `Schon dabei: ${others.join(', ')}`) : null,
         el('div', { class: 'author' }, 'Von Fabian Janker')));
+      const field = screen.querySelector<HTMLInputElement>('.namefield');
+      field?.focus();
+      field?.setSelectionRange(field.value.length, field.value.length);
     };
 
     const showHelp = () => {
+      view = 'help';
       screen.replaceChildren(el('div', { class: 'panel card helpcard' },
         el('div', { class: 'head' }, el('h2', {}, 'Anleitung'), button('Zurück', showMenu)),
         el('div', { class: 'scroll' }, helpContent())));
     };
 
-    /** Hof wählen: Liste mit Startfeldern und Übersichtskarte der Gemeinde. */
+    /** Hof wählen: Liste mit Startfeldern und Übersichtskarte der Gemeinde; vergebene Höfe sind gesperrt. */
     const showHofs = () => {
-      let chosen = map.hoefe[0]!.id;
+      view = 'hofs';
+      if (!chosen || takenBy(chosen)) chosen = map.hoefe.find((h) => !takenBy(h.id))?.id ?? null;
       const b = map.bounds;
       const svg = svgNode('svg', { viewBox: `${b.minX} ${b.minY} ${b.maxX - b.minX} ${b.maxY - b.minY}`, class: 'hofmap', role: 'img', 'aria-label': 'Karte der Höfe' });
       for (const ring of map.boundary) svg.appendChild(svgNode('path', { d: pathOf(ring, true), fill: '#f4ecd2', stroke: '#8a7550', 'stroke-width': 25 }));
@@ -73,23 +103,26 @@ export function showStartScreen(root: HTMLElement, saved: GameState | null, map:
       const rows = new Map<string, HTMLElement>();
       const names: SVGElement[] = [];
       const choose = (id: string) => {
+        if (takenBy(id)) return;
         chosen = id;
-        for (const [k, d] of dots) d.setAttribute('class', k === id ? 'dot sel' : 'dot');
+        for (const [k, d] of dots) d.setAttribute('class', dotClass(k));
         for (const [k, r] of rows) r.classList.toggle('sel', k === id);
         for (const n of names) n.setAttribute('visibility', n.dataset.id === id ? 'visible' : 'hidden');
         rows.get(id)?.scrollIntoView({ block: 'nearest' });
       };
+      const dotClass = (id: string) => (takenBy(id) ? 'dot taken' : id === chosen ? 'dot sel' : 'dot');
       const th = map.townhall;
       const list = el('div', { class: 'hoflist' });
       for (const h of map.hoefe) {
         const ha = h.startFieldIds.map((id) => map.fields.find((f) => f.id === id)?.areaHa ?? 0);
         const km = Math.hypot(h.x - th.x, h.y - th.y) / 1000;
-        const row = el('button', { type: 'button', class: 'hofopt', onclick: () => choose(h.id) },
+        const owner = takenBy(h.id);
+        const row = el('button', { type: 'button', class: 'hofopt', disabled: !!owner, onclick: () => choose(h.id) },
           el('span', { class: 'name' }, `Hof in ${h.place}`),
-          el('span', { class: 'detail' }, `Startfelder ${formatHa(ha[0]!)} und ${formatHa(ha[1]!)} ha · ${formatHa(km)} km zum Rathaus`));
+          el('span', { class: 'detail' }, owner ? `vergeben an ${owner}` : `Startfelder ${formatHa(ha[0]!)} und ${formatHa(ha[1]!)} ha · ${formatHa(km)} km zum Rathaus`));
         rows.set(h.id, row);
         list.appendChild(row);
-        const dot = svgNode('circle', { cx: h.x, cy: h.y, r: 90, class: 'dot' });
+        const dot = svgNode('circle', { cx: h.x, cy: h.y, r: 90, class: dotClass(h.id) });
         dot.addEventListener('click', () => choose(h.id));
         dots.set(h.id, dot);
         svg.appendChild(dot);
@@ -105,10 +138,14 @@ export function showStartScreen(root: HTMLElement, saved: GameState | null, map:
         el('div', { class: 'head' }, el('h2', {}, 'Wähle deinen Hof'), button('Zurück', showMenu)),
         el('div', { class: 'sub' }, 'Jeder Ort hat einen Hof in der Nähe, mit zwei Äckern zum Start.'),
         el('div', { class: 'hofbody' }, list, svg),
-        el('div', { class: 'menu' }, button('Hier starten', () => resolve({ kind: 'neu', hofId: chosen }), { class: 'primary' }))));
-      choose(chosen);
+        el('div', { class: 'menu' }, button('Hier starten', () => chosen && done({ kind: 'neu', name, hofId: chosen }), { class: 'primary', disabled: !chosen }))));
+      if (chosen) choose(chosen);
     };
 
+    const off = onLobby(() => {
+      if (view === 'menu') showMenu();
+      else if (view === 'hofs') showHofs();
+    });
     showMenu();
   });
 }

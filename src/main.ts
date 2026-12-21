@@ -1,13 +1,18 @@
 import '@fontsource/patrick-hand';
 import Phaser from 'phaser';
 import './ui/ui.css';
-import { createNewGame } from './core/newGame';
 import type { MapData } from './core/mapTypes';
-import { load, save } from './core/save';
 import { GameStore } from './core/store';
+import type { GameState } from './core/types';
+import { RivalIndex } from './core/world';
+import { Connection, attachRemote, leave } from './net/client';
+import type { LobbyMsg, ServerMsg } from './net/protocol';
+import { loadPrefs, savePrefs } from './net/prefs';
 import { WorldScene } from './scenes/WorldScene';
 import { showStartScreen } from './ui/startScreen';
 import { createUI } from './ui/ui';
+
+type StateMsg = Extract<ServerMsg, { t: 'state' }>;
 
 async function main(): Promise<void> {
   const ui = document.getElementById('ui')!;
@@ -16,17 +21,85 @@ async function main(): Promise<void> {
   const res = await fetch(import.meta.env.BASE_URL + 'map/maisach.json');
   if (!res.ok) throw new Error(`Karte konnte nicht geladen werden (HTTP ${res.status})`);
   const map = (await res.json()) as MapData;
-  const saved = load(map);
-  const choice = await showStartScreen(ui, saved, map);
-  ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
-  const state = choice.kind === 'weiter' && saved ? saved : createNewGame(map, choice.kind === 'neu' ? choice.hofId : undefined);
-  if (state !== saved) save(state); // alter Spielstand ist ab jetzt ersetzt
-  const store = new GameStore(state, map);
+  const prefs = loadPrefs();
 
-  const scene = new WorldScene(store, (api) => {
-    createUI(store, api, ui);
-    if (import.meta.env.DEV) (window as any).maiSach = { store, api, scene };
+  let conn: Connection;
+  try {
+    conn = await Connection.open();
+  } catch {
+    ui.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'loading';
+    box.append('Server nicht erreichbar. ');
+    const retry = document.createElement('button');
+    retry.textContent = 'Erneut versuchen';
+    retry.onclick = () => location.reload();
+    box.append(retry);
+    ui.append(box);
+    return;
+  }
+
+  // Lobby und Spielstand können vor dem Start eintreffen: sofort mitschreiben
+  let lobby: LobbyMsg | null = null;
+  const lobbyListeners = new Set<() => void>();
+  conn.on('lobby', (m) => {
+    lobby = m;
+    for (const fn of [...lobbyListeners]) fn();
   });
+  let firstState: StateMsg | null = null;
+  const waitState = new Promise<StateMsg>((resolve) => {
+    const off = conn.on('state', (m) => {
+      firstState = m;
+      off();
+      resolve(m);
+    });
+  });
+  conn.send({ t: 'hello', token: prefs.token });
+  await conn.next('lobby');
+
+  let notice: string | null = null;
+  let first: StateMsg | null = null;
+  while (!first) {
+    const choice = await showStartScreen(
+      ui, map, () => lobby!, (fn) => { lobbyListeners.add(fn); return () => lobbyListeners.delete(fn); },
+      { name: prefs.name, notice },
+    );
+    ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
+    if (choice.kind === 'weiter') {
+      first = await waitState;
+    } else {
+      conn.send({ t: 'join', name: choice.name, hofId: choice.hofId });
+      const r = await conn.next('joined', 'error');
+      if (r.t === 'error') {
+        notice = r.reason;
+        prefs.name = choice.name;
+        continue;
+      }
+      if (r.t === 'joined') {
+        prefs.token = r.token;
+        prefs.name = choice.name;
+        prefs.camera = null;
+        savePrefs(prefs);
+        first = firstState ?? (await waitState);
+      }
+    }
+  }
+
+  const state: GameState = { ...first.you, settings: prefs.settings, camera: prefs.camera ?? first.you.camera };
+  const rivals = new RivalIndex();
+  rivals.set(first.rivals);
+  const store = new GameStore(state, map, rivals);
+  attachRemote(store, rivals, conn, prefs);
+
+  const persist = () => {
+    prefs.settings = store.state.settings;
+    prefs.camera = store.state.camera;
+    savePrefs(prefs);
+  };
+  const scene = new WorldScene(store, (api) => {
+    createUI(store, api, ui, { name: prefs.name, leave: () => leave(conn, prefs) });
+    if (import.meta.env.DEV) (window as any).maiSach = { store, api, scene, conn };
+  }, persist);
   new Phaser.Game({
     type: Phaser.WEBGL,
     parent: 'game',

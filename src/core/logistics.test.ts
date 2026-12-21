@@ -4,7 +4,6 @@ import { ledgerTotals } from './ledger';
 import { runDailyTick } from './daily';
 import { createNewGame } from './newGame';
 import { emptyStock, stockTotal } from './stock';
-import { SAVE_KEY, load } from './save';
 import { Simulation } from './sim';
 import { GameStore } from './store';
 import { makeTestMap } from './testMap';
@@ -225,27 +224,6 @@ describe('Dünger', () => {
     expect(machine('m3').status).toBe('anfahrt');
     expect(machine('m3').job?.action).toBe('duengen');
     expect(store.assignMachine('a1', 'duengen', 'm1').ok).toBe(false);
-  });
-});
-
-describe('alter Spielstand', () => {
-  it('bekommt Lager und den Gratis-Traktor mit Anhänger', () => {
-    const map = makeTestMap();
-    const state = createNewGame(map) as any;
-    delete state.storage;
-    state.machines = state.machines.filter((m: any) => m.type !== 'traktor_anhaenger');
-    for (const m of state.machines) { delete m.cargo; delete m.deliverTo; delete m.lastDelivery; delete m.usage; }
-    for (const f of Object.values<any>(state.fields)) delete f.fertilized;
-    (globalThis as any).localStorage = { getItem: () => JSON.stringify(state), setItem() {}, removeItem() {} };
-    const loaded = load(map)!;
-    expect(loaded.storage).toEqual(emptyStock());
-    expect(loaded.machines.some((m) => m.type === 'traktor_anhaenger')).toBe(true);
-    expect(loaded.machines.every((m) => m.cargo && Object.keys(m.lastDelivery).length === 0)).toBe(true);
-    expect(loaded.machines.every((m) => m.deliverTo.join() === 'nord,sued,brau,back1,back2,gast1,gast2')).toBe(true);
-    expect(loaded.machines.every((m) => m.usage.days.length === 0)).toBe(true);
-    expect(loaded.fields['a1']!.fertilized).toBe(false);
-    expect(loaded.mail[0]!.text).toContain('Traktor mit Anhänger');
-    void SAVE_KEY;
   });
 });
 

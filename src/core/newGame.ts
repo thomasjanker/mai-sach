@@ -1,34 +1,49 @@
-import { START_DAY, START_MONEY } from '../config/balance';
+import { MP, START_DAY, START_MONEY } from '../config/balance';
+import { formatDate } from './clock';
 import { newEnergie } from './energy';
-import { newFieldState } from './fields';
+import { newFieldState, ripeDay } from './fields';
 import { hofOf } from './hof';
 import type { MapData } from './mapTypes';
 import { createMachine } from './sim';
 import { emptyStock } from './stock';
-import type { GameState } from './types';
+import type { FieldState, GameState } from './types';
 
-export function createNewGame(map: MapData, hofId: string = map.hoefe[0]!.id): GameState {
+/** Besitz der Mitspieler, der dem neuen Spieler nicht mehr zusteht. */
+export interface Taken { fields: ReadonlySet<string>; plants: ReadonlySet<string> }
+
+export function createNewGame(
+  map: MapData,
+  hofId: string = map.hoefe[0]!.id,
+  day: number = START_DAY,
+  taken: Taken = { fields: new Set<string>(), plants: new Set<string>() },
+): GameState {
   const hof = hofOf(map, hofId);
   const [f1, f2] = hof.startFieldIds;
-  const s1 = newFieldState(START_DAY);
-  s1.crop = 'weizen';
-  s1.sownAt = -120; // reif am 1. Juli (Tag 180)
-  const s2 = newFieldState(START_DAY);
-  const name1 = map.fields.find((f) => f.id === f1)?.name ?? 'Acker Nr. 1';
+  const fields: Record<string, FieldState> = {};
+  let welcomeWheat = '';
+  if (!taken.fields.has(f1)) {
+    const s1 = newFieldState(day);
+    s1.crop = 'weizen';
+    s1.sownAt = day - 180; // reif nach 180 Tagen
+    fields[f1] = s1;
+    const name1 = map.fields.find((f) => f.id === f1)?.name ?? 'Acker Nr. 1';
+    welcomeWheat = `Dein Weizen auf ${name1} wird am ${formatDate(ripeDay(s1))} reif. `;
+  }
+  if (!taken.fields.has(f2)) fields[f2] = newFieldState(day);
   return {
     version: 1,
     hofId: hof.id,
-    day: START_DAY,
+    day,
     dayFrac: 0,
-    speed: 1,
+    speed: MP.speed,
     money: START_MONEY,
     totalRevenue: 0,
     ledger: {},
     brauerei: { owned: false },
-    energie: newEnergie(map, hof),
+    energie: newEnergie(map, hof, taken.plants),
     overdrawnWarned: false,
     seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0 },
-    fields: { [f1]: s1, [f2]: s2 },
+    fields,
     machines: [
       createMachine('traktor_saat_klein', 'm1', 0, hof, map.abnehmer),
       createMachine('maehdrescher_klein', 'm2', 1, hof, map.abnehmer),
@@ -38,8 +53,8 @@ export function createNewGame(map: MapData, hofId: string = map.hoefe[0]!.id): G
     nextMachineId: 4,
     mail: [
       {
-        id: 1, day: START_DAY, read: false,
-        text: `Willkommen auf deinem Hof in ${hof.place}! Dein Weizen auf ${name1} wird im Juli reif. Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Weizen, Gerste und Mais aus dem Lager zu Bäckerei, Brauerei und Biogasanlage: Erst dort wird die Ernte bezahlt. Bäckerei und Brauerei brauchen Strom: Dein Solarfeld in der Energie-Ansicht (links oben umschalten) liefert ihn, fehlender Strom kommt teuer aus dem Netz.`,
+        id: 1, day, read: false,
+        text: `Willkommen auf deinem Hof in ${hof.place}! ${welcomeWheat}Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Weizen, Gerste und Mais aus dem Lager zu Bäckerei, Brauerei und Biogasanlage: Erst dort wird die Ernte bezahlt. Bäckerei und Brauerei brauchen Strom: Dein Solarfeld in der Energie-Ansicht (links oben umschalten) liefert ihn, fehlender Strom kommt teuer aus dem Netz.`,
       },
     ],
     nextMailId: 2,

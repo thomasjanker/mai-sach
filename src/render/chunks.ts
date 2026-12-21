@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { GameStore } from '../core/store';
 import type { MapRenderer, Level } from './drawMap';
-import { OWN_OUTLINE } from './palette';
+import { OWN_OUTLINE, RIVAL_OUTLINE } from './palette';
 import type { Rect } from './spatialIndex';
 
 interface Tile {
@@ -67,6 +67,23 @@ export class ChunkManager {
         g.moveTo(r[0]!, r[1]!);
         for (let i = 2; i < r.length; i += 2) g.lineTo(r[i]!, r[i + 1]!);
         g.closePath();
+        g.strokePath();
+      }
+    }
+    // fremd gepachtete Felder: rot gefüllt und umrandet
+    const rival = Phaser.Display.Color.HexStringToColor(RIVAL_OUTLINE).color;
+    for (const r of this.store.world.rivals()) {
+      for (const id of r.fields) {
+        const def = this.store.fieldById.get(id);
+        if (!def) continue;
+        const ring = def.ring;
+        g.fillStyle(rival, 0.28);
+        g.lineStyle(12, rival, 1);
+        g.beginPath();
+        g.moveTo(ring[0]!, ring[1]!);
+        for (let i = 2; i < ring.length; i += 2) g.lineTo(ring[i]!, ring[i + 1]!);
+        g.closePath();
+        g.fillPath();
         g.strokePath();
       }
     }

@@ -6,10 +6,10 @@ import type { EnergieState, EnergyFlows } from './types';
 
 export const emptyFlows = (): EnergyFlows => ({ produced: 0, direct: 0, fromStore: 0, fromGrid: 0, gridCost: 0, fedIn: 0, fedInIncome: 0, lost: 0 });
 
-/** Neuer Spielstand: ein kleines Solarfeld in der Nähe des Hofs gehört dir. */
-export function newEnergie(map: MapData, hof: { x: number; y: number }): EnergieState {
+/** Neuer Spielstand: ein kleines Solarfeld in der Nähe des Hofs gehört dir (ein von Mitspielern vergebenes zählt nicht). */
+export function newEnergie(map: MapData, hof: { x: number; y: number }, takenPlants: ReadonlySet<string> = new Set()): EnergieState {
   const starters = map.kraftwerke.filter((k) => k.start);
-  const pool = starters.length ? starters : map.kraftwerke.filter((k) => k.kind === 'solar');
+  const pool = (starters.length ? starters : map.kraftwerke.filter((k) => k.kind === 'solar')).filter((k) => !takenPlants.has(k.id));
   const first = [...pool].sort((a, b) => Math.hypot(a.x - hof.x, a.y - hof.y) - Math.hypot(b.x - hof.x, b.y - hof.y))[0];
   return {
     plants: first ? { [first.id]: { shares: {} } } : {},

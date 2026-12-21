@@ -9,7 +9,7 @@ import { formatEuro, formatHa, formatKwh } from '../core/format';
 import { consumersOf, dailyYield, plantPrice, storeCapacity, yearlyYield } from '../core/energy';
 import { stockTotal } from '../core/stock';
 import type { FieldKind } from '../core/mapTypes';
-import { clearSave } from '../core/save';
+import { scoreOf } from '../core/score';
 import type { GameStore } from '../core/store';
 import type { GameApi } from '../game';
 import { getSpriteCanvas } from '../render/sprites';
@@ -24,12 +24,16 @@ export interface WindowContent {
   body: HTMLElement;
   dispose?: () => void;
 }
-export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'post' | 'einstellungen' | 'anleitung' | 'strom' | 'kraftwerke';
+export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'auswertung' | 'post' | 'einstellungen' | 'anleitung' | 'strom' | 'kraftwerke';
 
 export interface Ctx {
   store: GameStore;
   api: GameApi;
   closeWindow: () => void;
+  /** Name des eigenen Spielers. */
+  me: string;
+  /** Spiel verlassen (Hof, Felder und Besitz werden frei). */
+  leave: () => void;
 }
 
 const subs = (store: GameStore, list: [Parameters<GameStore['on']>[0], () => void][]): (() => void) => {
@@ -143,7 +147,7 @@ export function townHallWindow(ctx: Ctx): WindowContent {
         el('option', { value: 'alle' }, 'Alle'), el('option', { value: 'acker' }, 'Acker'), el('option', { value: 'wiese' }, 'Wiese'), el('option', { value: 'wald' }, 'Wald'));
       sel.value = filter;
       content.appendChild(el('div', { class: 'filters' }, 'Art:', sel));
-      const list = sorted.filter(({ f }) => !store.state.fields[f.id]?.owned && (filter === 'alle' || f.kind === filter));
+      const list = sorted.filter(({ f }) => !store.state.fields[f.id]?.owned && !store.world.fieldOwner(f.id) && (filter === 'alle' || f.kind === filter));
       const pages = Math.max(1, Math.ceil(list.length / PAGE));
       page = Math.min(page, pages - 1);
       const tb = el('tbody');
@@ -193,7 +197,7 @@ export function townHallWindow(ctx: Ctx): WindowContent {
     }
   };
   render();
-  return { title: 'Rathaus Maisach', body, dispose: subs(store, [['fields', () => { if (tab === 'meine') render(); }]]) };
+  return { title: 'Rathaus Maisach', body, dispose: subs(store, [['fields', (e?: { ownership?: boolean }) => { if (tab === 'meine' || e?.ownership) render(); }]]) };
 }
 
 // ---------------- Postfach ----------------
@@ -233,11 +237,8 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.musicVolume, oninput: (e: Event) => store.updateSettings({ musicVolume: Number((e.target as HTMLInputElement).value) }) })),
     check('Klickgeräusche', s.sfx, (v) => store.updateSettings({ sfx: v })),
     check('Maschinengeräusche', s.machineSounds, (v) => store.updateSettings({ machineSounds: v })),
-    el('div', { class: 'setting' }, button('Neues Spiel', () => {
-      if (confirm('Wirklich neu beginnen? Der Spielstand wird gelöscht.')) {
-        clearSave();
-        location.reload();
-      }
+    el('div', { class: 'setting' }, button('Spiel verlassen', () => {
+      if (confirm('Wirklich das Spiel verlassen? Hof, Felder, Maschinen, Kraftwerke und Brauerei werden für andere frei.')) ctx.leave();
     })),
     el('div', { class: 'credits' },
       el('div', {}, 'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (https://www.openstreetmap.org/copyright). Straßennamen und Grundstücksformen stammen aus OpenStreetMap.'),
@@ -571,13 +572,14 @@ export function kraftwerkeWindow(ctx: Ctx): WindowContent {
     list.replaceChildren(...store.map.kraftwerke.map((k) => {
       const owned = !!store.state.energie.plants[k.id];
       const price = plantPrice(k);
+      const holder = store.world.kraftwerkOwner(k.id);
       return el('div', { class: 'fleetfield' },
         el('span', {}, el('b', {}, k.label),
           el('div', { class: 'muted' }, `${ENERGIE.kindName[k.kind]} · ${k.kw} kW · ca. ${formatKwh(yearlyYield(k))} im Jahr`),
-          el('div', {}, owned ? el('span', { class: 'good' }, 'Gehört dir') : `Kaufpreis ${formatEuro(price)}`)),
+          el('div', {}, owned ? el('span', { class: 'good' }, 'Gehört dir') : holder ? `Gehört ${holder.name}` : `Kaufpreis ${formatEuro(price)}`)),
         el('div', { class: 'btnrow' },
           button('Zeigen', () => { ctx.closeWindow(); api.centerOn(k.x, k.y, 1.2); store.select({ type: 'kraftwerk', id: k.id }); }),
-          owned ? null : button('Kaufen', () => {
+          owned || holder ? null : button('Kaufen', () => {
             if (!confirm(`${k.label} für ${formatEuro(price)} kaufen?`)) return;
             const r = store.buyKraftwerk(k.id);
             api.playSfx(r.ok ? 'confirm' : 'error');
@@ -590,5 +592,50 @@ export function kraftwerkeWindow(ctx: Ctx): WindowContent {
     el('p', {}, 'Solarfelder und das Windkraftwerk stehen an echten Standorten in der Gemeinde. Sie sind für das Spiel verkleinert. Solar liefert im Sommer, Wind im Winter.'),
     list, msg,
     el('p', { class: 'muted' }, 'Ein gekauftes Kraftwerk erzeugt Strom für Bäckereien und Brauerei. Am Kraftwerk auf der Karte stellst du ein, wer wie viel davon bekommt.'));
-  return { title: 'Kraftwerke', body, dispose: subs(store, [['energy', render], ['money', render]]) };
+  const holders = () => store.map.kraftwerke.map((k) => store.world.kraftwerkOwner(k.id)?.id ?? '').join();
+  let shownHolders = holders();
+  const onRivals = () => {
+    const h = holders();
+    if (h === shownHolders) return;
+    shownHolders = h;
+    render();
+  };
+  return { title: 'Kraftwerke', body, dispose: subs(store, [['energy', render], ['money', render], ['rivals', onRivals]]) };
+}
+
+// ---------------- Auswertung ----------------
+/** Vergleich aller Spieler nach Vermögen. */
+export function auswertungWindow(ctx: Ctx): WindowContent {
+  const { store } = ctx;
+  const body = el('div');
+  const hofName = (id: string) => `Hof in ${store.map.hoefe.find((h) => h.id === id)?.place ?? id}`;
+  const render = () => {
+    const rows = [
+      { me: true, name: ctx.me, hofId: store.state.hofId, score: scoreOf(store), away: null as number | null },
+      ...store.world.rivals().map((r) => ({ me: false, name: r.name, hofId: r.hofId, score: r.score, away: r.awayMinutes })),
+    ].sort((a, b) => b.score.vermoegen - a.score.vermoegen);
+    const tb = el('tbody');
+    rows.forEach((r, i) => {
+      tb.appendChild(el('tr', { class: r.me ? 'me' : '' },
+        el('td', { class: 'num' }, `${i + 1}.`),
+        el('td', {}, r.name),
+        el('td', {}, hofName(r.hofId)),
+        el('td', { class: 'num' }, formatEuro(r.score.vermoegen)),
+        el('td', { class: 'num' }, formatEuro(r.score.geld)),
+        el('td', { class: 'num' }, formatEuro(r.score.einnahmen)),
+        el('td', { class: 'num' }, formatHa(r.score.flaecheHa)),
+        el('td', { class: 'num' }, String(r.score.maschinen)),
+        el('td', { class: 'num' }, String(r.score.kraftwerke)),
+        el('td', {}, r.away === null ? 'online' : `getrennt seit ${r.away} min`)));
+    });
+    body.replaceChildren(
+      el('table', { class: 'auswertung' },
+        el('thead', {}, el('tr', {},
+          el('th', { class: 'num' }, 'Platz'), el('th', {}, 'Spieler'), el('th', {}, 'Hof'), el('th', { class: 'num' }, 'Vermögen'), el('th', { class: 'num' }, 'Geld'),
+          el('th', { class: 'num' }, 'Einnahmen gesamt'), el('th', { class: 'num' }, 'Fläche (ha)'), el('th', { class: 'num' }, 'Maschinen'), el('th', { class: 'num' }, 'Kraftwerke'), el('th', {}, 'Status'))),
+        tb),
+      el('p', { class: 'muted' }, 'Vermögen: Geld plus Wert von Maschinen, Kraftwerken, Brauerei, Lager und Saatgut. Wer 30 Minuten getrennt ist, scheidet aus.'));
+  };
+  render();
+  return { title: 'Auswertung', body, dispose: subs(store, [['rivals', render]]) };
 }

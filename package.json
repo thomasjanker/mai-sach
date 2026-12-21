@@ -11,17 +11,22 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "server": "tsx server/main.ts",
+    "dev:server": "tsx watch server/main.ts",
+    "deploy": "bash deploy/deploy.sh",
     "map:build": "tsx scripts/build-map.ts",
     "audio:fetch": "tsx scripts/fetch-audio.ts"
   },
   "dependencies": {
     "@fontsource/patrick-hand": "^5.3.1",
     "phaser": "^4.3.0",
-    "roughjs": "^4.6.6"
+    "roughjs": "^4.6.6",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/geojson": "*",
     "@types/node": "^22",
+    "@types/ws": "^8.18.2",
     "fflate": "^0.8.4",
     "osm-pbf-parser-node": "^1.1.4",
     "osmtogeojson": "3.0.0-beta.5",

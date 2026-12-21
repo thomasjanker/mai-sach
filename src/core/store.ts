@@ -14,8 +14,9 @@ import type { Abnehmer, FieldDef, HofDef, Kraftwerk, MapData } from './mapTypes'
 import { RoadGraph } from './roads';
 import { abortJob, createMachine, startJob, startTransport } from './sim';
 import type { FieldState, GameState, MachineState, MailMessage, Result } from './types';
+import { NO_RIVALS, type WorldLink } from './world';
 
-export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'speed' | 'seeds' | 'storage' | 'energy';
+export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'seeds' | 'storage' | 'energy' | 'rivals' | 'notice';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
 /** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
 export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk'; id: string } | null;
@@ -34,7 +35,7 @@ export class GameStore {
     return hofOf(this.map, this.state.hofId);
   }
 
-  constructor(public state: GameState, public map: MapData) {
+  constructor(public state: GameState, public map: MapData, public world: WorldLink = NO_RIVALS) {
     for (const f of map.fields) this.fieldById.set(f.id, f);
     for (const b of map.abnehmer) this.buyers.set(b.id, b);
     this.graph = new RoadGraph(map.graph);
@@ -84,6 +85,8 @@ export class GameStore {
   leaseField(id: string): Result {
     const def = this.fieldById.get(id);
     if (!def) return { ok: false, reason: 'Unbekanntes Feld' };
+    const other = this.world.fieldOwner(id);
+    if (other) return { ok: false, reason: `Gepachtet von ${other.name}` };
     const fs = this.state.fields[id];
     if (fs?.owned) return { ok: false, reason: 'Bereits gepachtet' };
     const rent = rentPerYear(def);
@@ -165,6 +168,8 @@ export class GameStore {
   /** Die Brauerei Maisach kaufen; ein Kühllaster für das Bier ist dabei. Danach wird die gelieferte Gerste dort zu Bier. */
   buyBrauerei(): Result {
     if (this.state.brauerei.owned) return { ok: false, reason: 'Die Brauerei gehört dir schon' };
+    const holder = this.world.brauereiOwner();
+    if (holder) return { ok: false, reason: `Die Brauerei gehört ${holder.name}` };
     if (this.state.money < BRAUEREI.price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= BRAUEREI.price;
     this.record('brauerei', -BRAUEREI.price);
@@ -187,6 +192,8 @@ export class GameStore {
     if (!k) return { ok: false, reason: 'Kraftwerk nicht gefunden' };
     const e = this.state.energie;
     if (e.plants[id]) return { ok: false, reason: 'Das Kraftwerk gehört dir schon' };
+    const holder = this.world.kraftwerkOwner(id);
+    if (holder) return { ok: false, reason: `Das Kraftwerk gehört ${holder.name}` };
     const price = plantPrice(k);
     if (this.state.money < price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= price;
@@ -360,10 +367,6 @@ export class GameStore {
   }
 
   // ---------- Sonstiges ----------
-  setSpeed(speed: GameState['speed']): void {
-    this.state.speed = speed;
-    this.emit('speed');
-  }
   select(sel: Selection): void {
     this.selection = sel;
     this.emit('selection');

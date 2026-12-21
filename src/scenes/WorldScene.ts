@@ -4,8 +4,6 @@ import { actionsForKind } from '../core/fields';
 import { pointInField } from '../core/geom';
 import { MACHINES } from '../config/balance';
 import type { FieldDef } from '../core/mapTypes';
-import { save } from '../core/save';
-import { Simulation } from '../core/sim';
 import type { GameStore } from '../core/store';
 import type { GameApi, SfxName } from '../game';
 import { ChunkManager } from '../render/chunks';
@@ -27,7 +25,8 @@ const STATION_MIN_ZOOM = 0.3;
 const STATION_LABEL_MIN_ZOOM = 0.9;
 
 export class WorldScene extends Phaser.Scene {
-  private sim!: Simulation;
+  private rivalSprites = new Map<string, Phaser.GameObjects.Image>();
+  private shown = new Map<string, { x: number; y: number; h: number }>();
   private mapRenderer!: MapRenderer;
   private chunks!: ChunkManager;
   private overlays!: FieldOverlays;
@@ -51,7 +50,7 @@ export class WorldScene extends Phaser.Scene {
   private camSaveAcc = 0;
   private api!: GameApi;
 
-  constructor(private store: GameStore, private onReady: (api: GameApi) => void) {
+  constructor(private store: GameStore, private onReady: (api: GameApi) => void, private persistPrefs: () => void) {
     super('world');
   }
 
@@ -67,7 +66,6 @@ export class WorldScene extends Phaser.Scene {
     this.mapRenderer = new MapRenderer(map, store);
     this.chunks = new ChunkManager(this, store, this.mapRenderer);
     this.overlays = new FieldOverlays(this, store, this.chunks);
-    this.sim = new Simulation(store);
     this.audio = new AudioManager(this, store);
 
     const b = map.bounds;
@@ -81,6 +79,8 @@ export class WorldScene extends Phaser.Scene {
     this.createLabels();
     this.syncMachines();
     store.on('machines', () => this.syncMachines());
+    this.syncRivals();
+    store.on('rivals', () => { this.syncRivals(); this.syncKraftwerke(); });
     this.syncBadges();
     store.on('fields', () => this.syncBadges());
     store.on('energy', () => this.syncKraftwerke());
@@ -97,7 +97,7 @@ export class WorldScene extends Phaser.Scene {
 
   persist(): void {
     this.saveCamera();
-    save(this.store.state);
+    this.persistPrefs();
   }
 
   private saveCamera(): void {
@@ -214,10 +214,7 @@ export class WorldScene extends Phaser.Scene {
     window.addEventListener('keydown', (e) => {
       if (typing(e)) return;
       const k = e.key.toLowerCase();
-      if (k === ' ') {
-        e.preventDefault();
-        if (!e.repeat) this.store.setSpeed(this.store.state.speed === 0 ? 1 : 0);
-      } else if (k === '+' || k === '=') this.zoomAt(cam.width / 2, cam.height / 2, 1.15);
+      if (k === '+' || k === '=') this.zoomAt(cam.width / 2, cam.height / 2, 1.15);
       else if (k === '-') this.zoomAt(cam.width / 2, cam.height / 2, 1 / 1.15);
       else if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(k)) {
         if (k.startsWith('arrow')) e.preventDefault();
@@ -319,6 +316,7 @@ export class WorldScene extends Phaser.Scene {
       if (!ids.has(id)) {
         img.destroy();
         this.machineSprites.delete(id);
+        this.shown.delete(id);
         this.beacons.get(id)?.destroy();
         this.beacons.delete(id);
       }
@@ -329,6 +327,39 @@ export class WorldScene extends Phaser.Scene {
       this.machineSprites.set(m.id, img);
       this.beacons.set(m.id, this.add.image(m.x, m.y, 'beacon').setDepth(41).setBlendMode(Phaser.BlendModes.ADD).setVisible(false));
     }
+  }
+
+  /** Maschinen der Mitspieler: blass, nicht anklickbar. */
+  private syncRivals(): void {
+    const want = new Map<string, { type: keyof typeof MACHINES; x: number; y: number }>();
+    for (const r of this.store.world.rivals()) for (const m of r.machines) want.set(`${r.id}/${m.id}`, m);
+    for (const [key, img] of this.rivalSprites) {
+      if (!want.has(key)) {
+        img.destroy();
+        this.rivalSprites.delete(key);
+        this.shown.delete(key);
+      }
+    }
+    for (const [key, m] of want) {
+      if (this.rivalSprites.has(key)) continue;
+      this.rivalSprites.set(key, this.add.image(m.x, m.y, MACHINES[m.type].sprite).setAlpha(0.45).setDepth(39));
+    }
+  }
+
+  /** Angezeigte Position zieht dem Ziel vom Server weich nach (Zustand kommt nur wenige Male pro Sekunde). */
+  private smooth(key: string, tx: number, ty: number, th: number, dt: number): { x: number; y: number; h: number } {
+    let d = this.shown.get(key);
+    if (!d || Math.hypot(tx - d.x, ty - d.y) > 300) {
+      d = { x: tx, y: ty, h: th };
+      this.shown.set(key, d);
+      return d;
+    }
+    const k = 1 - Math.exp(-dt * 10);
+    d.x += (tx - d.x) * k;
+    d.y += (ty - d.y) * k;
+    const dh = th - d.h;
+    d.h += Math.atan2(Math.sin(dh), Math.cos(dh)) * k;
+    return d;
   }
 
   /** Symbole auf zugeordneten Feldern: welche Maschine übernimmt dort die Arbeit. */
@@ -409,7 +440,6 @@ export class WorldScene extends Phaser.Scene {
       if (this.keys.has('arrowdown') || this.keys.has('s')) cam.scrollY += v;
     }
 
-    this.sim.update(dt);
     this.chunks.update();
     this.overlays.update();
     this.audio.update();
@@ -425,14 +455,15 @@ export class WorldScene extends Phaser.Scene {
     for (const m of store.state.machines) {
       const img = this.machineSprites.get(m.id);
       if (!img) continue;
+      const p = this.smooth(m.id, m.x, m.y, m.heading, dt);
       const length = spriteLength(MACHINES[m.type].sprite);
       const s = (length / img.width) * extra;
       const active = m.status !== 'bereit' && running;
       // leichtes Rütteln bei der Fahrt, stärker bei der Feldarbeit
       const shake = active ? Math.sin(t * (m.status === 'arbeit' ? 26 : 16) + m.parkSlot) * (m.status === 'arbeit' ? 0.022 : 0.01) : 0;
-      img.setPosition(m.x, m.y).setRotation(m.heading + shake).setScale(s);
+      img.setPosition(p.x, p.y).setRotation(p.h + shake).setScale(s);
       if (sel?.type === 'machine' && sel.id === m.id) {
-        this.selRing.setVisible(true).setPosition(m.x, m.y).setRotation(m.heading).setScale((length / img.width) * extra * 1.25);
+        this.selRing.setVisible(true).setPosition(p.x, p.y).setRotation(p.h).setScale((length / img.width) * extra * 1.25);
       }
       const beacon = this.beacons.get(m.id);
       const off = beaconOffset(MACHINES[m.type].sprite);
@@ -440,11 +471,20 @@ export class WorldScene extends Phaser.Scene {
         beacon.setVisible(m.status !== 'bereit');
         if (m.status !== 'bereit') {
           const k = s;
-          const c = Math.cos(m.heading), sn = Math.sin(m.heading);
-          beacon.setPosition(m.x + (off[0] * c - off[1] * sn) * k, m.y + (off[0] * sn + off[1] * c) * k);
+          const c = Math.cos(p.h), sn = Math.sin(p.h);
+          beacon.setPosition(p.x + (off[0] * c - off[1] * sn) * k, p.y + (off[0] * sn + off[1] * c) * k);
           beacon.setScale((18 / beacon.width) * extra);
           beacon.setAlpha(running ? 0.35 + 0.65 * Math.max(0, Math.sin(t * 7)) : 0.6);
         }
+      }
+    }
+    for (const r of store.world.rivals()) {
+      for (const m of r.machines) {
+        const key = `${r.id}/${m.id}`;
+        const img = this.rivalSprites.get(key);
+        if (!img) continue;
+        const p = this.smooth(key, m.x, m.y, m.heading, dt);
+        img.setPosition(p.x, p.y).setRotation(p.h).setScale((spriteLength(MACHINES[m.type].sprite) / img.width) * extra);
       }
     }
     this.hofFlag.setScale((24 / this.hofFlag.height) * extra);

@@ -1,5 +1,6 @@
 import { BUYER_KINDS, MACHINES } from '../config/balance';
 import { yearOf } from './clock';
+import { emptyFlows, newEnergie } from './energy';
 import { hofOf } from './hof';
 import { emptyPlan } from './plan';
 import { createMachine, parkPosition } from './sim';
@@ -68,6 +69,22 @@ export function load(map?: MapData): GameState | null {
   state.storage = { ...emptyStock(), ...state.storage };
   state.ledger ??= {};
   state.brauerei ??= { owned: false };
+  if (state.energie) {
+    // Spielstände mit Strom: fehlende Felder ergänzen
+    const e = state.energie;
+    e.plants ??= {};
+    e.accounts ??= {};
+    e.stored ??= 0;
+    e.modules ??= 0;
+    e.flows ??= { today: emptyFlows(), yesterday: emptyFlows(), total: emptyFlows() };
+  } else if (map) {
+    // Spielstände vor dem Strom: ein Solarfeld in der Nähe des Hofs gehört dazu
+    state.energie = newEnergie(map, hofOf(map, state.hofId));
+    state.mail.unshift({
+      id: state.nextMailId++, day: state.day, read: false,
+      text: 'Neu: Energie. Bäckereien und die Brauerei brauchen Strom für Brot und Bier. Ein Solarfeld gehört dir schon; umschalten kannst du links oben auf „Energie“.',
+    });
+  }
   for (const m of state.mail) {
     // Pachten laufen nicht mehr aus: alte Verlängerungs-Hinweise entfallen
     if ((m.action as string | undefined) === 'verlaengern') delete m.action;

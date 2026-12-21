@@ -6,3 +6,6 @@ export const formatHa = (v: number): string => num1.format(v);
 
 const num2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const formatHa2 = (v: number): string => num2.format(v);
+
+const num0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+export const formatKwh = (v: number): string => `${num0.format(Math.round(v))} kWh`;

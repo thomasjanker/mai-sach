@@ -360,6 +360,8 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('baeckerei', makeBakeryIcon());
   scene.textures.addCanvas('gaststaette', makeRestaurantIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
+  scene.textures.addCanvas('solar', makeSolarIcon());
+  scene.textures.addCanvas('wind', makeWindIcon());
 }
 
 /** Kartensymbol des Rathauses: Giebelhaus mit Säulen und Fahne im runden Schild. */
@@ -392,6 +394,42 @@ function makeBiogasIcon(): HTMLCanvasElement {
   box(rc, 15, 43, 34, 8, '#8bbf4a', 72, 0.4, 2);
   rc.polygon([[32, 10], [39, 22], [36, 30], [28, 30], [25, 22]], { fill: '#f08a1c', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.5, seed: 73 });
   rc.polygon([[32, 18], [35, 24], [33, 29], [30, 29], [29, 24]], { fill: '#ffd23f', fillStyle: 'solid', stroke: 'none', roughness: 0.3, seed: 74 });
+  return canvas;
+}
+
+/** Kartensymbol eines Solarfelds: schräge Modulreihe mit Sonne im runden Schild. */
+function makeSolarIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 140 });
+  rc.circle(44, 18, 12, { fill: '#ffd23f', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.5, seed: 141 }); // Sonne
+  rc.polygon([[12, 46], [22, 26], [54, 26], [48, 46]], { fill: '#3a6ea5', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.5, seed: 142 }); // Modul
+  rc.line(17, 36, 51, 36, { stroke: '#cfe3f7', strokeWidth: 1.6, roughness: 0.3, seed: 143 });
+  for (const x of [28, 38, 47]) rc.line(x - 5, 46, x, 26, { stroke: '#cfe3f7', strokeWidth: 1.6, roughness: 0.3, seed: 144 + x });
+  rc.line(30, 46, 30, 54, { stroke: INK, strokeWidth: 3, roughness: 0.4, seed: 160 });
+  return canvas;
+}
+
+/** Kartensymbol der Windkraftanlage: Turm mit drei Rotorblättern im runden Schild. */
+function makeWindIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 170 });
+  rc.polygon([[30, 28], [34, 28], [36, 54], [28, 54]], { fill: '#ffffff', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.4, seed: 171 }); // Turm
+  for (const a of [-90, 30, 150]) {
+    const r = (a * Math.PI) / 180;
+    const tip = [32 + Math.cos(r) * 22, 24 + Math.sin(r) * 22] as const;
+    const l = [32 + Math.cos(r + 0.28) * 6, 24 + Math.sin(r + 0.28) * 6] as const;
+    const rr = [32 + Math.cos(r - 0.28) * 6, 24 + Math.sin(r - 0.28) * 6] as const;
+    rc.polygon([[...l], [...tip], [...rr]], { fill: '#ffffff', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.4, seed: 172 + a });
+  }
+  rc.circle(32, 24, 7, { fill: '#d9962b', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.4, seed: 190 });
   return canvas;
 }
 

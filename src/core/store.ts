@@ -1,23 +1,24 @@
 import {
-  BRAUEREI, CROPS, DISPO_LIMIT, GOODS, MACHINES, SELL_FACTOR,
+  BRAUEREI, CROPS, DISPO_LIMIT, ENERGIE, GOODS, MACHINES, SELL_FACTOR,
   type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
 import { formatDate, yearOf } from './clock';
+import { consumersOf, plantPrice, shareSum } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
 import { PLAN_YEARS, checkPlan, emptyPlan, resizePlan } from './plan';
 import { formatEuro } from './format';
 import { hofOf } from './hof';
 import { recordLedger, type LedgerKey } from './ledger';
-import type { Abnehmer, FieldDef, HofDef, MapData } from './mapTypes';
+import type { Abnehmer, FieldDef, HofDef, Kraftwerk, MapData } from './mapTypes';
 import { RoadGraph } from './roads';
 import { abortJob, createMachine, startJob, startTransport } from './sim';
 import type { FieldState, GameState, MachineState, MailMessage, Result } from './types';
 
-export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'speed' | 'seeds' | 'storage';
+export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'speed' | 'seeds' | 'storage' | 'energy';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
 /** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
-export type Selection = { type: 'machine' | 'field' | 'abnehmer'; id: string } | null;
+export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk'; id: string } | null;
 
 type Listener = (payload?: any) => void;
 
@@ -180,6 +181,48 @@ export class GameStore {
     return { ok: true };
   }
 
+  /** Ein Kraftwerk kaufen: Es erzeugt ab sofort Strom, der zunächst ins Stromlager geht. */
+  buyKraftwerk(id: string): Result {
+    const k = this.kraftwerkById(id);
+    if (!k) return { ok: false, reason: 'Kraftwerk nicht gefunden' };
+    const e = this.state.energie;
+    if (e.plants[id]) return { ok: false, reason: 'Das Kraftwerk gehört dir schon' };
+    const price = plantPrice(k);
+    if (this.state.money < price) return { ok: false, reason: 'Nicht genug Geld' };
+    this.state.money -= price;
+    this.record('kraftwerke', -price);
+    e.plants[id] = { shares: {} };
+    this.addMail(`${k.label} gehört jetzt dir (${k.kw} kW, −${formatEuro(price)}). Sein Strom geht ins Stromlager; am Kraftwerk kannst du ihn einzelnen Abnehmern zuteilen.`);
+    this.emit('money');
+    this.emit('energy');
+    this.emit('selection');
+    return { ok: true };
+  }
+
+  /** Stromlager um ein Speichermodul erweitern. */
+  buySpeicher(): Result {
+    if (this.state.money < ENERGIE.modulePrice) return { ok: false, reason: 'Nicht genug Geld' };
+    this.state.money -= ENERGIE.modulePrice;
+    this.record('kraftwerke', -ENERGIE.modulePrice);
+    this.state.energie.modules += 1;
+    this.emit('money');
+    this.emit('energy');
+    return { ok: true };
+  }
+
+  /** Anteil (%) der Erzeugung eines Kraftwerks, der an einen Abnehmer geht; die Summe aller Anteile bleibt bei höchstens 100 %. */
+  setShare(plantId: string, consumerId: string, pct: number): Result {
+    const plant = this.state.energie.plants[plantId];
+    if (!plant) return { ok: false, reason: 'Das Kraftwerk gehört dir nicht' };
+    if (!consumersOf(this.map).some((b) => b.id === consumerId)) return { ok: false, reason: 'Dieser Abnehmer braucht keinen Strom' };
+    const others = shareSum(plant.shares) - (plant.shares[consumerId] ?? 0);
+    const v = Math.max(0, Math.min(100 - others, Math.round(pct)));
+    if (v > 0) plant.shares[consumerId] = v;
+    else delete plant.shares[consumerId];
+    this.emit('energy');
+    return { ok: true };
+  }
+
   sellMachine(id: string): Result {
     const idx = this.state.machines.findIndex((m) => m.id === id);
     const m = this.state.machines[idx];
@@ -217,6 +260,9 @@ export class GameStore {
   }
   abnehmerById(id: string): Abnehmer | undefined {
     return this.buyers.get(id);
+  }
+  kraftwerkById(id: string): Kraftwerk | undefined {
+    return this.map.kraftwerke.find((k) => k.id === id);
   }
 
   /** Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn. */

@@ -36,6 +36,7 @@ export class WorldScene extends Phaser.Scene {
   private beacons = new Map<string, Phaser.GameObjects.Image>();
   private badges: { img: Phaser.GameObjects.Image; fx: number; fy: number; dx: number }[] = [];
   private badgeSig = '';
+  private kraftwerkIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number; id: string }[] = [];
   private abnehmerIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   private townhallIcon: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text } | null = null;
   private stationIcons: { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; x: number; y: number }[] = [];
@@ -82,6 +83,7 @@ export class WorldScene extends Phaser.Scene {
     store.on('machines', () => this.syncMachines());
     this.syncBadges();
     store.on('fields', () => this.syncBadges());
+    store.on('energy', () => this.syncKraftwerke());
 
     this.setupInput();
     this.api = this.makeApi();
@@ -247,6 +249,12 @@ export class WorldScene extends Phaser.Scene {
       this.audio.sfx('select');
       return;
     }
+    const plant = store.map.kraftwerke.find((k) => Math.hypot(k.x - wx, k.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
+    if (plant) {
+      store.select({ type: 'kraftwerk', id: plant.id });
+      this.audio.sfx('select');
+      return;
+    }
     const buyer = store.map.abnehmer.find((b) => Math.hypot(b.x - wx, b.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
     if (buyer) {
       store.select({ type: 'abnehmer', id: buyer.id });
@@ -293,6 +301,12 @@ export class WorldScene extends Phaser.Scene {
       const label = this.add.text(b.x, b.y, b.label, style(16)).setOrigin(0.5, 0).setDepth(50);
       this.abnehmerIcons.push({ img, label, x: b.x, y: b.y });
     }
+    for (const k of this.store.map.kraftwerke) {
+      const img = this.add.image(k.x, k.y, k.kind).setDepth(37);
+      const label = this.add.text(k.x, k.y, k.label, style(16)).setOrigin(0.5, 0).setDepth(50);
+      this.kraftwerkIcons.push({ img, label, x: k.x, y: k.y, id: k.id });
+    }
+    this.syncKraftwerke();
     const hof = this.store.hof;
     const t = this.add.text(hof.x, hof.y + 8, 'Dein Hof', style(18)).setOrigin(0.5, 0).setDepth(50);
     this.labels.push({ text: t, minZoom: 0.3 });
@@ -318,6 +332,15 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Symbole auf zugeordneten Feldern: welche Maschine übernimmt dort die Arbeit. */
+  /** Gekaufte Kraftwerke voll sichtbar, die zum Kauf stehenden blasser. */
+  private syncKraftwerke(): void {
+    for (const k of this.kraftwerkIcons) {
+      const owned = !!this.store.state.energie.plants[k.id];
+      k.img.setAlpha(owned ? 1 : 0.6);
+      k.label.setAlpha(owned ? 1 : 0.75);
+    }
+  }
+
   private syncBadges(): void {
     const st = this.store.state;
     const items: { id: string; cx: number; cy: number; keys: string[] }[] = [];
@@ -436,6 +459,10 @@ export class WorldScene extends Phaser.Scene {
       for (const b of this.abnehmerIcons) {
         b.img.setScale(STATION_PX / b.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);
         b.label.setScale(1 / zoom).setPosition(b.x, b.y + (STATION_PX / 2 + 2) / zoom).setVisible(zoom >= STATION_LABEL_MIN_ZOOM);
+      }
+      for (const k of this.kraftwerkIcons) {
+        k.img.setScale(STATION_PX / k.img.width / zoom).setVisible(zoom >= STATION_MIN_ZOOM);
+        k.label.setScale(1 / zoom).setPosition(k.x, k.y + (STATION_PX / 2 + 2) / zoom).setVisible(zoom >= STATION_LABEL_MIN_ZOOM);
       }
       if (this.townhallIcon) {
         const th = this.store.map.townhall;

@@ -4,6 +4,7 @@ import {
 } from '../config/balance';
 import { dispatchMachine } from './auto';
 import { runDailyTick } from './daily';
+import { powerNeed, usePower } from './energy';
 import { checkAction, fertilizerFactor, harvestTonnes, revenueFor, yieldFactor } from './fields';
 import { formatEuro } from './format';
 import { getLanes } from './lanes';
@@ -221,10 +222,19 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
     store.emit('storage');
   }
   m.cargo = { ...emptyStock(), duenger: fert };
+  // Bäckerei und Brauerei brauchen Strom für Brot und Bier
+  const kwh = target ? powerNeed(target, t) : 0;
+  const power = kwh > 0 ? usePower(store, target!.id, kwh) : null;
   const tText = `${t.toFixed(1).replace('.', ',')} t ${GOODS[good].name}`;
   let text = own
     ? `${MACHINES[m.type].name} hat ${tText} an die eigene ${target!.label} geliefert: ${bier.toFixed(1).replace('.', ',')} t Bier warten dort auf den Kühllaster.`
     : `${MACHINES[m.type].name} hat ${tText} bei ${target?.label ?? 'Abnehmer'} abgeliefert: +${formatEuro(revenue)}.`;
+  if (power) {
+    const n = (v: number) => Math.round(v).toLocaleString('de-DE');
+    text += power.fromGrid > 0
+      ? ` Strom: ${n(power.kwh)} kWh, davon ${n(power.fromGrid)} kWh aus dem Netz zugekauft: −${formatEuro(power.cost)}.`
+      : ` Strom: ${n(power.kwh)} kWh aus deinen Kraftwerken.`;
+  }
   if (fert > 0) text += ` Rückfracht: ${fert.toFixed(1).replace('.', ',')} t Dünger${t * FERT_PER_T_MAIS > FERT_MAX_PER_DELIVERY ? ' (je Anlieferung begrenzt)' : ''}.`;
   store.addMail(text);
   m.job = null;

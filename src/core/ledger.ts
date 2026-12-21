@@ -2,8 +2,8 @@ import type { GameState } from './types';
 import { yearOf } from './clock';
 
 /** Einnahmen nach Quelle; die Lagerwaren erst bei der Anlieferung, Raps, Gras und Holz beim Ernten. */
-export const INCOME_KEYS = ['weizen', 'gerste', 'mais', 'bier', 'raps', 'gras', 'holz', 'verkauf'] as const;
-export const EXPENSE_KEYS = ['pacht', 'saatgut', 'kraftstoff', 'maschinen', 'brauerei'] as const;
+export const INCOME_KEYS = ['weizen', 'gerste', 'mais', 'bier', 'raps', 'gras', 'holz', 'verkauf', 'einspeisung'] as const;
+export const EXPENSE_KEYS = ['pacht', 'saatgut', 'kraftstoff', 'maschinen', 'brauerei', 'netzstrom', 'kraftwerke'] as const;
 export type IncomeKey = (typeof INCOME_KEYS)[number];
 export type ExpenseKey = (typeof EXPENSE_KEYS)[number];
 export type LedgerKey = IncomeKey | ExpenseKey;
@@ -17,11 +17,14 @@ export const LEDGER_LABEL: Record<LedgerKey, string> = {
   gras: 'Gras (Mähen)',
   holz: 'Holz (Abholzen)',
   verkauf: 'Maschinenverkauf',
+  einspeisung: 'Strom (Einspeisung ins Netz)',
   pacht: 'Pacht',
   saatgut: 'Saatgut',
   kraftstoff: 'Kraftstoff',
   maschinen: 'Maschinenkauf',
   brauerei: 'Brauerei-Kauf',
+  netzstrom: 'Strom (aus dem Netz zugekauft)',
+  kraftwerke: 'Kraftwerke und Stromspeicher',
 };
 
 /** Buchung im Jahr des aktuellen Spieltags: Einnahmen positiv, Ausgaben negativ. */

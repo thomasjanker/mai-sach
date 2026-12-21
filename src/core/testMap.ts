@@ -32,6 +32,11 @@ export function makeTestMap(): MapData {
       { id: 'gast1', kind: 'gaststaette', label: 'Gaststätte Eins', name: 'Eins', address: 'Wirtsweg 1', x: 200, y: 25, node: 2 },
       { id: 'gast2', kind: 'gaststaette', label: 'Gaststätte Zwei', name: 'Zwei', address: 'Wirtsweg 2', x: 150, y: 30, node: 1 },
     ],
+    kraftwerke: [
+      { id: 'sol1', kind: 'solar', label: 'Solarfeld Eins', name: 'Solar Eins', kw: 10, start: true, x: 60, y: 60 },
+      { id: 'sol2', kind: 'solar', label: 'Solarfeld Zwei', name: 'Solar Zwei', kw: 20, x: 300, y: 60 },
+      { id: 'wind1', kind: 'wind', label: 'Windkraftwerk Eins', name: 'Wind Eins', kw: 20, x: 320, y: -60 },
+    ],
     townhall: { name: 'Rathaus Testdorf', address: 'Rathausweg 1', x: -40, y: 30 },
     hoefe: [{ id: 'testdorf', place: 'Testdorf', ring: rect(-20, -20, 40, 40), x: 0, y: 0, node: 0, startFieldIds: ['a1', 'a2'] }],
   };

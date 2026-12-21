@@ -142,6 +142,7 @@ describe('Biogasanlage', () => {
   it('Gerste geht zur Brauerei und Weizen zu den Bäckereien, bezahlt wird erst dort', () => {
     store.state.storage.gerste = 5;
     store.state.storage.weizen = 30; // Fuhren zu 12, 12 und 6 t; die größere Menge zuerst
+    store.state.energie.accounts = { back1: 1e5, back2: 1e5, brau: 1e5 }; // Strom für die Verarbeitung ist da, hier geht es nur um die Erlöse
     const money = store.state.money;
     const targets = deliveryTargets();
     expect(targets).toEqual(['back1', 'back2', 'back1', 'brau']);
@@ -268,6 +269,7 @@ describe('eigene Brauerei', () => {
     rich();
     store.buyBrauerei();
     const money = store.state.money;
+    store.state.energie.accounts = { back1: 1e5, back2: 1e5, brau: 1e5 };
     store.state.storage.gerste = 6;
     runDailyTick(store, store.state.day); // die Automatik schickt den Traktor mit Anhänger los
     expect(machine('m3').job?.target).toBe('brau');

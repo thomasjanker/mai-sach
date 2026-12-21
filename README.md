@@ -20,6 +20,7 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 - **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für Äcker legst du in einem Kuchendiagramm nach Monaten fest, was gesät wird (Fruchtwechsel). Ein geplanter Monat belegt das Feld gleich bis zur Ernte. Optional gilt der Plan über drei Jahre (Fruchtfolge), jedes Jahr mit eigenem Anbau, reihum wiederholt.
 - **Lager und Abnehmer:** Mais, Gerste und Weizen bringen beim Ernten kein Geld, sie kommen ins Lager am Hof (je eine eigene Anzeige). Bezahlt wird erst beim Abnehmer: Mais an einer der beiden Biogasanlagen (Zötzelhofen, Frauenberg, dazu gibt es Dünger zum Mitnehmen, begrenzt je Anlieferung), Gerste in der Brauerei Maisach, Weizen in einer der sechs Bäckereien der Gemeinde. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Welche Abnehmer er beliefert, stellst du ein, bei mehreren einer Art fährt er abwechselnd.
 - **Eigene Brauerei:** Mit genug Geld kaufst du die Brauerei Maisach (250.000 €, Kühllaster inklusive). Gerste, die du dort ablieferst, wird zu Bier (3 t Bier je t Gerste), das der Kühllaster von selbst in der Brauerei abholt und zu den 15 Gaststätten der Gemeinde bringt (450 € je t).
+- **Energie:** Links oben schaltest du das Menü zwischen „Bauernhofverwaltung“ und „Energie“ um. Bäckereien und Brauerei brauchen Strom für Brot und Bier (120 bzw. 200 kWh je t). Zum Start gehört dir ein kleines Solarfeld bei deinem Hof; weitere Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, sehr teuer ist der Wind. Am Kraftwerk stellst du ein, wer wie viel Strom bekommt; der Rest geht ins Stromlager (erweiterbar, mit Verlust). Fehlender Strom kommt zu 30 ct je kWh aus dem Netz, Überschuss wird für 8 ct eingespeist.
 - **Düngen:** Dünger aus dem Lager bringt den Ertrag eines wachsenden Ackers um 25 % nach oben. Der zugeordnete Traktor mit Anhänger düngt von selbst.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt Mais und Dünger am Hof.
 - **Saatgut:** Der Vorrat steht im Menü. Der Knopf „Saatgut“ blinkt, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
@@ -36,6 +37,7 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 | Zoomen | Mausrad, `+` / `−` oder die Knöpfe unten links |
 | Maschine einem Feld zuordnen | Maschine anklicken, dann ein eigenes Feld anklicken, „Dauerhaft zuordnen“ |
 | Abnehmer ansehen | Biogasanlage, Brauerei oder Bäckerei auf der Karte anklicken |
+| Strom verteilen, Kraftwerk kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken (Menü „Energie“) |
 | Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Lieferziele des Anhängers | Traktor anklicken, rechts die Anlagen abhaken (mehrere: abwechselnd) |
 | Pause | Leertaste |
@@ -79,7 +81,7 @@ Die Karte wird einmalig aus OpenStreetMap-Daten gebaut und ist eingecheckt. Bena
 - Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Straßennamen, Grundstücksformen und Tankstellen stammen aus OpenStreetMap.
 - Audio (alle CC0): Quellen in `public/audio/CREDITS.txt`.
 - Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur, Datenlizenz Deutschland – Namensnennung – Version 2.0.
-- Standorte von Brauerei, Bäckereien und Gaststätten: OpenStreetMap-Mitwirkende (ODbL).
+- Standorte von Brauerei, Bäckereien, Gaststätten und Kraftwerken: OpenStreetMap-Mitwirkende (ODbL). Das Marktstammdatenregister veröffentlicht keine Koordinaten von Solarparks; die Leistungen sind Schätzungen aus der Fläche und für das Spiel verkleinert.
 - Wappen der Gemeinde Maisach: [DEU Maisach COA.svg](https://commons.wikimedia.org/wiki/File:DEU_Maisach_COA.svg) von Gliwi, Wikimedia Commons (gemeinfrei). Maisacher Leben ist ein inoffizielles Fanprojekt und nicht von der Gemeinde herausgegeben.
 - Schrift: Patrick Hand (OFL).
 - Autor: Fabian Janker.

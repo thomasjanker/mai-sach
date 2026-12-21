@@ -1,9 +1,10 @@
-import { BRAUEREI, BUYERS, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
+import { BRAUEREI, BUYERS, ENERGIE, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, OVERRIPE_AFTER_DAYS, SELL_FACTOR, type ActionId, type CropId } from '../config/balance';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
 import { actionsForKind, checkAction, fieldStage, leaseYearEnd, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
-import { formatEuro, formatHa } from '../core/format';
+import { formatEuro, formatHa, formatKwh } from '../core/format';
+import { consumersOf, dailyYield, needsPower, plantPrice, shareSum, storeCapacity, yearlyYield } from '../core/energy';
 import { seedShortages } from '../core/auto';
 import type { GameStore } from '../core/store';
 import type { FieldKind } from '../core/mapTypes';
@@ -15,7 +16,7 @@ import { utilization } from '../core/usage';
 import { planPie } from './pie';
 import { usageMini, usageView } from './usage';
 import {
-  fieldOverviewWindow, fleetWindow, helpWindow, machineShopWindow, statsWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
+  fieldOverviewWindow, fleetWindow, helpWindow, kraftwerkeWindow, stromWindow, machineShopWindow, statsWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
   type Ctx, type WindowContent, type WindowId,
 } from './windows';
 
@@ -39,7 +40,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     const was = win?.id;
     closeWindow();
     if (was === id) return;
-    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, statistik: statsWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow }[id](ctx);
+    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, statistik: statsWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow, strom: stromWindow, kraftwerke: kraftwerkeWindow }[id](ctx);
     const w = el('div', { class: 'window' },
       el('div', { class: 'head' }, el('h2', {}, content.title), button('✕', () => closeWindow())),
       el('div', { class: 'body' }, content.body));
@@ -110,15 +111,42 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
   };
   for (const e of ['seeds', 'fields', 'day', 'machines'] as const) store.on(e, refreshSeed);
   refreshSeed();
-  root.appendChild(el('div', { id: 'leftbar', class: 'panel' },
-    seedBtn,
-    storageBtn,
-    button('Maschinen', () => openWindow('maschinen')),
-    button('Felder', () => openWindow('felder')),
-    button('Fuhrpark', () => openWindow('fuhrpark')),
-    button('Rathaus', () => openWindow('rathaus')),
-    button('Statistik', () => openWindow('statistik')),
-    button(el('span', {}, 'Postfach', badge), () => openWindow('post'))));
+  // Strom-Anzeige der Energie-Ansicht
+  const powerCells = [el('span', { class: 'cell' }), el('span', { class: 'cell' })];
+  const powerBtn = button(el('span', {}, 'Strom', el('span', { class: 'stock one' }, ...powerCells)), () => openWindow('strom'));
+  const refreshPower = () => {
+    const e = store.state.energie;
+    powerCells[0]!.replaceChildren(el('i', { style: 'background:#f2b632' }), `Lager ${formatKwh(e.stored)}`);
+    powerCells[1]!.replaceChildren(el('i', { style: 'background:#8bbf4a' }), `Heute ${formatKwh(e.flows.today.produced)}`);
+    powerBtn.title = `Stromlager ${formatKwh(e.stored)} von ${formatKwh(storeCapacity(e))}\nErzeugung heute ${formatKwh(e.flows.today.produced)}\nGestern ${formatKwh(e.flows.yesterday.produced)}`;
+  };
+  store.on('energy', refreshPower);
+  refreshPower();
+  const leftbar = el('div', { id: 'leftbar', class: 'panel' });
+  let mode: 'hof' | 'energie' = 'hof';
+  const mailBtn = button(el('span', {}, 'Postfach', badge), () => openWindow('post'));
+  const renderLeftbar = () => {
+    const tab = (id: typeof mode, label: string) => button(label, () => { mode = id; renderLeftbar(); }, { class: `modetab${mode === id ? ' active' : ''}` });
+    leftbar.replaceChildren(
+      el('div', { class: 'modes' }, tab('hof', 'Bauernhofverwaltung'), tab('energie', 'Energie')),
+      ...(mode === 'hof'
+        ? [
+          seedBtn,
+          storageBtn,
+          button('Maschinen', () => openWindow('maschinen')),
+          button('Felder', () => openWindow('felder')),
+          button('Fuhrpark', () => openWindow('fuhrpark')),
+          button('Rathaus', () => openWindow('rathaus')),
+        ]
+        : [
+          powerBtn,
+          button('Kraftwerke', () => openWindow('kraftwerke')),
+        ]),
+      button('Statistik', () => openWindow('statistik')),
+      mailBtn);
+  };
+  renderLeftbar();
+  root.appendChild(leftbar);
   const refreshBadge = () => {
     const n = store.unreadCount();
     badge.textContent = n > 0 ? String(n) : '';
@@ -415,6 +443,12 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
           : 'Bier gibt es erst, wenn du die Brauerei Maisach gekauft hast.'));
         if (b.kind !== 'gaststaette') sel.appendChild(el('div', { class: 'muted' }, `Traktoren mit Anhänger bringen ${good.name} aus dem Lager von selbst hierher, wenn du ${b.label} im Auswahlfeld des Traktors als Ziel wählst.`));
       }
+      if (needsPower(b)) {
+        sel.append(
+          el('div', { class: 'row' }, el('span', {}, 'Strombedarf'), el('span', {}, `${ENERGIE.kwhPerT[b.kind as 'baeckerei' | 'brauerei']} kWh je t`)),
+          el('div', { class: 'row' }, el('span', {}, 'Zugeteilter Strom'), el('span', {}, formatKwh(store.state.energie.accounts[b.id] ?? 0))),
+          el('div', { class: 'muted' }, 'Strom für die Verarbeitung: erst der Anteil, den du diesem Abnehmer an einem Kraftwerk zugeteilt hast, dann das Stromlager, sonst teurer Netzstrom.'));
+      }
       if (b.kind === 'brauerei' && !own) {
         const msg = el('div', { class: 'err' });
         sel.append(
@@ -426,6 +460,43 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
             msg.textContent = r.ok ? '' : r.reason ?? '';
           }, { disabled: store.state.money < BRAUEREI.price, title: store.state.money < BRAUEREI.price ? 'Nicht genug Geld' : '' })),
           msg);
+      }
+    } else if (s.type === 'kraftwerk') {
+      const k = store.kraftwerkById(s.id);
+      if (!k) { sel.style.display = 'none'; return; }
+      const plant = store.state.energie.plants[k.id];
+      sel.append(el('h3', {}, k.label), el('div', { class: 'muted' }, `${ENERGIE.kindName[k.kind]}, ${k.name}`),
+        el('div', { class: 'row' }, el('span', {}, 'Leistung'), el('span', {}, `${k.kw} kW`)),
+        el('div', { class: 'row' }, el('span', {}, 'Ertrag heute'), el('span', {}, formatKwh(dailyYield(k, store.state.day)))),
+        el('div', { class: 'row' }, el('span', {}, 'Ertrag im Jahr'), el('span', {}, `ca. ${formatKwh(yearlyYield(k))}`)));
+      if (!plant) {
+        const price = plantPrice(k);
+        const msg = el('div', { class: 'err' });
+        sel.append(
+          el('div', { class: 'row' }, el('span', {}, 'Kaufpreis'), el('b', {}, formatEuro(price))),
+          el('div', { class: 'muted' }, 'Dieses Kraftwerk gehört dir noch nicht. Nach dem Kauf erzeugt es Strom für deine Bäckereien und die Brauerei; was nicht gebraucht wird, geht ins Stromlager.'),
+          el('div', { class: 'buttons' }, button(`Kaufen (${formatEuro(price)})`, () => {
+            if (!confirm(`${k.label} für ${formatEuro(price)} kaufen?`)) return;
+            const r = store.buyKraftwerk(k.id);
+            api.playSfx(r.ok ? 'confirm' : 'error');
+            msg.textContent = r.ok ? '' : r.reason ?? '';
+          }, { disabled: store.state.money < price, title: store.state.money < price ? 'Nicht genug Geld' : '' })),
+          msg);
+      } else {
+        const restEl = el('span', {});
+        const refreshRest = () => { restEl.textContent = `${100 - shareSum(plant.shares)} %`; };
+        sel.append(el('div', { class: 'good' }, 'Das Kraftwerk gehört dir.'), el('h4', { class: 'sub' }, 'Wer bekommt wie viel Strom?'),
+          el('div', { class: 'muted' }, 'Anteil der Erzeugung je Abnehmer. Direkt zugeteilter Strom kommt ohne Verlust an; der Rest geht ins Stromlager (Verlust ' + Math.round(ENERGIE.storeLoss * 100) + ' %).'));
+        for (const b of consumersOf(store.map)) {
+          const pctEl = el('span', { class: 'pct' });
+          const slider = el('input', { type: 'range', min: 0, max: 100, step: 5, value: plant.shares[b.id] ?? 0 }) as HTMLInputElement;
+          const show = () => { pctEl.textContent = `${plant.shares[b.id] ?? 0} %`; slider.value = String(plant.shares[b.id] ?? 0); refreshRest(); };
+          slider.addEventListener('input', () => { store.setShare(k.id, b.id, Number(slider.value)); show(); });
+          show();
+          sel.appendChild(el('label', { class: 'share' }, el('span', { class: 'name' }, b.kind === 'brauerei' && !store.state.brauerei.owned ? `${b.label} (nicht deine)` : b.label), slider, pctEl));
+        }
+        refreshRest();
+        sel.appendChild(el('div', { class: 'row' }, el('span', {}, 'Ins Stromlager'), restEl));
       }
     } else {
       const def = store.fieldById.get(s.id);
@@ -471,6 +542,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement): voi
     // Kaufknopf der Brauerei: bezahlbar oder nicht
     const s = store.selection;
     if (s?.type === 'abnehmer' && store.abnehmerById(s.id)?.kind === 'brauerei' && !store.state.brauerei.owned) renderSelection();
+  });
+  store.on('energy', () => {
+    if (store.selection?.type === 'abnehmer') renderSelection(); // zugeteilter Strom
   });
   store.on('storage', () => {
     const s = store.selection;

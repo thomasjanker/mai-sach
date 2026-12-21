@@ -1,5 +1,6 @@
 import { CROPS, DISPO_LIMIT, HARVEST_REMINDER_DAYS, LEASE_YEAR_DAYS, OVERRIPE_AFTER_DAYS } from '../config/balance';
 import { dispatchAll } from './auto';
+import { runEnergyDay } from './energy';
 import { formatDate } from './clock';
 import { fieldStage, rentPerYear, ripeDay } from './fields';
 import { emptyPlan } from './plan';
@@ -80,7 +81,10 @@ export function runDailyTick(store: GameStore, day: number): void {
   }
   if (changed.length) store.emit('fields', { ids: changed, ownership: false });
 
-  // 4. Konto
+  // 4. Strom: Erzeugung, Verteilung, Einspeisung
+  runEnergyDay(store, day);
+
+  // 5. Konto
   if (st.money < 0 && !st.overdrawnWarned) {
     st.overdrawnWarned = true;
     store.addMail(
@@ -88,7 +92,7 @@ export function runDailyTick(store: GameStore, day: number): void {
     );
   } else if (st.money >= 0) st.overdrawnWarned = false;
 
-  // 5. Automatik: zugeordnete Maschinen losschicken
+  // 6. Automatik: zugeordnete Maschinen losschicken
   dispatchAll(store);
 
   if (moneyChanged) store.emit('money');

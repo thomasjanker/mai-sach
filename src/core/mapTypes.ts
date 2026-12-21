@@ -1,4 +1,4 @@
-import type { BuyerKind } from '../config/balance';
+import type { BuyerKind, EnergieKind } from '../config/balance';
 
 export type Ring = number[]; // [x0,y0,x1,y1,...] in Metern
 export type FieldKind = 'acker' | 'wiese' | 'wald';
@@ -42,6 +42,20 @@ export interface Abnehmer {
   node: number;
 }
 
+/** Kraftwerk für Strom: Solarfeld oder Windkraftanlage an einem echten Standort in der Gemeinde. */
+export interface Kraftwerk {
+  id: string;
+  kind: EnergieKind;
+  label: string;
+  name: string;
+  /** Spielleistung in kW (Spitzenleistung bei Solar, Nennleistung bei Wind). */
+  kw: number;
+  /** Eines der kleinen Solarfelder, mit denen man starten kann. */
+  start?: boolean;
+  x: number;
+  y: number;
+}
+
 export interface Townhall {
   name: string;
   address: string;
@@ -73,6 +87,7 @@ export interface MapData {
   places: { name: string; kind: string; x: number; y: number }[];
   stations: Station[];
   abnehmer: Abnehmer[];
+  kraftwerke: Kraftwerk[];
   townhall: Townhall;
   fields: FieldDef[];
   graph: { nodes: number[]; edges: number[] }; // nodes [x,y,...], edges [a,b,...]

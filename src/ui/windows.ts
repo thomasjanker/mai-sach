@@ -1,11 +1,12 @@
 import {
-  BUYERS, BUYER_KINDS, CROPS, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, MACHINE_IDS,
+  BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, MACHINE_IDS,
   type ActionId, type BuyerKind, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { formatDate, formatMonths, monthName, yearOf } from '../core/clock';
 import { EXPENSE_KEYS, INCOME_KEYS, LEDGER_LABEL, ledgerTotals, type LedgerKey } from '../core/ledger';
 import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
-import { formatEuro, formatHa } from '../core/format';
+import { formatEuro, formatHa, formatKwh } from '../core/format';
+import { consumersOf, dailyYield, plantPrice, storeCapacity, yearlyYield } from '../core/energy';
 import { stockTotal } from '../core/stock';
 import type { FieldKind } from '../core/mapTypes';
 import { clearSave } from '../core/save';
@@ -23,7 +24,7 @@ export interface WindowContent {
   body: HTMLElement;
   dispose?: () => void;
 }
-export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'post' | 'einstellungen' | 'anleitung';
+export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'post' | 'einstellungen' | 'anleitung' | 'strom' | 'kraftwerke';
 
 export interface Ctx {
   store: GameStore;
@@ -244,7 +245,7 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('div', {}, 'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).'),
       el('div', {}, 'Klick- und Benachrichtigungstöne: Kenney „Interface Sounds“ (CC0).'),
       el('div', {}, 'Wappen der Gemeinde Maisach: Datei „DEU Maisach COA.svg“ von Gliwi auf Wikimedia Commons (gemeinfrei). Inoffizielles Fanprojekt, nicht von der Gemeinde Maisach herausgegeben.'),
-      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien und Gaststätten: OpenStreetMap-Mitwirkende (ODbL).'),
+      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien, Gaststätten und Kraftwerke: OpenStreetMap-Mitwirkende (ODbL).'),
       el('div', {}, 'Schrift: Patrick Hand (OFL).')));
   append(body, []);
   return { title: 'Einstellungen', body };
@@ -509,4 +510,85 @@ export function statsWindow(ctx: Ctx): WindowContent {
     summary, tables,
     el('p', { class: 'muted' }, 'Mais, Gerste und Weizen zählen erst, wenn sie beim Abnehmer abgeliefert sind. Gebucht wird im Spieljahr der Lieferung.'));
   return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
+}
+
+// ---------------- Energie ----------------
+/** Stromlager, Erzeugung und Verbrauch, Strom je Abnehmer. */
+export function stromWindow(ctx: Ctx): WindowContent {
+  const { store, api } = ctx;
+  const body = el('div');
+  const msg = el('div', { class: 'err' });
+  const render = () => {
+    const e = store.state.energie;
+    const cap = storeCapacity(e);
+    const f = e.flows;
+    const flowRow = (label: string, get: (x: typeof f.today) => number, fmt: (v: number) => string = formatKwh): HTMLElement =>
+      el('tr', {}, el('td', {}, label), el('td', { class: 'num' }, fmt(get(f.today))), el('td', { class: 'num' }, fmt(get(f.yesterday))), el('td', { class: 'num' }, fmt(get(f.total))));
+    const plants = store.map.kraftwerke.filter((k) => e.plants[k.id]);
+    body.replaceChildren(
+      el('h3', {}, 'Stromlager'),
+      el('div', { class: 'row' }, el('span', {}, `${formatKwh(e.stored)} von ${formatKwh(cap)}`), el('span', { class: 'muted' }, `Einspeichern kostet ${Math.round(ENERGIE.storeLoss * 100)} % Verlust`)),
+      el('div', { class: 'bar' }, el('i', { style: `width:${Math.min(100, Math.round((e.stored / cap) * 100))}%` })),
+      el('div', { class: 'btnrow' }, button(`Speicher erweitern (+${formatKwh(ENERGIE.moduleKwh)}, ${formatEuro(ENERGIE.modulePrice)})`, () => {
+        const r = store.buySpeicher();
+        api.playSfx(r.ok ? 'confirm' : 'error');
+        msg.textContent = r.ok ? '' : r.reason ?? '';
+      }, { disabled: store.state.money < ENERGIE.modulePrice }), msg),
+      el('h3', {}, 'Strommengen'),
+      el('table', {},
+        el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', { class: 'num' }, 'Heute'), el('th', { class: 'num' }, 'Gestern'), el('th', { class: 'num' }, 'Gesamt'))),
+        el('tbody', {},
+          flowRow('Erzeugt', (x) => x.produced),
+          flowRow('Direkt zugeteilt verbraucht', (x) => x.direct),
+          flowRow('Aus dem Stromlager', (x) => x.fromStore),
+          flowRow('Aus dem Netz zugekauft', (x) => x.fromGrid),
+          flowRow('Kosten Netzstrom', (x) => x.gridCost, formatEuro),
+          flowRow('Eingespeist', (x) => x.fedIn),
+          flowRow('Einnahmen Einspeisung', (x) => x.fedInIncome, formatEuro),
+          flowRow('Speicherverlust', (x) => x.lost))),
+      el('p', { class: 'muted' }, `Netzstrom kostet ${(ENERGIE.gridPricePerKwh * 100).toFixed(0)} ct je kWh, eingespeister Überschuss bringt ${(ENERGIE.feedInPricePerKwh * 100).toFixed(0)} ct.`),
+      el('h3', {}, 'Abnehmer'),
+      el('div', { class: 'fleetfields' }, ...consumersOf(store.map).map((b) =>
+        el('div', { class: 'fleetfield' },
+          el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `Zugeteilt: ${formatKwh(e.accounts[b.id] ?? 0)} · braucht ${ENERGIE.kwhPerT[b.kind as 'baeckerei' | 'brauerei']} kWh je t`)),
+          el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }))))),
+      el('h3', {}, 'Deine Kraftwerke'),
+      el('div', { class: 'fleetfields' }, ...plants.map((k) =>
+        el('div', { class: 'fleetfield' },
+          el('span', {}, el('b', {}, k.label), el('div', { class: 'muted' }, `${k.kw} kW · heute ${formatKwh(dailyYield(k, store.state.day))}`)),
+          el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(k.x, k.y, 1.2); store.select({ type: 'kraftwerk', id: k.id }); }))))));
+  };
+  render();
+  return { title: 'Strom', body, dispose: subs(store, [['energy', render], ['money', render]]) };
+}
+
+/** Alle Kraftwerke der Gemeinde: kaufen und anzeigen. */
+export function kraftwerkeWindow(ctx: Ctx): WindowContent {
+  const { store, api } = ctx;
+  const list = el('div', { class: 'fleetfields' });
+  const msg = el('div', { class: 'err' });
+  const render = () => {
+    list.replaceChildren(...store.map.kraftwerke.map((k) => {
+      const owned = !!store.state.energie.plants[k.id];
+      const price = plantPrice(k);
+      return el('div', { class: 'fleetfield' },
+        el('span', {}, el('b', {}, k.label),
+          el('div', { class: 'muted' }, `${ENERGIE.kindName[k.kind]} · ${k.kw} kW · ca. ${formatKwh(yearlyYield(k))} im Jahr`),
+          el('div', {}, owned ? el('span', { class: 'good' }, 'Gehört dir') : `Kaufpreis ${formatEuro(price)}`)),
+        el('div', { class: 'btnrow' },
+          button('Zeigen', () => { ctx.closeWindow(); api.centerOn(k.x, k.y, 1.2); store.select({ type: 'kraftwerk', id: k.id }); }),
+          owned ? null : button('Kaufen', () => {
+            if (!confirm(`${k.label} für ${formatEuro(price)} kaufen?`)) return;
+            const r = store.buyKraftwerk(k.id);
+            api.playSfx(r.ok ? 'confirm' : 'error');
+            msg.textContent = r.ok ? '' : r.reason ?? '';
+          }, { disabled: store.state.money < price })));
+    }));
+  };
+  render();
+  const body = el('div', {},
+    el('p', {}, 'Solarfelder und das Windkraftwerk stehen an echten Standorten in der Gemeinde. Sie sind für das Spiel verkleinert. Solar liefert im Sommer, Wind im Winter.'),
+    list, msg,
+    el('p', { class: 'muted' }, 'Ein gekauftes Kraftwerk erzeugt Strom für Bäckereien und Brauerei. Am Kraftwerk auf der Karte stellst du ein, wer wie viel davon bekommt.'));
+  return { title: 'Kraftwerke', body, dispose: subs(store, [['energy', render], ['money', render]]) };
 }

@@ -97,3 +97,31 @@ export const MACHINE_IDS = Object.keys(MACHINES) as MachineTypeId[];
 export function workSpeed(type: MachineTypeId): number {
   return (MACHINES[type].haPerDay * 10000) / DAY_SECONDS / LANE_SPACING;
 }
+
+/**
+ * Energie: Solarfelder und Windkraft erzeugen Strom, Bäckereien und Brauerei brauchen ihn für Brot und Bier.
+ * Fehlender Strom wird aus dem Netz zugekauft (kostet), Überschuss ins Netz eingespeist (bringt wenig).
+ * Die Leistung der Anlagen ist gegenüber der Wirklichkeit verkleinert (Spielgröße, siehe scripts/build-map.ts).
+ */
+export type EnergieKind = 'solar' | 'wind';
+export type EnergieBuyerKind = 'baeckerei' | 'brauerei';
+export const ENERGIE = {
+  /** Strombedarf je angelieferte Tonne (kWh). */
+  kwhPerT: { baeckerei: 120, brauerei: 200 } as Record<EnergieBuyerKind, number>,
+  gridPricePerKwh: 0.3,
+  feedInPricePerKwh: 0.08,
+  /** Verlust beim Einspeichern ins Stromlager. */
+  storeLoss: 0.15,
+  baseStoreKwh: 2000,
+  moduleKwh: 5000,
+  modulePrice: 30000,
+  /** Strom, den ein Abnehmer direkt von den Kraftwerken zugeteilt bekommt, kann er bis zu dieser Menge vorhalten (ohne Verlust). */
+  accountCapKwh: 3000,
+  /** Kaufpreise: € je kW Spielleistung. */
+  pricePerKw: { solar: 1500, wind: 12500 } as Record<EnergieKind, number>,
+  /** Ertrag je kWp und Monat (Maisach, PVGIS-Referenz), Januar bis Dezember. */
+  solarKwhPerKwpMonth: [48, 69, 105, 126, 130, 137, 140, 131, 112, 85, 52, 45],
+  /** Auslastung der Windanlage je Monat. */
+  windCapacityFactor: [0.3, 0.28, 0.26, 0.2, 0.16, 0.14, 0.13, 0.14, 0.17, 0.22, 0.27, 0.3],
+  kindName: { solar: 'Solarfeld', wind: 'Windkraftwerk' } as Record<EnergieKind, string>,
+};

@@ -85,6 +85,31 @@ export interface MailMessage {
   action?: 'zeigen';
 }
 
+/** Strommengen in kWh. */
+export interface EnergyFlows {
+  produced: number;
+  /** direkt aus den zugeteilten Anteilen der Abnehmer verbraucht */
+  direct: number;
+  fromStore: number;
+  fromGrid: number;
+  gridCost: number;
+  fedIn: number;
+  fedInIncome: number;
+  /** Verlust beim Einspeichern */
+  lost: number;
+}
+
+export interface EnergieState {
+  /** Gekaufte Kraftwerke; Verteilung: Anteil der Erzeugung in % je Abnehmer, der Rest geht ins Stromlager. */
+  plants: Record<string, { shares: Record<string, number> }>;
+  stored: number;
+  /** Gekaufte Speichermodule zusätzlich zur Grundkapazität. */
+  modules: number;
+  /** Zugeteilter, noch nicht verbrauchter Strom je Abnehmer. */
+  accounts: Record<string, number>;
+  flows: { today: EnergyFlows; yesterday: EnergyFlows; total: EnergyFlows };
+}
+
 export interface GameState {
   version: 1;
   hofId: string;
@@ -99,6 +124,7 @@ export interface GameState {
   seeds: Record<CropId, number>;
   storage: Stock; // Lager am Hof in t; das Bier lagert in der eigenen Brauerei
   brauerei: { owned: boolean };
+  energie: EnergieState;
   fields: Record<string, FieldState>; // jemals gepachtete Felder
   machines: MachineState[];
   nextMachineId: number;

@@ -577,6 +577,25 @@ const shops: MapData['abnehmer'] = SHOP_SITES.map((s) => {
 });
 const abnehmer: MapData['abnehmer'] = [...biogas, ...shops];
 
+// ---------- Kraftwerke ----------
+// Solarparks und Windkraftanlage laut OpenStreetMap (power=plant / power=generator, Overpass-Abfrage Dezember 2026); das Marktstammdatenregister
+// der Bundesnetzagentur veröffentlicht keine Koordinaten. Die Leistung der Solarparks schätzt die Fläche (ca. 0,9 MWp je ha), Solarpark Malching
+// und die Windkraftanlage Malching haben in OSM eine Leistungsangabe (4733 kWp, 3050 kW). Im Spiel sind die Anlagen auf 1/150 verkleinert.
+const ENERGIE_SCALE = 150;
+const KRAFTWERK_SITES = [
+  { id: 'solar-west-1', kind: 'solar' as const, label: 'Solarfeld Maisach West I', name: 'Solarpark Maisach-West (OSM way/1576318413)', realKw: 1710, start: true, lat: 48.21795, lon: 11.24221 },
+  { id: 'solar-west-3', kind: 'solar' as const, label: 'Solarfeld Maisach West II', name: 'Solarpark Maisach-West (OSM way/1576318415)', realKw: 1520, start: true, lat: 48.21565, lon: 11.23886 },
+  { id: 'solar-west-2', kind: 'solar' as const, label: 'Solarpark Maisach West', name: 'Solarpark Maisach-West (OSM way/1576318425)', realKw: 4980, lat: 48.21767, lon: 11.23949 },
+  { id: 'solar-malching', kind: 'solar' as const, label: 'Solarpark Malching', name: 'Solarpark Malching (OSM way/39538623)', realKw: 4733, lat: 48.20692, lon: 11.21696 },
+  { id: 'wind-malching', kind: 'wind' as const, label: 'Windkraftwerk Malching', name: 'Windkraftanlage Malching (OSM node/4716315752)', realKw: 3050, lat: 48.1979784, lon: 11.190056 },
+];
+const kraftwerke: MapData['kraftwerke'] = KRAFTWERK_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const kw = Math.max(1, Math.round(s.realKw / ENERGIE_SCALE));
+  console.log(`${s.label}: ${kw} kW (${r1(x)}, ${r1(y)})`);
+  return { id: s.id, kind: s.kind, label: s.label, name: s.name, kw, ...('start' in s ? { start: true } : {}), x: r1(x), y: r1(y) };
+});
+
 // ---------- Rathaus ----------
 // OSM-Knoten 339339768 (amenity=townhall, „Rathaus Maisach“), Gebäude Way 77182688; liegt nicht im Overpass-Abruf und steht deshalb fest hier.
 const townhall: MapData['townhall'] = {
@@ -586,7 +605,7 @@ const townhall: MapData['townhall'] = {
 console.log(`${townhall.name}: ${townhall.address} (${townhall.x}, ${townhall.y})`);
 
 const map: MapData = {
-  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations, abnehmer, townhall,
+  version: 1, origin: { lat: lat0, lon: lon0 }, bounds, boundary, areas, buildings, roads, waterways, railways, places, stations, abnehmer, kraftwerke, townhall,
   fields, graph, hoefe,
 };
 

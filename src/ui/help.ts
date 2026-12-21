@@ -1,5 +1,5 @@
-import { BRAUEREI, DISPO_LIMIT, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
-import { formatEuro } from '../core/format';
+import { BRAUEREI, DISPO_LIMIT, ENERGIE, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, RENT_PER_HA_YEAR, SELL_FACTOR } from '../config/balance';
+import { formatEuro, formatKwh } from '../core/format';
 import { el } from './dom';
 
 const section = (title: string, ...items: (string | Node)[]): HTMLElement =>
@@ -65,6 +65,14 @@ export function helpContent(): HTMLElement {
         `Gerste, die du jetzt bei der Brauerei ablieferst, bringt kein Geld mehr, sondern wird zu Bier: aus 1 t Gerste werden ${BRAUEREI.bierPerTGerste} t Bier. Es lagert in der Brauerei (Anzeige „B“ im Lager).`,
         `Den Rest erledigt der Kühllaster von selbst: Er fährt zur Brauerei, lädt dort Bier und bringt es zu den Gaststätten in Maisach (${formatEuro(GOODS.bier.pricePerT)} je Tonne, 15 Stück). Im Auswahlfeld des Kühllasters wählst du, welche er beliefert, je Art abwechselnd.`,
         'Weitere Kühllaster gibt es dann beim Maschinenhändler.',
+      )),
+    section('Energie und Strom',
+      list(
+        'Links oben schaltest du zwischen „Bauernhofverwaltung“ und „Energie“ um. In der Energie-Ansicht gibt es „Strom“ (Lager, Erzeugung, Verbrauch) und „Kraftwerke“ (kaufen und ansehen).',
+        'Bäckereien und die Brauerei brauchen Strom für Brot und Bier: ' + `${ENERGIE.kwhPerT.baeckerei} kWh je Tonne Weizen, ${ENERGIE.kwhPerT.brauerei} kWh je Tonne Gerste, bei jeder Lieferung.`,
+        'Zum Start gehört dir ein kleines Solarfeld in der Nähe deines Hofs. Weitere Solarfelder und das Windkraftwerk stehen an echten Standorten in der Gemeinde und lassen sich kaufen (Kraftwerk auf der Karte anklicken). Solar liefert im Sommer viel, Wind eher im Winter. Die Anlagen sind für das Spiel verkleinert.',
+        'Am Kraftwerk stellst du mit Reglern ein, wer wie viel Strom bekommt. Der zugeteilte Anteil kommt ohne Verlust beim Abnehmer an (bis zu ' + `${formatKwh(ENERGIE.accountCapKwh)}` + ' Vorrat je Abnehmer). Der Rest geht ins Stromlager, dabei gehen ' + `${Math.round(ENERGIE.storeLoss * 100)} %` + ' verloren. Das Stromlager lässt sich um Module erweitern.',
+        `Bei einer Lieferung wird erst der zugeteilte Strom des Abnehmers verbraucht, dann das Stromlager. Fehlt noch Strom, kaufst du ihn im Netz zu: ${(ENERGIE.gridPricePerKwh * 100).toFixed(0)} ct je kWh, das Geld wird gleich abgebucht. Was im Lager nicht mehr Platz hat, wird eingespeist und bringt ${(ENERGIE.feedInPricePerKwh * 100).toFixed(0)} ct je kWh.`,
       )),
     section('Düngen',
       p(`Der Traktor mit Anhänger bringt Dünger auch auf die Felder: ${FERT_PER_HA} t je Hektar, auf einen Acker, auf dem gerade etwas wächst. Das steigert den Ertrag dieser Ernte um ${Math.round((FERT_YIELD_BONUS - 1) * 100)} %. Dazu ordnest du dem Feld den Traktor über „Automatik“ im Auswahlfeld des Feldes zu („Düngen“). Er düngt, sobald Dünger im Lager liegt und etwas wächst.`)),

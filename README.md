@@ -9,6 +9,8 @@ Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen u
 
 ![Fuhrpark mit Auslastung jeder Maschine](docs/screenshot-fuhrpark.jpg)
 
+![Energie-Ansicht: Solarfeld mit Stromverteilung und Fenster Strom](docs/screenshot-energie.jpg)
+
 ## Spielprinzip
 
 - **Hof wählen:** Beim Start eines neuen Spiels suchst du dir einen von 18 Höfen aus, je Dorf und Weiler einer, mit Liste und Übersichtskarte. Jeder Hof hat zwei Startäcker in der Nähe.

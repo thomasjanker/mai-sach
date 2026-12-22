@@ -17,8 +17,12 @@ npm run build
 tar -C "$(dirname "$NODE_DIR")" -czf - "$(basename "$NODE_DIR")" \
   | "${SSH[@]}" "$HOST" 'rm -rf /opt/node /opt/node.tmp && mkdir /opt/node.tmp && tar -xzf - -C /opt/node.tmp && mv /opt/node.tmp/* /opt/node && rmdir /opt/node.tmp'
 
-# Programm samt node_modules (gleiche Plattform, kein npm auf der VM nötig)
-tar -czf - package.json package-lock.json tsconfig.json dist server src public/map node_modules \
+# Programm samt der Pakete, die der Server braucht (gleiche Plattform, kein npm auf der VM nötig); Werkzeuge für Bau und Tests bleiben hier
+prod="$(mktemp -d)"
+trap 'rm -rf "$prod"' EXIT
+cp package.json package-lock.json "$prod"
+(cd "$prod" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+tar -czf - package.json package-lock.json tsconfig.json dist server src public/map -C "$prod" node_modules \
   | "${SSH[@]}" "$HOST" 'cd /opt/maisacher-leben && rm -rf dist server src public node_modules && tar -xzf -'
 
 "${SSH[@]}" "$HOST" 'install -m 644 /dev/stdin /etc/systemd/system/maisacher-leben.service' < deploy/maisacher-leben.service

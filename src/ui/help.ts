@@ -1,6 +1,6 @@
 import {
   BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, FUEL_PRICE_PER_L, TANKSTELLE,
-  GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS, OBSTHOF, PFERDEHOF, RENT_PER_HA_YEAR,
+  GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS, MP, OBSTHOF, PFERDEHOF, RENT_PER_HA_YEAR,
   type ActionId, type MachineTypeId,
 } from '../config/balance';
 import { harvestAction } from '../core/fields';
@@ -235,7 +235,7 @@ export function helpContent(): HTMLElement {
       p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Reitstunden, Hofladen, Obst, Biogas, Brennholz und Möbeln, Strom und Tankstellen, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
     section('Mehrspieler und Auswertung',
       list(
-        'Ist ein Spiel-Passwort eingerichtet, fragt das Spiel beim ersten Besuch danach; dein Browser merkt es sich. Nach der Anmeldung landest du im Warteraum. Dort stehen alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben. Während eine Runde läuft, kann niemand neu dazukommen.',
+        `Ist ein Spiel-Passwort eingerichtet, fragt das Spiel beim ersten Besuch danach; dein Browser merkt es sich. Nach der Anmeldung landest du im Warteraum. Dort stehen alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben. Wer andere länger als ${MP.startFristMinutes} Minuten darauf warten lässt, verliert seinen Platz. Während eine Runde läuft, kann niemand neu dazukommen.`,
         'Jeder Spieler hat einen eigenen Hof, eigene Felder und eigene Maschinen. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler; was ein Mitspieler besitzt, kannst du nicht pachten oder kaufen.',
         'Die Maschinen deiner Mitspieler siehst du blass auf der Karte, ihre Felder sind rot. Alles wird laufend abgeglichen.',
         `Das Sprechblasen-Symbol unten rechts öffnet den Chat mit allen Mitspielern, im Warteraum und im Spiel. Bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann auch schreiben, wer noch nicht mitspielt (ohne Namen, als „(Gast)“). Eine Nachricht hat höchstens ${CHAT.maxLength} Zeichen; die letzten ${CHAT.keep} bleiben bis zum Ende der Runde erhalten.`,

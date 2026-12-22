@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,16 +34,40 @@ const MIME: Record<string, string> = {
 };
 
 const map = JSON.parse(readFileSync(join(ROOT, 'public/map/maisach.json'), 'utf8')) as MapData;
-const saved = existsSync(WORLD_FILE) ? (JSON.parse(readFileSync(WORLD_FILE, 'utf8')) as SavedWorld) : null;
-if (saved && !SAVE_VERSIONS.includes(saved.version)) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
-const world = World.load(map, saved, { speed: SPEED, now: Date.now() });
+const world = loadWorld();
+
+/** Einen unlesbaren Spielstand zur Seite legen, statt gar nicht mehr zu starten. */
+function loadWorld(): World {
+  const opts = { speed: SPEED, now: Date.now() };
+  if (!existsSync(WORLD_FILE)) return World.load(map, null, opts);
+  try {
+    const saved = JSON.parse(readFileSync(WORLD_FILE, 'utf8')) as SavedWorld;
+    if (!SAVE_VERSIONS.includes(saved.version)) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
+    return World.load(map, saved, opts);
+  } catch (err) {
+    const beiseite = `${WORLD_FILE}.kaputt-${Date.now()}`;
+    renameSync(WORLD_FILE, beiseite);
+    console.error(`Speicherstand unlesbar, neue Runde im Warteraum. Er liegt jetzt unter ${beiseite}:`, err);
+    return World.load(map, null, opts);
+  }
+}
 
 function saveWorld(): void {
   mkdirSync(DATA_DIR, { recursive: true });
   const tmp = `${WORLD_FILE}.tmp`;
-  writeFileSync(tmp, JSON.stringify(world.serialize()));
+  writeFileSync(tmp, JSON.stringify(world.serialize()), { flush: true }); // sonst kann die Datei nach einem Stromausfall leer sein
   renameSync(tmp, WORLD_FILE);
 }
+
+/**
+ * Was die Seite laden und ausführen darf; eingeschleuster Code liefe damit nicht. Einbetten in fremde Seiten ist gesperrt.
+ * Der eigene WebSocket steht ausdrücklich da, weil ältere Safaris ihn unter 'self' nicht verstehen.
+ */
+const csp = (host: string | undefined): string => {
+  const ws = host && /^[\w.:-]+$/.test(host) ? ` ws://${host} wss://${host}` : '';
+  return "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; "
+    + `connect-src 'self' blob: data:${ws}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+};
 
 // ---------- HTTP: statische Dateien aus dist/ ----------
 const http = createServer((req, res) => {
@@ -65,8 +89,20 @@ const http = createServer((req, res) => {
     return;
   }
   try {
-    const body = readFileSync(file);
-    res.writeHead(200, { 'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream' }).end(body);
+    const info = statSync(file);
+    if (!info.isFile()) throw new Error('Kein Dateiname');
+    // Dateien in assets/ tragen eine Prüfsumme im Namen und ändern sich nie; bei allen anderen fragt der Browser nach
+    const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+    const ext = extname(file).toLowerCase();
+    const headers: Record<string, string> = {
+      'content-type': MIME[ext] ?? 'application/octet-stream',
+      'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'x-content-type-options': 'nosniff',
+      etag,
+    };
+    if (ext === '.html') headers['content-security-policy'] = csp(req.headers.host);
+    if (req.headers['if-none-match'] === etag) res.writeHead(304, headers).end();
+    else res.writeHead(200, headers).end(readFileSync(file));
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Nicht gefunden');
   }
@@ -78,7 +114,7 @@ interface Sock { ws: WebSocket; ip: string; alive: boolean; greeted: boolean; pl
 const socks = new Set<Sock>();
 
 /** Schutz vor Missbrauch aus dem Internet; Menschen kommen an keine dieser Grenzen. Je Adresse, ein ganzer Haushalt kann sich eine teilen. */
-const GRENZEN = { verbindungenJeAdresse: 20, unangemeldet: 100, anmeldefristMs: 10_000 } as const;
+const GRENZEN = { verbindungenJeAdresse: 20, unangemeldet: 100, anmeldefristMs: 10_000, sendepufferByte: 4 * 1024 * 1024 } as const;
 const falschePasswoerter = new Bremse(5, 1 / 120); // 5 Fehlversuche, danach einer alle 2 Minuten
 const chatBremse = new Bremse(8, 1);
 
@@ -91,12 +127,15 @@ const adresse = (req: IncomingMessage): string => {
 /** Noch Platz für eine Verbindung von dieser Adresse? */
 const platzFrei = (ip: string): boolean => {
   let gleiche = 0;
-  let fremde = 0;
-  for (const s of socks) {
-    if (s.ip === ip) gleiche++;
-    if (!s.greeted) fremde++;
-  }
-  return gleiche < GRENZEN.verbindungenJeAdresse && fremde < GRENZEN.unangemeldet;
+  for (const s of socks) if (s.ip === ip) gleiche++;
+  return gleiche < GRENZEN.verbindungenJeAdresse;
+};
+/** Bei Andrang weicht die älteste unangemeldete Verbindung: Echte Besucher melden sich sofort an, stumme verstopfen so nicht den Eingang. */
+const platzSchaffen = (): void => {
+  const fremde = [...socks].filter((s) => !s.greeted);
+  if (fremde.length <= GRENZEN.unangemeldet) return;
+  socks.delete(fremde[0]!);
+  fremde[0]!.ws.terminate();
 };
 
 // maxPayload: die größte echte Nachricht ist wenige hundert Byte; ohne Grenze nimmt ws 100 MB an.
@@ -105,8 +144,21 @@ const wss = new WebSocketServer({
   verifyClient: ({ req }, done) => done(platzFrei(adresse(req)), 503),
 });
 
-const send = (s: Sock, msg: ServerMsg): void => {
-  if (s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify(msg));
+const sendText = (s: Sock, text: string): void => {
+  if (s.ws.readyState !== s.ws.OPEN) return;
+  // Wer nichts abholt, würde sonst den Speicher füllen
+  if (s.ws.bufferedAmount > GRENZEN.sendepufferByte) s.ws.terminate();
+  else s.ws.send(text);
+};
+const send = (s: Sock, msg: ServerMsg): void => sendText(s, JSON.stringify(msg));
+/** Der Spieler ist nicht mehr dabei: seinen Fenstern den Grund sagen. */
+const kick = (playerId: string, reason: string): void => {
+  for (const s of socks) {
+    if (s.playerId !== playerId) continue;
+    s.playerId = null;
+    s.token = null;
+    send(s, { t: 'kicked', reason });
+  }
 };
 /** Lobby-Stand an alle; erst nach dem „hello“, sonst wüsste der Client nicht, dass sein Spielstand noch da ist. */
 const broadcastLobby = (): void => {
@@ -116,15 +168,20 @@ const broadcastLobby = (): void => {
 wss.on('connection', (ws, req) => {
   const sock: Sock = { ws, ip: adresse(req), alive: true, greeted: false, playerId: null, token: null, guestId: `g-${crypto.randomUUID()}` };
   socks.add(sock);
+  platzSchaffen();
   const frist = setTimeout(() => { if (!sock.greeted) ws.terminate(); }, GRENZEN.anmeldefristMs);
   const nachrichten = new Eimer(60, 20, Date.now());
-  ws.on('pong', () => { sock.alive = true; });
+  /** Zählt alles, was hereinkommt; false: zu viel auf einmal, Verbindung getrennt. */
+  const erlaubt = (): boolean => {
+    if (nachrichten.nimm(Date.now())) return true;
+    ws.terminate();
+    return false;
+  };
+  ws.on('ping', erlaubt);
+  ws.on('pong', () => { if (erlaubt()) sock.alive = true; });
 
   ws.on('message', (raw) => {
-    if (!nachrichten.nimm(Date.now())) {
-      ws.terminate();
-      return;
-    }
+    if (!erlaubt()) return;
     let msg: ClientMsg;
     try {
       msg = JSON.parse(raw.toString()) as ClientMsg;
@@ -226,16 +283,10 @@ wss.on('connection', (ws, req) => {
       }
       case 'leave': {
         if (!sock.playerId) return;
-        const p = world.byId(sock.playerId);
-        if (p) console.log(`Verlassen: ${p.name}`);
-        world.remove(sock.playerId);
-        for (const s of socks) {
-          if (s.playerId === sock.playerId) {
-            s.playerId = null;
-            s.token = null;
-            send(s, { t: 'kicked', reason: 'Du hast das Spiel verlassen.' });
-          }
-        }
+        const { playerId } = sock;
+        console.log(`Verlassen: ${world.byId(playerId)?.name}`);
+        world.remove(playerId);
+        kick(playerId, 'Du hast das Spiel verlassen.');
         broadcastLobby();
         break;
       }
@@ -262,7 +313,7 @@ setInterval(() => {
 
 setInterval(() => {
   if (world.phase !== 'laeuft') return;
-  for (const s of socks) if (s.playerId) s.ws.send(world.snapshotJson(s.playerId));
+  for (const s of socks) if (s.playerId) sendText(s, world.snapshotJson(s.playerId));
   world.wegeVersendet();
 }, MP.snapshotMs);
 
@@ -276,6 +327,10 @@ setInterval(() => {
   falschePasswoerter.aufraeumen(Date.now());
   chatBremse.aufraeumen(Date.now());
   for (const name of world.expire(Date.now())) console.log(`Ausgeschieden (${MP.idleMinutes} min getrennt): ${name}`);
+  for (const p of world.clearWaitingRoom(Date.now())) {
+    console.log(`Platz verloren (${MP.startFristMinutes} min nicht „Start“ gedrückt): ${p.name}`);
+    kick(p.id, `Die anderen haben ${MP.startFristMinutes} Minuten auf dein „Start“ gewartet. Dein Platz ist wieder frei.`);
+  }
   broadcastLobby();
 }, 60_000);
 

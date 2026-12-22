@@ -21,6 +21,7 @@
     "@fontsource/patrick-hand": "^5.3.1",
     "phaser": "^4.3.0",
     "roughjs": "^4.6.6",
+    "tsx": "^4.23.16",
     "ws": "^8.23.4"
   },
   "devDependencies": {
@@ -31,7 +32,6 @@
     "osm-pbf-parser-node": "^1.1.4",
     "osmtogeojson": "3.0.0-beta.5",
     "polygon-clipping": "^0.15.7",
-    "tsx": "^4.23.16",
     "typescript": "~5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

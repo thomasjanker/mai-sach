@@ -179,8 +179,46 @@ describe('Aktionen und Übertragung', () => {
     expect(w.act(a.id, 1, 'buyMachine', ['traktor_maehwerk'])).toEqual({ ok: false, reason: 'Die Runde hat noch nicht begonnen' });
     expect(a.state.machines).toHaveLength(3);
   });
-  it('Steuerzeichen im Namen werden zu Leerzeichen', () => {
-    expect(join(newWorld(), 'A\nRunde\u001b[2J\u202eX', 'testdorf').name).toBe('A Runde [2J X');
+  it('im Namen gehen nur sichtbare, unterscheidbare Zeichen', () => {
+    for (const name of ['Tom\u200b', 'T\u043em', 'A\u001b[2J', 'Tom\u3164', '(Gast)']) {
+      expect(newWorld().join(name, 'testdorf', 0).ok, JSON.stringify(name)).toBe(false);
+    }
+    for (const name of ['Jörg-Zoë 2', 'Anna ❤️', 'Bäuerin 👩‍🌾', '🚜🇩🇪', "O'Neil & Co."]) {
+      expect(newWorld().join(name, 'testdorf', 0).ok, name).toBe(true);
+    }
+    const w = newWorld();
+    join(w, 'Tom', 'testdorf');
+    // sehen nach dem Vereinheitlichen aus wie „Tom“
+    for (const name of ['\uff34om\u200d', '\u202eTom']) expect(w.join(name, 'zweidorf', 0).ok).toBe(false);
+  });
+  it('Warteraum: wer andere 5 Minuten auf „Start“ warten lässt, verliert den Platz', () => {
+    const min = 60000;
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf', 0);
+    const b = join(w, 'Bernd', 'zweidorf', 0);
+    expect(w.clearWaitingRoom(60 * min)).toEqual([]); // niemand wartet
+    w.setReady(a.id, true, 60 * min);
+    const c = join(w, 'Carl', 'dreidorf', 62 * min);
+    expect(w.clearWaitingRoom(65 * min - 1)).toEqual([]);
+    expect(w.clearWaitingRoom(65 * min)).toEqual([{ id: b.id, name: 'Bernd' }]);
+    expect(w.phase).toBe('warten'); // Carl kam später und hat noch Zeit
+    expect(w.clearWaitingRoom(67 * min)).toEqual([{ id: c.id, name: 'Carl' }]);
+    expect(w.phase).toBe('laeuft');
+    expect(w.clearWaitingRoom(999 * min)).toEqual([]);
+  });
+  it('Warteraum: ein voller Raum, in dem niemand startet, wird wieder frei', () => {
+    const w = newWorld(2);
+    join(w, 'Anna', 'testdorf', 0);
+    join(w, 'Bernd', 'zweidorf', 600000);
+    expect(w.clearWaitingRoom(600000)).toEqual([]);
+    expect(w.clearWaitingRoom(900000)).toHaveLength(2);
+    expect(w.join('Carl', 'testdorf', 900000).ok).toBe(true);
+  });
+  it('Beitreten und Verlassen löscht den Chat im Warteraum nicht', () => {
+    const w = newWorld();
+    w.sayGuest('g-1', 'hallo', 1);
+    w.remove(join(w, 'Anna', 'testdorf').id);
+    expect(w.chat).toHaveLength(1);
   });
   it('Zustand ohne Wegpunkte, Mitspieler mit Vermögen, Bestätigung der letzten Aktion', () => {
     const w = newWorld();

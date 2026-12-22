@@ -142,6 +142,9 @@ async function main(): Promise<void> {
 }
 
 main().catch((e) => {
-  document.getElementById('ui')!.innerHTML = `<div class="loading">Fehler: ${(e as Error).message}</div>`;
+  const box = document.createElement('div');
+  box.className = 'loading';
+  box.textContent = `Fehler: ${(e as Error).message}`;
+  document.getElementById('ui')!.replaceChildren(box);
   console.error(e);
 });

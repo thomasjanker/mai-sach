@@ -42,6 +42,7 @@ export function showWaitingRoom(
         el('div', { class: 'sub' }, 'Es geht los, sobald alle auf „Start“ gedrückt haben.'),
         el('table', { class: 'lobbylist' }, ...rows),
         el('div', { class: 'muted' }, `${ready} von ${l.players.length} bereit`),
+        ready && !me?.ready ? el('div', { class: 'muted' }, `Die anderen warten auf dich. Wer ${MP.startFristMinutes} Minuten nicht „Start“ drückt, verliert seinen Platz.`) : null,
         el('div', { class: 'speedrow' }, 'Geschwindigkeit:', ...speedButtons),
         el('div', { class: 'muted speedinfo' },
           `Ein Spieltag dauert ${zahl(DAY_SECONDS / l.speed)} Sekunden, ein Spieljahr ${zahl(60 / l.speed)} Minuten. Jeder kann das ändern, bis die Runde beginnt.`),

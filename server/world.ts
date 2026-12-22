@@ -96,6 +96,8 @@ export interface Player {
   sim: Simulation;
   connected: boolean;
   ready: boolean;
+  /** Seit wann „Start“ gedrückt oder nicht gedrückt ist (Uhrzeit in ms). */
+  readySince: number;
   lastSeen: number;
   lastSeq: number;
 }
@@ -108,6 +110,12 @@ export type JoinResult = { ok: true; player: Player } | { ok: false; reason: str
 /** Eingabe als eine Zeile Text ohne Steuerzeichen (auch keine, die die Schreibrichtung umkehren), höchstens `max` Zeichen. */
 const oneLine = (v: unknown, max: number): string =>
   (typeof v === 'string' ? v.replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim().slice(0, max) : '');
+
+/** Nur Zeichen, die man sieht und unterscheiden kann: Sonst gäbe sich jemand mit unsichtbaren oder kyrillischen Zeichen als Mitspieler aus. */
+const NAME = /^[\p{Script=Latin}\d .,'!?&+_\-\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}]+$/u;
+/** Einheitliche Schreibweise; Emojis kommen vom Handy mit unsichtbaren Verbindungszeichen. */
+const cleanName = (v: unknown): string =>
+  (typeof v === 'string' ? oneLine(v.normalize('NFKC').replace(/[\ufe0f\u200d]/g, ''), 21) : ''); // eins mehr als erlaubt, damit zu lange Namen auffallen
 
 const lobbyPlayer = (p: Player): LobbyPlayer => ({ name: p.name, hofId: p.state.hofId, ready: p.ready, online: p.connected });
 
@@ -163,7 +171,7 @@ export class World {
 
   private makePlayer(id: string, token: string, name: string, state: GameState, connected: boolean, now: number): Player {
     const store = new GameStore(state, this.map, this.linkFor(id));
-    return { id, token, name, state, store, sim: new Simulation(store), connected, ready: false, lastSeen: now, lastSeq: 0 };
+    return { id, token, name, state, store, sim: new Simulation(store), connected, ready: false, readySince: now, lastSeen: now, lastSeq: 0 };
   }
 
   serialize(): SavedWorld {
@@ -218,8 +226,9 @@ export class World {
 
   join(rawName: string, hofId: string, now: number): JoinResult {
     if (this.phase === 'laeuft') return { ok: false, reason: 'Gerade läuft eine Runde. Neue Spieler können erst mitspielen, wenn sie beendet ist.' };
-    const name = oneLine(rawName, 21); // eins mehr als erlaubt, damit zu lange Namen auffallen
+    const name = cleanName(rawName);
     if (name.length < 1 || name.length > 20) return { ok: false, reason: 'Bitte einen Namen mit 1 bis 20 Zeichen eingeben' };
+    if (!NAME.test(name)) return { ok: false, reason: 'Im Namen gehen nur lateinische Buchstaben, Ziffern, Emojis und . , - _ ! ? & + \'' };
     if (this.players.length >= this.maxPlayers) return { ok: false, reason: `Das Spiel ist voll (${this.maxPlayers} Spieler)` };
     const lower = name.toLowerCase();
     if (this.players.some((p) => p.name.toLowerCase() === lower)) return { ok: false, reason: `Den Namen „${name}“ hat schon ein Mitspieler` };
@@ -256,9 +265,10 @@ export class World {
   }
 
   /** „Start“ drücken oder zurücknehmen; true, wenn damit die Runde beginnt. */
-  setReady(id: string, ready: boolean): boolean {
+  setReady(id: string, ready: boolean, now: number = Date.now()): boolean {
     const p = this.byId(id);
     if (!p || this.phase !== 'warten') return false;
+    if (p.ready !== ready) p.readySince = now;
     p.ready = ready;
     return this.startIfReady();
   }
@@ -275,14 +285,14 @@ export class World {
     else this.startIfReady();
   }
 
-  /** Leere Welt: neue Runde im Warteraum. */
+  /** Leere Welt: neue Runde im Warteraum. Der Chat endet mit der Runde, nicht schon, wenn der Letzte den Warteraum verlässt. */
   private reset(): void {
+    if (this.phase === 'laeuft') this.chat = [];
     this.players = [];
     this.phase = 'warten';
     this.day = START_DAY;
     this.dayFrac = 0;
     this.speed = this.startSpeed;
-    this.chat = [];
   }
 
   /** Die laufende Runde für alle beenden; liefert, wer es war, und die Schlusswertung. */
@@ -301,6 +311,23 @@ export class World {
     const gone = this.players.filter((p) => !p.connected && now - p.lastSeen >= MP.idleMinutes * 60000);
     for (const p of gone) this.remove(p.id);
     return gone.map((p) => p.name);
+  }
+
+  /**
+   * Warteraum: Wer nicht „Start“ drückt, während andere darauf warten, verliert nach `startFristMinutes` den Platz.
+   * Gewartet wird, sobald jemand bereit ist oder kein Platz mehr frei ist. Liefert, wer gehen musste.
+   */
+  clearWaitingRoom(now: number): { id: string; name: string }[] {
+    if (this.phase !== 'warten') return [];
+    const ready = this.players.filter((p) => p.ready).map((p) => p.readySince);
+    if (this.players.length >= this.maxPlayers) ready.push(Math.max(...this.players.map((p) => p.readySince)));
+    if (!ready.length) return [];
+    const waitingSince = Math.min(...ready);
+    const gone = this.players
+      .filter((p) => !p.ready && now - Math.max(p.readySince, waitingSince) >= MP.startFristMinutes * 60000)
+      .map(({ id, name }) => ({ id, name }));
+    for (const p of gone) this.remove(p.id);
+    return gone;
   }
 
   act(id: string, seq: number, op: ActionOp, args: unknown[]): Result {

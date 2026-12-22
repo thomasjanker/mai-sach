@@ -164,8 +164,11 @@ export const ENERGIE = {
   kindName: { solar: 'Solarfeld', wind: 'Windkraftwerk' } as Record<EnergieKind, string>,
 };
 
-/** Mehrspieler: Geschwindigkeit (im Warteraum wählbar, `speed` ist der Vorgabewert), Spielerzahl, Zeit bis zum Ausscheiden, Takt von Simulation und Zustandsübertragung. */
-export const MP = { maxPlayers: 10, idleMinutes: 30, speed: 4, speeds: [4, 6, 8], snapshotMs: 250, tickMs: 100 } as const;
+/**
+ * Mehrspieler: Geschwindigkeit (im Warteraum wählbar, `speed` ist der Vorgabewert), Spielerzahl, Zeit bis zum Ausscheiden, Takt von Simulation und Zustandsübertragung.
+ * startFristMinutes: Wer im Warteraum andere so lange auf sein „Start“ warten lässt, verliert den Platz.
+ */
+export const MP = { maxPlayers: 10, idleMinutes: 30, startFristMinutes: 5, speed: 4, speeds: [4, 6, 8], snapshotMs: 250, tickMs: 100 } as const;
 
 /** Chat: höchste Länge einer Nachricht; so viele Nachrichten behält der Server für die laufende Runde. */
 export const CHAT = { maxLength: 300, keep: 100 };

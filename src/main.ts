@@ -5,12 +5,13 @@ import type { MapData } from './core/mapTypes';
 import { GameStore } from './core/store';
 import type { GameState } from './core/types';
 import { RivalIndex } from './core/world';
-import { Connection, attachRemote, leave } from './net/client';
+import { Connection, attachRemote, leave, watchConnection } from './net/client';
 import type { LobbyMsg, ServerMsg } from './net/protocol';
 import { loadPrefs, savePrefs } from './net/prefs';
 import { WorldScene } from './scenes/WorldScene';
 import { showStartScreen } from './ui/startScreen';
 import { createUI } from './ui/ui';
+import { showWaitingRoom } from './ui/waitingRoom';
 
 type StateMsg = Extract<ServerMsg, { t: 'state' }>;
 
@@ -57,17 +58,25 @@ async function main(): Promise<void> {
   conn.send({ t: 'hello', token: prefs.token });
   await conn.next('lobby');
 
+  // Ab der Anmeldung (auch schon auf dem Startbildschirm eines Rückkehrers): Schlusswertung und Verbindungsabbrüche anzeigen
+  let watching = false;
+  const watch = (): void => {
+    if (watching) return;
+    watching = true;
+    watchConnection(conn, prefs);
+  };
+  if (lobby!.resume) watch();
+
+  const onLobby = (fn: () => void): (() => void) => {
+    lobbyListeners.add(fn);
+    return () => lobbyListeners.delete(fn);
+  };
   let notice: string | null = null;
   let first: StateMsg | null = null;
   while (!first) {
-    const choice = await showStartScreen(
-      ui, map, () => lobby!, (fn) => { lobbyListeners.add(fn); return () => lobbyListeners.delete(fn); },
-      { name: prefs.name, notice },
-    );
+    const choice = await showStartScreen(ui, map, () => lobby!, onLobby, { name: prefs.name, notice });
     ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
-    if (choice.kind === 'weiter') {
-      first = await waitState;
-    } else {
+    if (choice.kind === 'neu') {
       conn.send({ t: 'join', name: choice.name, hofId: choice.hofId });
       const r = await conn.next('joined', 'error');
       if (r.t === 'error') {
@@ -80,9 +89,17 @@ async function main(): Promise<void> {
         prefs.name = choice.name;
         prefs.camera = null;
         savePrefs(prefs);
-        first = firstState ?? (await waitState);
       }
     }
+    watch();
+    if (lobby!.phase === 'warten') {
+      await showWaitingRoom(ui, map, () => lobby!, onLobby, {
+        setReady: (ready) => conn.send({ t: 'ready', ready }),
+        leave: () => leave(conn, prefs),
+      });
+      ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
+    }
+    first = firstState ?? (await waitState);
   }
 
   const state: GameState = { ...first.you, settings: prefs.settings, camera: prefs.camera ?? first.you.camera };
@@ -97,7 +114,7 @@ async function main(): Promise<void> {
     savePrefs(prefs);
   };
   const scene = new WorldScene(store, (api) => {
-    createUI(store, api, ui, { name: prefs.name, leave: () => leave(conn, prefs) });
+    createUI(store, api, ui, { name: prefs.name, leave: () => leave(conn, prefs), endAll: () => conn.send({ t: 'endAll' }) });
     if (import.meta.env.DEV) (window as any).maiSach = { store, api, scene, conn };
   }, persist);
   new Phaser.Game({

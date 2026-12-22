@@ -1,5 +1,8 @@
-import { CROPS, DAYS_PER_MONTH, GOODS, GOOD_IDS, MACHINES, type ActionId, type CropId } from '../config/balance';
-import { formatHa } from '../core/format';
+import {
+  BIOGAS, CROPS, DAYS_PER_MONTH, FERT_PER_T, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, VERARBEITUNG,
+  type ActionId, type BuyerKind, type CropId,
+} from '../config/balance';
+import { formatEuro, formatHa, formatKwh } from '../core/format';
 import { cargoGood } from '../core/stock';
 import { monthName } from '../core/clock';
 import type { FieldDef } from '../core/mapTypes';
@@ -49,7 +52,7 @@ export function machineStatus(store: GameStore, m: MachineState): string {
   const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';
   const fmt = (v: number) => v.toFixed(1).replace('.', ',');
   const good = cargoGood(m.cargo);
-  if (m.job?.pickup && m.status === 'anfahrt') return `Fährt zur ${store.abnehmerById(m.job.pickup)?.label}, um ${fmt(m.job.reserved)} t Bier für ${store.abnehmerById(m.job.target ?? '')?.label} zu holen`;
+  if (m.job?.pickup && m.status === 'anfahrt') return `Fährt zur ${store.abnehmerById(m.job.pickup)?.label}, um ${fmt(m.job.reserved)} t ${GOODS[m.job.good!].name} für ${store.abnehmerById(m.job.target ?? '')?.label} zu holen`;
   if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo[good!])} t ${GOODS[good!].name} zu ${store.abnehmerById(m.job.target ?? '')?.label}`;
   if (m.status === 'rueckfahrt' && m.cargo.duenger > 0) return `Fährt mit ${fmt(m.cargo.duenger)} t Dünger zum Hof`;
   if (m.status === 'rueckfahrt' && good) return `Fährt mit ${fmt(m.cargo[good])} t ${GOODS[good].name} zurück zum Hof`;
@@ -67,3 +70,17 @@ export const fuelText = (m: MachineState): string => {
   const tank = MACHINES[m.type].tank;
   return `${Math.round((m.fuel / tank) * 100)} % (${Math.round(m.fuel)} von ${tank} l)`;
 };
+
+/** Was ein Betrieb mit der Ware macht (Kurzbeschreibung für Auswahlfeld, Rathaus und Anleitung). */
+export function betriebInfo(kind: BuyerKind): string {
+  const de = (v: number) => v.toLocaleString('de-DE');
+  if (kind === 'biogas') {
+    return `Aus 1 t Mais werden ${formatKwh(BIOGAS.kwhPerT.mais!)} Strom, aus 1 t Gras ${formatKwh(BIOGAS.kwhPerT.gras!)}, dazu ${de(FERT_PER_T)} t Dünger (Gärrest) je t.`;
+  }
+  if (kind === 'gaststaette') {
+    const sale = (['bier', 'brot'] as const).map((g) => `${de(GASTSTAETTE.perDay[g]!)} t ${GOODS[g].name} (${formatEuro(GASTSTAETTE.guestPricePerT[g]!)}/t)`).join(' und ');
+    return `Gäste kaufen täglich bis zu ${sale}; Lager ${GASTSTAETTE.capT} t je Ware.`;
+  }
+  const v = VERARBEITUNG[kind];
+  return `Aus 1 t ${GOODS[v.input].name} werden ${de(v.productPerT)} t ${GOODS[v.product].name}; dafür braucht es ${formatKwh(v.kwhPerT)} Strom je t.`;
+}

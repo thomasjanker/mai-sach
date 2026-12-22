@@ -1,7 +1,8 @@
 import {
-  BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, MACHINE_IDS,
-  type ActionId, type BuyerKind, type CropId, type MachineTypeId,
+  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T, FERT_YIELD_BONUS, GOODS, GOOD_IDS, MACHINES, MACHINE_IDS,
+  RAW_GOOD_IDS, VERARBEITUNG, type ActionId, type BuyerKind, type CropId, type MachineTypeId, type VerarbeiterKind,
 } from '../config/balance';
+import { ownsVerarbeiter } from '../core/betriebe';
 import { formatDate, formatMonths, monthName, yearOf } from '../core/clock';
 import { EXPENSE_KEYS, INCOME_KEYS, LEDGER_LABEL, ledgerTotals, type LedgerKey } from '../core/ledger';
 import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
@@ -17,7 +18,7 @@ import { append, button, el } from './dom';
 import { planYears } from '../core/plan';
 import { helpContent } from './help';
 import { usageView } from './usage';
-import { ACTION_LABEL, KIND_LABEL, cargoText, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
+import { ACTION_LABEL, KIND_LABEL, betriebInfo, cargoText, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
 
 export interface WindowContent {
   title: string;
@@ -34,6 +35,8 @@ export interface Ctx {
   me: string;
   /** Spiel verlassen (Hof, Felder und Besitz werden frei). */
   leave: () => void;
+  /** Die Runde für alle beenden. */
+  endAll: () => void;
 }
 
 const subs = (store: GameStore, list: [Parameters<GameStore['on']>[0], () => void][]): (() => void) => {
@@ -89,7 +92,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
   const buys: { btn: HTMLButtonElement; price: number }[] = [];
   const tbody = el('tbody');
   for (const id of MACHINE_IDS) {
-    if (id === 'kuehllaster' && !store.state.brauerei.owned) continue; // gibt es erst mit der eigenen Brauerei
+    if (id === 'kuehllaster' && !ownsVerarbeiter(store.state, store.map)) continue; // gibt es erst mit eigener Bäckerei oder Brauerei
     const spec = MACHINES[id as MachineTypeId];
     const preview = el('canvas', { class: 'preview' });
     const src = getSpriteCanvas(spec.sprite);
@@ -118,7 +121,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
 const PAGE = 30;
 export function townHallWindow(ctx: Ctx): WindowContent {
   const { store, api } = ctx;
-  let tab: 'verfuegbar' | 'meine' = 'verfuegbar';
+  let tab: 'verfuegbar' | 'meine' | 'betriebe' = 'verfuegbar';
   let filter: FieldKind | 'alle' = 'alle';
   let page = 0;
   const hof = store.hof;
@@ -135,14 +138,49 @@ export function townHallWindow(ctx: Ctx): WindowContent {
     api.showField(id);
   };
 
+  /** Besitz und Bezahlbarkeit je Betrieb: nur bei Änderung neu zeichnen (nicht bei jeder Übertragung). */
+  const betriebSig = (): string => store.map.abnehmer
+    .map((b) => (store.state.betriebe[b.id] ? 'x' : store.world.betriebOwner(b.id)?.id ?? (store.state.money >= BETRIEB_PRICE[b.kind] ? '+' : '-')))
+    .join();
+  let shownBetriebe = '';
+  const onBetriebe = () => {
+    if (tab === 'betriebe' && betriebSig() !== shownBetriebe) render();
+  };
+
+  const betriebeTab = () => {
+    shownBetriebe = betriebSig();
+    for (const kind of BUYER_KINDS) {
+      const price = BETRIEB_PRICE[kind];
+      const poor = store.state.money < price;
+      const tb = el('tbody');
+      for (const b of store.map.abnehmer.filter((x) => x.kind === kind)) {
+        const own = !!store.state.betriebe[b.id];
+        const holder = own ? null : store.world.betriebOwner(b.id);
+        tb.appendChild(el('tr', {},
+          el('td', {}, el('div', {}, b.label), el('div', { class: 'muted' }, b.address)),
+          el('td', {}, own ? el('span', { class: 'good' }, 'Gehört dir') : holder ? `Gehört ${holder.name}` : `Frei · ${formatEuro(price)}`),
+          el('td', {}, el('div', { class: 'btnrow' },
+            button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }),
+            own || holder ? null : button('Kaufen', () => {
+              if (!confirm(`${b.label} für ${formatEuro(price)} kaufen?`)) return;
+              feedback(ctx, msg, store.buyBetrieb(b.id));
+              render();
+            }, { disabled: poor, title: poor ? 'Nicht genug Geld' : '' })))));
+      }
+      content.append(el('h3', {}, BUYERS[kind].plural), el('p', { class: 'muted' }, betriebInfo(kind)), el('table', {}, tb));
+    }
+  };
+
   const render = () => {
     content.replaceChildren();
     const tabs = el('div', { class: 'tabs' },
       button('Verfügbare Felder', () => { tab = 'verfuegbar'; page = 0; render(); }, { class: tab === 'verfuegbar' ? 'active' : '' }),
-      button('Meine Pachten', () => { tab = 'meine'; render(); }, { class: tab === 'meine' ? 'active' : '' }));
+      button('Meine Pachten', () => { tab = 'meine'; render(); }, { class: tab === 'meine' ? 'active' : '' }),
+      button('Betriebe', () => { tab = 'betriebe'; render(); }, { class: tab === 'betriebe' ? 'active' : '' }));
     content.appendChild(tabs);
     const day = store.state.day;
-    if (tab === 'verfuegbar') {
+    if (tab === 'betriebe') betriebeTab();
+    else if (tab === 'verfuegbar') {
       const sel = el('select', { onchange: (e: Event) => { filter = (e.target as HTMLSelectElement).value as typeof filter; page = 0; render(); } },
         el('option', { value: 'alle' }, 'Alle'), el('option', { value: 'acker' }, 'Acker'), el('option', { value: 'wiese' }, 'Wiese'), el('option', { value: 'wald' }, 'Wald'));
       sel.value = filter;
@@ -197,7 +235,13 @@ export function townHallWindow(ctx: Ctx): WindowContent {
     }
   };
   render();
-  return { title: 'Rathaus Maisach', body, dispose: subs(store, [['fields', (e?: { ownership?: boolean }) => { if (tab === 'meine' || e?.ownership) render(); }]]) };
+  return {
+    title: 'Rathaus Maisach', body,
+    dispose: subs(store, [
+      ['fields', (e?: { ownership?: boolean }) => { if (tab === 'meine' || e?.ownership) render(); }],
+      ['storage', onBetriebe], ['money', onBetriebe], ['rivals', onBetriebe],
+    ]),
+  };
 }
 
 // ---------------- Postfach ----------------
@@ -238,7 +282,11 @@ export function settingsWindow(ctx: Ctx): WindowContent {
     check('Klickgeräusche', s.sfx, (v) => store.updateSettings({ sfx: v })),
     check('Maschinengeräusche', s.machineSounds, (v) => store.updateSettings({ machineSounds: v })),
     el('div', { class: 'setting' }, button('Spiel verlassen', () => {
-      if (confirm('Wirklich das Spiel verlassen? Hof, Felder, Maschinen, Kraftwerke und Brauerei werden für andere frei.')) ctx.leave();
+      if (confirm('Wirklich das Spiel verlassen? Hof, Felder, Maschinen, Kraftwerke und Betriebe werden für andere frei.')) ctx.leave();
+    })),
+    el('div', { class: 'setting' }, button('Spiel für alle beenden', () => {
+      if (confirm('Spiel für alle beenden? Die Runde endet sofort für alle Spieler.')
+        && confirm('Wirklich? Alle Höfe, Felder, Maschinen und Betriebe werden gelöscht, und alle sehen, dass du beendet hast.')) ctx.endAll();
     })),
     el('div', { class: 'credits' },
       el('div', {}, 'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (https://www.openstreetmap.org/copyright). Straßennamen und Grundstücksformen stammen aus OpenStreetMap.'),
@@ -265,7 +313,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
   let shownIds = '';
   const fuelLine = (m: (typeof store.state.machines)[number]): string => {
     const cargo = stockTotal(m.cargo) > 0 ? ` · Ladung: ${cargoText(m.cargo)}` : '';
-    const targets = BUYER_KINDS.filter((k) => (MACHINES[m.type].hauls ?? []).includes(BUYERS[k].good)).map((k) => ({ k, n: store.map.abnehmer.filter((b) => b.kind === k && m.deliverTo.includes(b.id)).length }))
+    const targets = BUYER_KINDS.filter((k) => BUYERS[k].goods.some((g) => MACHINES[m.type].hauls?.includes(g))).map((k) => ({ k, n: store.map.abnehmer.filter((b) => b.kind === k && m.deliverTo.includes(b.id)).length }))
       .filter((t) => t.n > 0).map((t) => `${t.n} ${t.n === 1 ? BUYERS[t.k].name : BUYERS[t.k].plural}`).join(', ');
     return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ` · liefert automatisch an ${targets}` : ''}`;
   };
@@ -428,40 +476,50 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
 }
 
 // ---------------- Lager ----------------
-/** Lager am Hof (Mais, Gerste, Weizen, Dünger) und die Abnehmer, bei denen die Ware bezahlt wird. */
+/** Lager am Hof (Ernten und Dünger), Vorräte der eigenen Betriebe und die Abnehmer, bei denen die Ware bezahlt wird. */
 export function storageWindow(ctx: Ctx): WindowContent {
   const { store, api } = ctx;
   const cells = new Map<string, HTMLElement>();
   const cell = (key: string): HTMLElement => { const b = el('b'); cells.set(key, b); return b; };
+  const betriebe = el('div', { class: 'fleetfields' });
+  const showBuyer = (b: (typeof store.map.abnehmer)[number]) =>
+    button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); });
   const refresh = () => {
     for (const [key, b] of cells) b.textContent = `${formatHa(store.state.storage[key as keyof typeof store.state.storage])} t`;
+    const mine = store.map.abnehmer.filter((b) => store.state.betriebe[b.id]);
+    const rows = mine.flatMap((b) => {
+      const stock = store.state.betriebe[b.id]!.stock;
+      const text = GOOD_IDS.filter((g) => (stock[g] ?? 0) > 0).map((g) => `${formatHa(stock[g]!)} t ${GOODS[g].name}`).join(', ');
+      return text
+        ? [el('div', { class: 'fleetfield' }, el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, text)), el('div', { class: 'btnrow' }, showBuyer(b)))]
+        : [];
+    });
+    betriebe.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted' }, mine.length
+      ? 'In deinen Betrieben liegt gerade keine Ware.'
+      : 'Du hast noch keinen Betrieb. Kaufen kannst du sie im Rathaus unter „Betriebe“.')]));
   };
-  const trailers = store.state.machines.filter((m) => MACHINES[m.type].actions.includes('transport')).length;
-  const buyerSection = (kind: BuyerKind): HTMLElement[] => {
-    const good = GOODS[BUYERS[kind].good];
-    return [
-      el('h3', {}, BUYERS[kind].plural),
-      el('div', { class: 'fleetfields' }, ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) =>
-        el('div', { class: 'fleetfield' },
-          el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `${b.name}, ${b.address}`)),
-          el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }))))),
-      el('p', {}, `Hier bekommst du ${formatEuro(good.pricePerT)} je t ${good.name}.`
-        + (kind === 'biogas' ? ` Bei jeder Anlieferung kannst du Dünger mitnehmen: ${FERT_PER_T_MAIS * 100} % der gelieferten Menge, höchstens ${FERT_MAX_PER_DELIVERY} t.` : '')),
-    ];
-  };
+  const trailers = store.state.machines.filter((m) => MACHINES[m.type].hauls?.includes('mais')).length;
+  const buyerSection = (kind: BuyerKind): HTMLElement[] => [
+    el('h3', {}, BUYERS[kind].plural),
+    el('div', { class: 'fleetfields' }, ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) =>
+      el('div', { class: 'fleetfield' },
+        el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `${b.name}, ${b.address}`)),
+        el('div', { class: 'btnrow' }, showBuyer(b))))),
+    el('p', {}, `Hier bekommst du ${BUYERS[kind].goods.map((g) => `${formatEuro(GOODS[g].pricePerT)} je t ${GOODS[g].name}`).join(' und ')}.`
+      + (kind === 'biogas' ? ` Bei jeder Anlieferung kannst du Dünger mitnehmen: ${FERT_PER_T * 100} % der gelieferten Menge, höchstens ${FERT_MAX_PER_DELIVERY} t.` : '')),
+  ];
   const body = el('div', {},
     el('table', {},
       el('tbody', {},
-        ...GOOD_IDS.filter((g) => g !== 'bier' || store.state.brauerei.owned).map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
-          el('td', { class: 'muted' }, g === 'bier'
-            ? `Lagert in deiner Brauerei, der Kühllaster bringt es zu den ${BUYERS.gaststaette.plural}.`
-            : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))),
+        ...RAW_GOOD_IDS.map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
+          el('td', { class: 'muted' }, `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))),
         el('tr', {}, el('td', {}, 'Dünger'), el('td', { class: 'num' }, cell('duenger')), el('td', { class: 'muted' }, `Reicht für ${FERT_PER_HA} t je ha. Gedüngte Felder bringen ${Math.round((FERT_YIELD_BONUS - 1) * 100)} % mehr Ertrag.`)))),
+    el('h3', {}, 'In deinen Betrieben'),
+    betriebe,
     ...BUYER_KINDS.flatMap(buyerSection),
     el('p', { class: 'muted' }, trailers
       ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie von selbst zu den Abnehmern, die du im Auswahlfeld des Traktors angekreuzt hast; je Art abwechselnd.`
-      : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'),
-    ...(store.state.brauerei.owned ? [] : [el('p', { class: 'muted' }, 'Bier gibt es erst, wenn dir die Brauerei Maisach gehört. Du kannst sie kaufen: Brauerei auf der Karte anklicken.')]));
+      : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'));
   refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
 }
@@ -509,7 +567,7 @@ export function statsWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('div', { class: 'filters' }, 'Zeitraum:', select),
     summary, tables,
-    el('p', { class: 'muted' }, 'Mais, Gerste und Weizen zählen erst, wenn sie beim Abnehmer abgeliefert sind. Gebucht wird im Spieljahr der Lieferung.'));
+    el('p', { class: 'muted' }, 'Mais, Gras, Gerste und Weizen zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
   return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
 }
 
@@ -526,6 +584,7 @@ export function stromWindow(ctx: Ctx): WindowContent {
     const flowRow = (label: string, get: (x: typeof f.today) => number, fmt: (v: number) => string = formatKwh): HTMLElement =>
       el('tr', {}, el('td', {}, label), el('td', { class: 'num' }, fmt(get(f.today))), el('td', { class: 'num' }, fmt(get(f.yesterday))), el('td', { class: 'num' }, fmt(get(f.total))));
     const plants = store.map.kraftwerke.filter((k) => e.plants[k.id]);
+    const users = consumersOf(store.map).filter((b) => store.state.betriebe[b.id]);
     body.replaceChildren(
       el('h3', {}, 'Stromlager'),
       el('div', { class: 'row' }, el('span', {}, `${formatKwh(e.stored)} von ${formatKwh(cap)}`), el('span', { class: 'muted' }, `Einspeichern kostet ${Math.round(ENERGIE.storeLoss * 100)} % Verlust`)),
@@ -546,13 +605,18 @@ export function stromWindow(ctx: Ctx): WindowContent {
           flowRow('Kosten Netzstrom', (x) => x.gridCost, formatEuro),
           flowRow('Eingespeist', (x) => x.fedIn),
           flowRow('Einnahmen Einspeisung', (x) => x.fedInIncome, formatEuro),
-          flowRow('Speicherverlust', (x) => x.lost))),
+          flowRow('Speicherverlust', (x) => x.lost),
+          flowRow('An Mitspieler verkauft', (x) => x.sold),
+          flowRow('Einnahmen Stromverkauf', (x) => x.soldIncome, formatEuro),
+          flowRow('Von Mitspielern gekauft', (x) => x.bought),
+          flowRow('Kosten Stromkauf', (x) => x.boughtCost, formatEuro))),
       el('p', { class: 'muted' }, `Netzstrom kostet ${(ENERGIE.gridPricePerKwh * 100).toFixed(0)} ct je kWh, eingespeister Überschuss bringt ${(ENERGIE.feedInPricePerKwh * 100).toFixed(0)} ct.`),
       el('h3', {}, 'Abnehmer'),
-      el('div', { class: 'fleetfields' }, ...consumersOf(store.map).map((b) =>
+      el('div', { class: 'fleetfields' }, ...(users.length ? users.map((b) =>
         el('div', { class: 'fleetfield' },
-          el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `Zugeteilt: ${formatKwh(e.accounts[b.id] ?? 0)} · braucht ${ENERGIE.kwhPerT[b.kind as 'baeckerei' | 'brauerei']} kWh je t`)),
-          el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }))))),
+          el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `Zugeteilt: ${formatKwh(e.accounts[b.id] ?? 0)} · braucht ${VERARBEITUNG[b.kind as VerarbeiterKind].kwhPerT} kWh je t`)),
+          el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }))))
+        : [el('p', { class: 'muted' }, 'Strom brauchen nur eigene Bäckereien und die Brauerei.')])),
       el('h3', {}, 'Deine Kraftwerke'),
       el('div', { class: 'fleetfields' }, ...plants.map((k) =>
         el('div', { class: 'fleetfield' },
@@ -591,7 +655,7 @@ export function kraftwerkeWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('p', {}, 'Solarfelder und das Windkraftwerk stehen an echten Standorten in der Gemeinde. Sie sind für das Spiel verkleinert. Solar liefert im Sommer, Wind im Winter.'),
     list, msg,
-    el('p', { class: 'muted' }, 'Ein gekauftes Kraftwerk erzeugt Strom für Bäckereien und Brauerei. Am Kraftwerk auf der Karte stellst du ein, wer wie viel davon bekommt.'));
+    el('p', { class: 'muted' }, 'Ein gekauftes Kraftwerk erzeugt Strom für deine Bäckereien und Brauerei oder für die deiner Mitspieler; was nicht gebraucht wird, geht ins Stromlager. Am Kraftwerk auf der Karte stellst du ein, wer wie viel davon bekommt.'));
   const holders = () => store.map.kraftwerke.map((k) => store.world.kraftwerkOwner(k.id)?.id ?? '').join();
   let shownHolders = holders();
   const onRivals = () => {
@@ -626,15 +690,16 @@ export function auswertungWindow(ctx: Ctx): WindowContent {
         el('td', { class: 'num' }, formatHa(r.score.flaecheHa)),
         el('td', { class: 'num' }, String(r.score.maschinen)),
         el('td', { class: 'num' }, String(r.score.kraftwerke)),
+        el('td', { class: 'num' }, String(r.score.betriebe)),
         el('td', {}, r.away === null ? 'online' : `getrennt seit ${r.away} min`)));
     });
     body.replaceChildren(
       el('table', { class: 'auswertung' },
         el('thead', {}, el('tr', {},
           el('th', { class: 'num' }, 'Platz'), el('th', {}, 'Spieler'), el('th', {}, 'Hof'), el('th', { class: 'num' }, 'Vermögen'), el('th', { class: 'num' }, 'Geld'),
-          el('th', { class: 'num' }, 'Einnahmen gesamt'), el('th', { class: 'num' }, 'Fläche (ha)'), el('th', { class: 'num' }, 'Maschinen'), el('th', { class: 'num' }, 'Kraftwerke'), el('th', {}, 'Status'))),
+          el('th', { class: 'num' }, 'Einnahmen gesamt'), el('th', { class: 'num' }, 'Fläche (ha)'), el('th', { class: 'num' }, 'Maschinen'), el('th', { class: 'num' }, 'Kraftwerke'), el('th', { class: 'num' }, 'Betriebe'), el('th', {}, 'Status'))),
         tb),
-      el('p', { class: 'muted' }, 'Vermögen: Geld plus Wert von Maschinen, Kraftwerken, Brauerei, Lager und Saatgut. Wer 30 Minuten getrennt ist, scheidet aus.'));
+      el('p', { class: 'muted' }, 'Vermögen: Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Lager und Saatgut. Wer 30 Minuten getrennt ist, scheidet aus.'));
   };
   render();
   return { title: 'Auswertung', body, dispose: subs(store, [['rivals', render]]) };

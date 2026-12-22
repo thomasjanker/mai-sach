@@ -33,7 +33,7 @@ export function makeTestMap(): MapData {
       { id: 'gast2', kind: 'gaststaette', label: 'Gaststätte Zwei', name: 'Zwei', address: 'Wirtsweg 2', x: 150, y: 30, node: 1 },
     ],
     kraftwerke: [
-      { id: 'sol1', kind: 'solar', label: 'Solarfeld Eins', name: 'Solar Eins', kw: 10, start: true, x: 60, y: 60 },
+      { id: 'sol1', kind: 'solar', label: 'Solarfeld Eins', name: 'Solar Eins', kw: 10, x: 60, y: 60 },
       { id: 'sol2', kind: 'solar', label: 'Solarfeld Zwei', name: 'Solar Zwei', kw: 20, x: 300, y: 60 },
       { id: 'wind1', kind: 'wind', label: 'Windkraftwerk Eins', name: 'Wind Eins', kw: 20, x: 320, y: -60 },
     ],

@@ -50,8 +50,6 @@ export interface Kraftwerk {
   name: string;
   /** Spielleistung in kW (Spitzenleistung bei Solar, Nennleistung bei Wind). */
   kw: number;
-  /** Eines der kleinen Solarfelder, mit denen man starten kann. */
-  start?: boolean;
   x: number;
   y: number;
 }

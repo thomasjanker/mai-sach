@@ -34,10 +34,12 @@ export interface Job {
   reserved: number; // reservierte Menge: Saatgut (ha) oder Dünger (t)
   workTotal: number;
   workDone: number;
-  /** Transport: Kennung der Biogasanlage, zu der gefahren wird. */
+  /** Transport: Kennung des Abnehmers, zu dem gefahren wird. */
   target?: string;
-  /** Transport ab der Brauerei: Kennung der Brauerei, solange das Bier dort noch abgeholt wird. */
+  /** Transport ab einem eigenen Betrieb: dessen Kennung, solange die Ware dort noch abgeholt wird. */
   pickup?: string;
+  /** Transport: die beförderte Ware. */
+  good?: GoodId;
 }
 
 export type MachineStatus = 'bereit' | 'anfahrt' | 'arbeit' | 'rueckfahrt' | 'zurTankstelle' | 'tankt';
@@ -69,6 +71,7 @@ export interface MachineState {
   parkSlot: number;
   usage: Usage; // Auslastung der letzten Tage
   cargo: Stock; // Ladung des Anhängers in t (eine Sorte, bei der Rückfahrt von der Biogasanlage Dünger)
+  cargoFrom: string | null; // eigener Betrieb, aus dem die geladene Ware stammt
   deliverTo: string[]; // Abnehmer, die dieser Transporter beliefert; je Art abwechselnd
   lastDelivery: Partial<Record<BuyerKind, string>>; // je Art der zuletzt belieferte Abnehmer
   fuel: number; // Liter im Tank
@@ -97,6 +100,12 @@ export interface EnergyFlows {
   fedInIncome: number;
   /** Verlust beim Einspeichern */
   lost: number;
+  /** an Betriebe von Mitspielern verkauft */
+  sold: number;
+  soldIncome: number;
+  /** von Mitspielern gekauft */
+  bought: number;
+  boughtCost: number;
 }
 
 export interface EnergieState {
@@ -108,6 +117,13 @@ export interface EnergieState {
   /** Zugeteilter, noch nicht verbrauchter Strom je Abnehmer. */
   accounts: Record<string, number>;
   flows: { today: EnergyFlows; yesterday: EnergyFlows; total: EnergyFlows };
+}
+
+export interface BetriebState {
+  /** Bäckerei/Brauerei: fertiges Brot bzw. Bier, das auf den Kühllaster wartet; Gaststätte: Vorrat für die Gäste (t). */
+  stock: Partial<Record<GoodId, number>>;
+  /** Lieferungen und Strom von Mitspielern annehmen (sie werden dann bezahlt). */
+  open: boolean;
 }
 
 export interface GameState {
@@ -122,8 +138,8 @@ export interface GameState {
   ledger: Record<number, Partial<Record<LedgerKey, number>>>;
   overdrawnWarned: boolean;
   seeds: Record<CropId, number>;
-  storage: Stock; // Lager am Hof in t; das Bier lagert in der eigenen Brauerei
-  brauerei: { owned: boolean };
+  storage: Stock; // Lager am Hof in t: nur Ernten und Dünger; Brot und Bier lagern in den Betrieben
+  betriebe: Record<string, BetriebState>; // eigene Betriebe (Schlüssel: Abnehmer)
   energie: EnergieState;
   fields: Record<string, FieldState>; // jemals gepachtete Felder
   machines: MachineState[];

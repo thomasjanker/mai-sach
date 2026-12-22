@@ -75,15 +75,13 @@ export function harvestTonnes(def: FieldDef, fs: FieldState, day: number): numbe
   return def.areaHa * CROPS[fs.crop].yieldT * yieldFactor(fs, day) * fertilizerFactor(fs);
 }
 
-/** Erlös beim Ernten, Mähen oder Abholzen. Lagerwaren (Mais, Gerste, Weizen) bringen hier nichts: sie kommen ins Lager und werden beim Abnehmer bezahlt. */
+/** Erlös beim Ernten von Raps und beim Abholzen (Holz). Lagerwaren (Mais, Gerste, Weizen, Gras) bringen hier nichts: sie kommen ins Lager und werden beim Abnehmer bezahlt. */
 export function revenueFor(def: FieldDef, fs: FieldState, action: ActionId, day: number): number {
   switch (action) {
     case 'ernten': {
       if (!fs.crop || isGood(fs.crop)) return 0;
       return Math.round(harvestTonnes(def, fs, day) * (CROPS[fs.crop].pricePerT ?? 0));
     }
-    case 'maehen':
-      return Math.round(def.areaHa * GRAS.yieldT * GRAS.pricePerT);
     case 'abholzen':
       return Math.round(def.areaHa * WALD.yieldFm * WALD.pricePerFm);
     default:

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BRAUEREI, MP } from '../src/config/balance';
+import { BETRIEB_PRICE, MP, START_DAY } from '../src/config/balance';
+import { ledgerTotals } from '../src/core/ledger';
 import type { MapData } from '../src/core/mapTypes';
 import { makeTestMap } from '../src/core/testMap';
 import { World } from './world';
@@ -19,6 +20,11 @@ const join = (w: World, name: string, hof: string, now = 0) => {
   const r = w.join(name, hof, now);
   if (!r.ok) throw new Error(r.reason);
   return r.player;
+};
+
+/** Alle drücken „Start“: Die Runde läuft. */
+const start = (w: World) => {
+  for (const p of w.playerList()) w.setReady(p.id, true);
 };
 
 describe('Beitritt', () => {
@@ -62,10 +68,10 @@ describe('Besitz', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
-    a.state.money = BRAUEREI.price + 1e6;
-    b.state.money = BRAUEREI.price + 1e6;
-    expect(w.act(a.id, 1, 'buyBrauerei', [])).toEqual({ ok: true });
-    expect(w.act(b.id, 1, 'buyBrauerei', [])).toEqual({ ok: false, reason: 'Die Brauerei gehört Anna' });
+    a.state.money = BETRIEB_PRICE.brauerei + 1e6;
+    b.state.money = BETRIEB_PRICE.brauerei + 1e6;
+    expect(w.act(a.id, 1, 'buyBetrieb', ['brau'])).toEqual({ ok: true });
+    expect(w.act(b.id, 1, 'buyBetrieb', ['brau'])).toEqual({ ok: false, reason: 'Brauerei Test gehört Anna' });
     expect(w.act(a.id, 2, 'buyKraftwerk', ['wind1'])).toEqual({ ok: true });
     expect(w.act(b.id, 2, 'buyKraftwerk', ['wind1'])).toEqual({ ok: false, reason: 'Das Kraftwerk gehört Anna' });
   });
@@ -80,12 +86,12 @@ describe('Besitz', () => {
     expect(w.lobby(null).players.map((p) => p.hofId)).toEqual(['zweidorf']);
     expect(w.join('Carl', 'testdorf', 0).ok).toBe(true);
   });
-  it('Startkraftwerk und Startfelder eines Mitspielers werden nicht doppelt vergeben', () => {
+  it('Startfelder eines Mitspielers werden nicht doppelt vergeben, Kraftwerke hat am Start niemand', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
-    expect(Object.keys(a.state.energie.plants)).toEqual(['sol1']);
-    expect(b.state.energie.plants['sol1']).toBeUndefined();
+    expect(a.state.energie.plants).toEqual({});
+    expect(b.state.energie.plants).toEqual({});
     expect(b.state.fields).toEqual({}); // a2 gehört schon Anna
     expect(a.state.fields['a2']?.owned).toBe(true);
   });
@@ -113,24 +119,22 @@ describe('Verbindung', () => {
   it('Lobby kennt Rückkehrer und abgelaufene Marken', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
-    expect(w.lobby(a.token).resume).toEqual({ name: 'Anna', hofId: 'testdorf' });
+    expect(w.lobby(a.token).resume).toEqual({ name: 'Anna', hofId: 'testdorf', ready: false, online: true });
     expect(w.lobby('unbekannt').expired).toBe(true);
     expect(w.lobby(null).expired).toBe(false);
   });
 });
 
 describe('Uhr', () => {
-  it('alle Spieler im Gleichschritt, Neue steigen am aktuellen Tag ein', () => {
+  it('alle Spieler im Gleichschritt', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
+    start(w);
     for (let i = 0; i < 100; i++) w.tick(0.1);
     expect(b.state.day).toBe(a.state.day);
     expect(b.state.dayFrac).toBe(a.state.dayFrac);
     expect(a.state.dayFrac).toBeGreaterThan(0);
-    const c = join(w, 'Carl', 'dreidorf');
-    expect(c.state.day).toBe(w.day);
-    expect(c.state.dayFrac).toBe(w.dayFrac);
   });
 });
 
@@ -157,6 +161,7 @@ describe('Aktionen und Übertragung', () => {
     expect(snap.you.machines.every((m: { path: number[] }) => m.path.length === 0)).toBe(true);
     expect(snap.rivals[0].score.vermoegen).toBeGreaterThan(0);
     expect(snap.rivals[0].name).toBe('Bernd');
+    expect(snap.rivals[0].betriebe).toEqual([]);
     expect(JSON.parse(w.snapshotJson(b.id)).ack).toBe(7);
   });
 });
@@ -169,6 +174,7 @@ describe('Speichern', () => {
     b.state.money = 1e6;
     w.act(b.id, 1, 'leaseField', ['w1']);
     a.state.money = 12345;
+    start(w);
     for (let i = 0; i < 700; i++) w.tick(0.1);
     const data = JSON.parse(JSON.stringify(w.serialize()));
     const w2 = World.load(mapWithHoefe(), data, { speed: 40, now: 999 });
@@ -177,9 +183,137 @@ describe('Speichern', () => {
     expect(a2.name).toBe('Anna');
     expect(a2.state.money).toBe(a.state.money);
     expect(w2.day).toBe(w.day);
+    expect(w2.phase).toBe('laeuft');
+    expect(a2.ready).toBe(true);
     expect(a2.state.speed).toBe(40);
     expect(a2.lastSeen).toBe(999);
     expect(a2.connected).toBe(false);
     expect(w2.act(a2.id, 1, 'leaseField', ['w1'])).toEqual({ ok: false, reason: 'Gepachtet von Bernd' });
+  });
+  it('ein Speicherstand der alten Version wird verworfen', () => {
+    const w = newWorld();
+    join(w, 'Anna', 'testdorf');
+    const old = { ...w.serialize(), version: 1 } as never;
+    const w2 = World.load(mapWithHoefe(), old, { speed: 4, now: 0 });
+    expect(w2.playerList()).toEqual([]);
+    expect(w2.phase).toBe('warten');
+  });
+});
+
+describe('Warteraum und Rundenende', () => {
+  it('die Zeit steht, bis alle „Start“ gedrückt haben; danach kommt niemand mehr dazu', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    const b = join(w, 'Bernd', 'zweidorf');
+    expect(w.lobby(null).phase).toBe('warten');
+    w.tick(1);
+    expect(a.state.dayFrac).toBe(0);
+    expect(w.setReady(a.id, true)).toBe(false);
+    expect(w.lobby(null).players.map((p) => p.ready)).toEqual([true, false]);
+    expect(w.setReady(b.id, true)).toBe(true);
+    expect(w.phase).toBe('laeuft');
+    expect(w.join('Carl', 'dreidorf', 0)).toEqual({ ok: false, reason: 'Gerade läuft eine Runde. Neue Spieler können erst mitspielen, wenn sie beendet ist.' });
+  });
+
+  it('geht der Letzte, der noch nicht bereit war, beginnt die Runde; gehen alle, wartet die nächste', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    const b = join(w, 'Bernd', 'zweidorf');
+    w.setReady(a.id, true);
+    w.remove(b.id);
+    expect(w.phase).toBe('laeuft');
+    w.tick(0.25);
+    w.remove(a.id);
+    expect(w.phase).toBe('warten');
+    expect(w.dayFrac).toBe(0);
+  });
+
+  it('„für alle beenden“: Wertung nach Vermögen, dann eine leere Welt im Warteraum', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    const b = join(w, 'Bernd', 'zweidorf');
+    expect(w.endAll(a.id)).toBeNull();
+    start(w);
+    b.state.money += 1e6;
+    for (let i = 0; i < 100; i++) w.tick(0.1);
+    const r = w.endAll(a.id)!;
+    expect(r.by).toBe('Anna');
+    expect(r.ranking.map((x) => [x.name, x.hof])).toEqual([['Bernd', 'Zweidorf'], ['Anna', 'Testdorf']]);
+    expect(r.ranking[0]!.vermoegen).toBeGreaterThan(r.ranking[1]!.vermoegen);
+    expect(w.playerList()).toEqual([]);
+    expect(w.phase).toBe('warten');
+    expect(w.day).toBe(START_DAY);
+  });
+});
+
+describe('Geschäfte zwischen Mitspielern', () => {
+  const two = () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    const b = join(w, 'Bernd', 'zweidorf');
+    a.state.money = 1e6;
+    b.state.money = 1e6;
+    return { w, a, b };
+  };
+  const trailer = (p: { state: { machines: { id: string; status: string }[] } }) => p.state.machines.find((m) => m.id === 'm3')!;
+  const driveHome = (w: World, p: Parameters<typeof trailer>[0]) => {
+    for (let i = 0; i < 4000 && trailer(p).status !== 'bereit'; i++) w.tick(0.1);
+    expect(trailer(p).status).toBe('bereit');
+  };
+
+  it('Weizen in die Bäckerei der Mitspielerin: sie bezahlt und bekommt das Brot', () => {
+    const { w, a, b } = two();
+    w.act(a.id, 1, 'buyBetrieb', ['back1']);
+    start(w);
+    const annaBefore = a.state.money;
+    const berndBefore = b.state.money;
+    b.state.storage.weizen = 6;
+    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1']]);
+    expect(w.act(b.id, 2, 'startTransport', ['m3'])).toEqual({ ok: true });
+    driveHome(w, b);
+    expect(b.state.money - berndBefore).toBeCloseTo(1560, 6);
+    expect(ledgerTotals(b.state).weizen).toBeCloseTo(1560, 6);
+    expect(ledgerTotals(a.state).wareneinkauf).toBeCloseTo(-1560, 6);
+    expect(a.state.money - annaBefore).toBeCloseTo(-1560 - 6 * 120 * 0.3, 6); // Ware und Netzstrom
+    expect(a.state.betriebe['back1']!.stock.brot).toBeCloseTo(7.8, 6);
+    expect(a.state.mail[0]!.text).toMatch(/^Bernd hat 6,0 t Weizen an deine Bäckerei Eins geliefert/);
+  });
+
+  it('abgeschaltete Annahme: der Betrieb wird übersprungen', () => {
+    const { w, a, b } = two();
+    w.act(a.id, 1, 'buyBetrieb', ['back1']);
+    w.act(a.id, 2, 'setBetriebOpen', ['back1', false]);
+    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1', 'back2']]);
+    expect(b.store.nextDeliveryTarget(b.state.machines.find((m) => m.id === 'm3')!, 'weizen')!.id).toBe('back2');
+  });
+
+  it('während der Fahrt abgeschaltet: die Ladung kommt zurück, niemand zahlt', () => {
+    const { w, a, b } = two();
+    w.act(a.id, 1, 'buyBetrieb', ['back1']);
+    start(w);
+    const annaBefore = a.state.money;
+    const berndBefore = b.state.money;
+    b.state.storage.weizen = 1.5; // zu wenig für die Automatik
+    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1']]);
+    w.act(b.id, 2, 'startTransport', ['m3']);
+    w.act(a.id, 2, 'setBetriebOpen', ['back1', false]);
+    driveHome(w, b);
+    expect(b.state.storage.weizen).toBeCloseTo(1.5, 6);
+    expect(b.state.money).toBe(berndBefore);
+    expect(a.state.money).toBe(annaBefore);
+    expect(b.state.mail[0]!.text).toContain('Die Ladung kommt zurück');
+  });
+
+  it('Strom an die Bäckerei eines Mitspielers wird verkauft und bezahlt', () => {
+    const { w, a, b } = two();
+    w.act(b.id, 1, 'buyBetrieb', ['back1']);
+    w.act(a.id, 1, 'buyKraftwerk', ['sol1']);
+    expect(w.act(a.id, 2, 'setShare', ['sol1', 'back1', 100])).toEqual({ ok: true });
+    start(w);
+    for (let i = 0; i < 30; i++) w.tick(0.1); // ein Tageswechsel
+    const cost = -ledgerTotals(b.state).stromeinkauf;
+    expect(b.state.energie.accounts['back1']).toBeGreaterThan(0);
+    expect(cost).toBeGreaterThan(0);
+    expect(ledgerTotals(a.state).stromverkauf).toBeCloseTo(cost, 6);
   });
 });

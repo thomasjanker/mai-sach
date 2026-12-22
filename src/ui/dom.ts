@@ -22,6 +22,13 @@ export function append(parent: Node, children: Child[]): void {
   }
 }
 
+const NS = 'http://www.w3.org/2000/svg';
+export function svgNode<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+
 let clickHook: () => void = () => {};
 export const setClickHook = (fn: () => void): void => {
   clickHook = fn;

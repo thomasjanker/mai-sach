@@ -1,24 +1,20 @@
-import { ENERGIE, DAYS_PER_MONTH, type EnergieBuyerKind } from '../config/balance';
+import { ENERGIE, DAYS_PER_MONTH } from '../config/balance';
 import { monthOf } from './clock';
 import type { Abnehmer, Kraftwerk, MapData } from './mapTypes';
 import type { GameStore } from './store';
 import type { EnergieState, EnergyFlows } from './types';
 
-export const emptyFlows = (): EnergyFlows => ({ produced: 0, direct: 0, fromStore: 0, fromGrid: 0, gridCost: 0, fedIn: 0, fedInIncome: 0, lost: 0 });
+export const emptyFlows = (): EnergyFlows => ({
+  produced: 0, direct: 0, fromStore: 0, fromGrid: 0, gridCost: 0, fedIn: 0, fedInIncome: 0, lost: 0, sold: 0, soldIncome: 0, bought: 0, boughtCost: 0,
+});
 
-/** Neuer Spielstand: ein kleines Solarfeld in der Nähe des Hofs gehört dir (ein von Mitspielern vergebenes zählt nicht). */
-export function newEnergie(map: MapData, hof: { x: number; y: number }, takenPlants: ReadonlySet<string> = new Set()): EnergieState {
-  const starters = map.kraftwerke.filter((k) => k.start);
-  const pool = (starters.length ? starters : map.kraftwerke.filter((k) => k.kind === 'solar')).filter((k) => !takenPlants.has(k.id));
-  const first = [...pool].sort((a, b) => Math.hypot(a.x - hof.x, a.y - hof.y) - Math.hypot(b.x - hof.x, b.y - hof.y))[0];
-  return {
-    plants: first ? { [first.id]: { shares: {} } } : {},
-    stored: 0, modules: 0, accounts: {},
-    flows: { today: emptyFlows(), yesterday: emptyFlows(), total: emptyFlows() },
-  };
-}
+/** Neuer Spielstand: noch ohne Kraftwerk. */
+export const newEnergie = (): EnergieState => ({
+  plants: {}, stored: 0, modules: 0, accounts: {},
+  flows: { today: emptyFlows(), yesterday: emptyFlows(), total: emptyFlows() },
+});
 
-/** Abnehmer, die für ihre Verarbeitung Strom brauchen: Bäckereien (Brot) und die Brauerei (Bier). */
+/** Betriebe, die für ihre Verarbeitung Strom brauchen: Bäckereien (Brot) und die Brauerei (Bier). */
 export const needsPower = (b: Abnehmer): boolean => b.kind === 'baeckerei' || b.kind === 'brauerei';
 export const consumersOf = (map: Pick<MapData, 'abnehmer'>): Abnehmer[] => map.abnehmer.filter(needsPower);
 
@@ -51,8 +47,8 @@ function book(e: EnergieState, d: Partial<EnergyFlows>): void {
 }
 
 /**
- * Tageswechsel: Die Kraftwerke erzeugen Strom. Der zugeteilte Anteil geht verlustfrei an den Abnehmer (bis zur Obergrenze),
- * der Rest ins Stromlager (mit Verlust); was dort nicht mehr hineinpasst, wird eingespeist.
+ * Tageswechsel: Die Kraftwerke erzeugen Strom. Der zugeteilte Anteil geht verlustfrei an den eigenen Betrieb (bis zur Obergrenze)
+ * oder wird an den Betrieb eines Mitspielers verkauft, der Rest geht ins Stromlager (mit Verlust); was dort nicht mehr hineinpasst, wird eingespeist.
  */
 export function runEnergyDay(store: GameStore, day: number): void {
   const st = store.state;
@@ -61,6 +57,7 @@ export function runEnergyDay(store: GameStore, day: number): void {
   e.flows.today = emptyFlows();
   const cap = storeCapacity(e);
   let toStore = 0;
+  let sold = 0;
   for (const k of store.map.kraftwerke) {
     const plant = e.plants[k.id];
     if (!plant) continue;
@@ -69,10 +66,16 @@ export function runEnergyDay(store: GameStore, day: number): void {
     let rest = prod;
     for (const [cid, pct] of Object.entries(plant.shares)) {
       const part = (prod * pct) / 100;
-      const acc = e.accounts[cid] ?? 0;
-      const take = Math.min(part, Math.max(0, ENERGIE.accountCapKwh - acc));
-      e.accounts[cid] = acc + take;
-      rest -= take;
+      if (st.betriebe[cid]) {
+        const acc = e.accounts[cid] ?? 0;
+        const take = Math.min(part, Math.max(0, ENERGIE.accountCapKwh - acc));
+        e.accounts[cid] = acc + take;
+        rest -= take;
+      } else {
+        const take = store.world.sellPower(cid, part);
+        rest -= take;
+        sold += take;
+      }
     }
     toStore += rest;
   }
@@ -89,9 +92,52 @@ export function runEnergyDay(store: GameStore, day: number): void {
     st.money += income;
     st.totalRevenue += income;
     store.record('einspeisung', income);
+  }
+  const soldIncome = sold * ENERGIE.salePricePerKwh;
+  if (soldIncome > 0) {
+    st.money += soldIncome;
+    st.totalRevenue += soldIncome;
+    store.record('stromverkauf', soldIncome);
+    book(e, { sold, soldIncome });
+  }
+  if (income + soldIncome > 0) store.emit('money');
+  store.emit('energy');
+}
+
+/** Strom aus der eigenen Biogasanlage: ohne Verlust ins Stromlager; was nicht hineinpasst, wird eingespeist. */
+export function addBiogasPower(store: GameStore, kwh: number): { fedIn: number; income: number } {
+  const st = store.state;
+  const e = st.energie;
+  const room = Math.max(0, storeCapacity(e) - e.stored);
+  e.stored += Math.min(kwh, room);
+  const fedIn = Math.max(0, kwh - room);
+  const income = fedIn * ENERGIE.feedInPricePerKwh;
+  book(e, { produced: kwh, fedIn, fedInIncome: income });
+  if (income > 0) {
+    st.money += income;
+    st.totalRevenue += income;
+    store.record('einspeisung', income);
     store.emit('money');
   }
   store.emit('energy');
+  return { fedIn, income };
+}
+
+/** Strom von einem Mitspieler für den eigenen Betrieb: bis zur Obergrenze abnehmen und bezahlen; liefert die angenommenen kWh. */
+export function receivePower(store: GameStore, consumerId: string, kwh: number): number {
+  const st = store.state;
+  const e = st.energie;
+  const acc = e.accounts[consumerId] ?? 0;
+  const take = Math.min(kwh, Math.max(0, ENERGIE.accountCapKwh - acc));
+  if (take <= 0) return 0;
+  e.accounts[consumerId] = acc + take;
+  const cost = take * ENERGIE.salePricePerKwh;
+  st.money -= cost;
+  store.record('stromeinkauf', -cost);
+  book(e, { bought: take, boughtCost: cost });
+  store.emit('money');
+  store.emit('energy');
+  return take;
 }
 
 export interface PowerUse { kwh: number; direct: number; fromStore: number; fromGrid: number; cost: number }
@@ -117,9 +163,4 @@ export function usePower(store: GameStore, consumerId: string, kwh: number): Pow
   book(e, { direct, fromStore, fromGrid: need, gridCost: cost });
   store.emit('energy');
   return { kwh, direct, fromStore, fromGrid: need, cost };
-}
-
-/** Strombedarf einer Lieferung in kWh; 0 für Abnehmer ohne Verarbeitung. */
-export function powerNeed(b: Abnehmer, tonnes: number): number {
-  return needsPower(b) ? tonnes * ENERGIE.kwhPerT[b.kind as EnergieBuyerKind] : 0;
 }

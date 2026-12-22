@@ -1,6 +1,7 @@
 import type { FieldsEvent, GameStore } from '../core/store';
 import type { GameState } from '../core/types';
 import type { RivalIndex } from '../core/world';
+import { formatEuro } from '../core/format';
 import { button, el } from '../ui/dom';
 import { ACTION_OPS, type ClientMsg, type LobbyMsg, type ServerMsg } from './protocol';
 import { savePrefs, type Prefs } from './prefs';
@@ -121,7 +122,7 @@ export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connect
       fields: new Map(Object.entries(s.fields).map(([id, fs]) => [id, sig(fs)])),
       owned: new Set(Object.entries(s.fields).filter(([, fs]) => fs.owned).map(([id]) => id)),
       energie: sig(s.energie),
-      storage: sig(s.storage) + s.brauerei.owned,
+      storage: sig(s.storage) + sig(s.betriebe),
       seeds: sig(s.seeds),
       mail: `${s.nextMailId}/${store.unreadCount()}`,
       rivalFields: rivalFieldIds(),
@@ -145,7 +146,7 @@ export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connect
     if (s.day !== before.day) store.emit('day');
     if (ids.size) store.emit('fields', { ids: [...ids], ownership } satisfies FieldsEvent);
     if (sig(s.energie) !== before.energie) store.emit('energy');
-    if (sig(s.storage) + s.brauerei.owned !== before.storage) store.emit('storage');
+    if (sig(s.storage) + sig(s.betriebe) !== before.storage) store.emit('storage');
     if (sig(s.seeds) !== before.seeds) store.emit('seeds');
     if (`${s.nextMailId}/${store.unreadCount()}` !== before.mail) store.emit('mail');
     store.emit('money');
@@ -154,16 +155,17 @@ export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connect
     const sel = store.selection;
     if (sel?.type === 'machine' && !s.machines.some((m) => m.id === sel.id)) store.select(null);
   });
-
-  watchConnection(conn, prefs);
 }
 
-/** Overlay bei Verbindungsabbruch: alle 2 s neu verbinden, Rückkehr in den eigenen Hof oder Hinweis zum Ausscheiden. */
-function watchConnection(conn: Connection, prefs: Prefs): void {
+/**
+ * Overlay für angemeldete Spieler: bei Verbindungsabbruch alle 2 s neu verbinden (Rückkehr in den eigenen Hof oder Hinweis zum Ausscheiden),
+ * und die Schlusswertung, wenn jemand das Spiel für alle beendet.
+ */
+export function watchConnection(conn: Connection, prefs: Prefs): void {
   let overlay: HTMLElement | null = null;
   let final = false;
 
-  const show = (text: string, action?: { label: string; run: () => void }) => {
+  const show = (text: string | Node, action?: { label: string; run: () => void }) => {
     overlay?.remove();
     overlay = el('div', { id: 'netstate' }, el('div', { class: 'panel card' }, el('div', {}, text), action ? button(action.label, action.run, { class: 'primary' }) : null));
     (document.getElementById('ui') ?? document.body).appendChild(overlay);
@@ -172,10 +174,26 @@ function watchConnection(conn: Connection, prefs: Prefs): void {
     overlay?.remove();
     overlay = null;
   };
+  const restart = () => {
+    prefs.token = null;
+    savePrefs(prefs);
+    location.reload();
+  };
 
   conn.on('kicked', (m) => {
     final = true;
     show(m.reason, { label: 'Neu laden', run: () => location.reload() });
+  });
+
+  conn.on('ended', (m) => {
+    final = true;
+    const headline = m.by === prefs.name ? 'Du hast das Spiel für alle beendet.' : `${m.by} hat das Spiel für alle beendet.`;
+    show(el('div', {},
+      el('div', {}, headline),
+      el('table', {},
+        el('tr', {}, el('th', {}, 'Platz'), el('th', {}, 'Spieler'), el('th', {}, 'Hof'), el('th', {}, 'Vermögen')),
+        ...m.ranking.map((r, i) => el('tr', {}, el('td', {}, `${i + 1}.`), el('td', {}, r.name), el('td', {}, r.hof), el('td', { class: 'num' }, formatEuro(r.vermoegen)))))),
+    { label: 'Neue Runde', run: restart });
   });
 
   const retry = async (): Promise<void> => {
@@ -193,14 +211,7 @@ function watchConnection(conn: Connection, prefs: Prefs): void {
       hide();
     } else {
       final = true;
-      show('Du warst länger als 30 Minuten weg. Dein Hof ist wieder frei.', {
-        label: 'Neu starten',
-        run: () => {
-          prefs.token = null;
-          savePrefs(prefs);
-          location.reload();
-        },
-      });
+      show('Dein Hof ist wieder frei: Die Runde wurde beendet oder du warst länger als 30 Minuten weg.', { label: 'Neu starten', run: restart });
     }
   };
 

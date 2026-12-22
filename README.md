@@ -16,21 +16,31 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 ## Spielprinzip
 
 - **Hof wählen:** Beim Beitritt gibst du deinen Namen ein und suchst dir einen freien von 18 Höfen aus, je Dorf und Weiler einer, mit Liste und Übersichtskarte (vergebene Höfe sind gesperrt). Jeder Hof hat zwei Startäcker in der Nähe.
+- **Warteraum:** Danach listet ein Startbildschirm live alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben; während einer laufenden Runde kann niemand neu dazukommen.
 - **Felder pachten:** Im Rathaus (Knopf im Menü oder Symbol auf der Karte in Maisach) findest du rund 450 große Felder der Gemeinde: Acker (ocker), Wiese (hellgrün) und Wald (dunkelgrün). Ein Feld endet an Straßen, Gewässern und Bahn oder dort, wo eine andere Art beginnt; benachbarte Flurstücke gleicher Art sind zusammengefasst, nur Feldwege trennen nicht. Die Pacht läuft unbefristet, die Jahrespacht wird jährlich abgebucht. Gekündigt wird zum Ende des Pachtjahres.
 - **Säen und ernten:** Saatgut kaufen, zur Aussaatzeit säen, bis zur Erntereife warten und rechtzeitig ernten. Überreife Frucht bringt weniger Ertrag. Wiesen werden gemäht, Wald wird abgeholzt.
 - **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
 - **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für Äcker legst du in einem Kuchendiagramm nach Monaten fest, was gesät wird (Fruchtwechsel). Ein geplanter Monat belegt das Feld gleich bis zur Ernte. Optional gilt der Plan über drei Jahre (Fruchtfolge), jedes Jahr mit eigenem Anbau, reihum wiederholt.
-- **Lager und Abnehmer:** Mais, Gerste und Weizen bringen beim Ernten kein Geld, sie kommen ins Lager am Hof (je eine eigene Anzeige). Bezahlt wird erst beim Abnehmer: Mais an einer der beiden Biogasanlagen (Zötzelhofen, Frauenberg, dazu gibt es Dünger zum Mitnehmen, begrenzt je Anlieferung), Gerste in der Brauerei Maisach, Weizen in einer der sechs Bäckereien der Gemeinde. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Welche Abnehmer er beliefert, stellst du ein, bei mehreren einer Art fährt er abwechselnd.
-- **Eigene Brauerei:** Mit genug Geld kaufst du die Brauerei Maisach (250.000 €, Kühllaster inklusive). Gerste, die du dort ablieferst, wird zu Bier (3 t Bier je t Gerste), das der Kühllaster von selbst in der Brauerei abholt und zu den 15 Gaststätten der Gemeinde bringt (450 € je t).
-- **Energie:** Links oben schaltest du das Menü zwischen „Bauernhofverwaltung“ und „Energie“ um. Bäckereien und Brauerei brauchen Strom für Brot und Bier (120 bzw. 200 kWh je t). Zum Start gehört dir ein kleines Solarfeld bei deinem Hof; weitere Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, sehr teuer ist der Wind. Am Kraftwerk stellst du ein, wer wie viel Strom bekommt; der Rest geht ins Stromlager (erweiterbar, mit Verlust). Fehlender Strom kommt zu 30 ct je kWh aus dem Netz, Überschuss wird für 8 ct eingespeist.
+- **Lager und Abnehmer:** Mais, Gras, Gerste und Weizen bringen beim Ernten und Mähen kein Geld, sie kommen ins Lager am Hof. Bezahlt wird erst beim Abnehmer, zu festen Preisen je Tonne: Mais (200 €) und Gras (150 €) an einer Biogasanlage (dazu gibt es Dünger zum Mitnehmen, begrenzt je Anlieferung), Gerste (240 €) in der Brauerei Maisach, Weizen (260 €) in einer Bäckerei. Raps (450 € je t) und Holz (60 € je fm) werden gleich beim Ernten verkauft. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Welche Abnehmer er beliefert, stellst du ein, bei mehreren einer Art fährt er abwechselnd.
+- **Eigene Betriebe:** Biogasanlagen (60.000 €), Bäckereien (80.000 €), die Brauerei (250.000 €, Kühllaster inklusive) und Gaststätten (40.000 €) lassen sich kaufen, im Rathaus unter „Betriebe“ oder auf der Karte. Im eigenen Betrieb bringt die Lieferung kein Geld, sondern wird verarbeitet; Geld gibt es erst, wenn das Produkt verkauft ist. Gehört ein Betrieb einem Mitspieler, bezahlt er deine Lieferung; die Annahme kann er abschalten. An Betrieben ohne Besitzer zahlt die Gemeinde.
+
+  | Kette | Verarbeitung | Verkauf |
+  | --- | --- | --- |
+  | Mais, Gras → Biogasanlage | 1 t Mais → 1.000 kWh, 1 t Gras → 600 kWh, je t 0,5 t Dünger | Strom ins Stromlager |
+  | Weizen → Bäckerei → Gaststätte | 1 t Weizen → 1,3 t Brot (120 kWh) | Gaststätte 400 €/t, Gäste der eigenen 800 €/t (bis 0,3 t je Tag) |
+  | Gerste → Brauerei → Gaststätte | 1 t Gerste → 3 t Bier (200 kWh) | Gaststätte 450 €/t, Gäste der eigenen 900 €/t (bis 0,4 t je Tag) |
+
+  Brot und Bier holt der Kühllaster von selbst im eigenen Betrieb ab und bringt sie zu den Gaststätten.
+- **Energie:** Links oben schaltest du das Menü zwischen „Bauernhofverwaltung“ und „Energie“ um. Eigene Bäckereien und die eigene Brauerei brauchen Strom. Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, sehr teuer ist der Wind; zum Start gehört dir keines. Am Kraftwerk stellst du ein, wer wie viel Strom bekommt, auch Betriebe von Mitspielern (20 ct je kWh); der Rest geht ins Stromlager (erweiterbar, mit Verlust). Fehlender Strom kommt zu 30 ct je kWh aus dem Netz, Überschuss wird für 8 ct eingespeist.
 - **Düngen:** Dünger aus dem Lager bringt den Ertrag eines wachsenden Ackers um 25 % nach oben. Der zugeordnete Traktor mit Anhänger düngt von selbst.
-- **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt Mais und Dünger am Hof.
+- **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt Ernten und Dünger am Hof und die Vorräte in deinen Betrieben.
 - **Saatgut:** Der Vorrat steht im Menü. Der Knopf „Saatgut“ blinkt, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
-- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Frucht, Gras, Holz) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen) je Spieljahr.
-- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Ein Feld, die Brauerei und jedes Kraftwerk gehören immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken und Brauerei sowie Wert von Lager und Saatgut), die Kopfzeile nennt den besten Konkurrenten.
+- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Strom) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Strom) je Spieljahr.
+- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Jedes Feld, jeder Betrieb und jedes Kraftwerk gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken und Betrieben sowie Wert der Lager und des Saatguts), die Kopfzeile nennt den besten Konkurrenten.
+- **Runde beenden:** Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ (zweifach bestätigt) die Runde beenden. Alle sehen, wer das war, und die Schlusswertung; danach beginnt eine neue Runde im Warteraum.
 - **Zeit:** Feste Geschwindigkeit 4× (1 Spieltag = 2,5 Sekunden), keine Pause. Ist kein Spieler verbunden, steht die Welt still.
-- **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Brauerei und Kraftwerke werden frei, und wer zurückkommt, fängt neu an. Wer nur kurz getrennt ist, setzt nach dem Wiederverbinden im eigenen Hof fort. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
+- **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe und Kraftwerke werden frei, und wer zurückkommt, fängt neu an. Wer nur kurz getrennt ist, setzt nach dem Wiederverbinden im eigenen Hof fort. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
 
 ## Steuerung
 
@@ -39,7 +49,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 | Karte verschieben | Ziehen mit linker Maustaste, Pfeiltasten oder W A S D |
 | Zoomen | Mausrad, `+` / `−` oder die Knöpfe unten links |
 | Maschine einem Feld zuordnen | Maschine anklicken, dann ein eigenes Feld anklicken, „Dauerhaft zuordnen“ |
-| Abnehmer ansehen | Biogasanlage, Brauerei oder Bäckerei auf der Karte anklicken |
+| Betrieb ansehen oder kaufen | Biogasanlage, Brauerei, Bäckerei oder Gaststätte auf der Karte anklicken |
 | Strom verteilen, Kraftwerk kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken (Menü „Energie“) |
 | Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Lieferziele des Anhängers | Traktor anklicken, rechts die Anlagen abhaken (mehrere: abwechselnd) |
@@ -72,7 +82,7 @@ Voraussetzung ist Node.js 22 oder neuer. Zum Entwickeln laufen `npm run dev` und
 ### Aufbau
 
 ```
-src/core/      Spielkern ohne Browserbezug: Zeit, Felder, Simulation, Automatik, Anbauplan, Tank, Lager und Transport, Energie, Vermögen
+src/core/      Spielkern ohne Browserbezug: Zeit, Felder, Simulation, Automatik, Anbauplan, Tank, Lager und Transport, Betriebe, Energie, Vermögen
 src/net/       Protokoll, Verbindung zum Server, Browser-Einstellungen
 server/        Mehrspieler-Server: Welt, Spieler, Speichern (data/server/world.json), statische Dateien
 deploy/        systemd-Dienst und Ausroll-Skript

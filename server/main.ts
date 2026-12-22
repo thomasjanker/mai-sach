@@ -31,6 +31,7 @@ const MIME: Record<string, string> = {
 
 const map = JSON.parse(readFileSync(join(ROOT, 'public/map/maisach.json'), 'utf8')) as MapData;
 const saved = existsSync(WORLD_FILE) ? (JSON.parse(readFileSync(WORLD_FILE, 'utf8')) as SavedWorld) : null;
+if (saved && saved.version !== 2) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
 const world = World.load(map, saved, { speed: SPEED, now: Date.now() });
 
 function saveWorld(): void {
@@ -68,19 +69,20 @@ const http = createServer((req, res) => {
 });
 
 // ---------- WebSocket ----------
-interface Sock { ws: WebSocket; playerId: string | null; token: string | null }
+interface Sock { ws: WebSocket; greeted: boolean; playerId: string | null; token: string | null }
 const socks = new Set<Sock>();
 const wss = new WebSocketServer({ server: http, path: '/ws', perMessageDeflate: true });
 
 const send = (s: Sock, msg: ServerMsg): void => {
   if (s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify(msg));
 };
-const lobbyToUnbound = (): void => {
-  for (const s of socks) if (!s.playerId) send(s, world.lobby(s.token));
+/** Lobby-Stand an alle; erst nach dem „hello“, sonst wüsste der Client nicht, dass sein Spielstand noch da ist. */
+const broadcastLobby = (): void => {
+  for (const s of socks) if (s.greeted) send(s, world.lobby(s.token));
 };
 
 wss.on('connection', (ws) => {
-  const sock: Sock = { ws, playerId: null, token: null };
+  const sock: Sock = { ws, greeted: false, playerId: null, token: null };
   socks.add(sock);
 
   ws.on('message', (raw) => {
@@ -95,6 +97,7 @@ wss.on('connection', (ws) => {
       case 'hello': {
         const token = typeof msg.token === 'string' ? msg.token : null;
         sock.token = token;
+        sock.greeted = true;
         const p = token ? world.byToken(token) : undefined;
         if (p) {
           for (const other of socks) {
@@ -107,7 +110,7 @@ wss.on('connection', (ws) => {
           sock.playerId = p.id;
           world.setConnected(p.id, true, Date.now());
         }
-        send(sock, world.lobby(token));
+        broadcastLobby();
         break;
       }
       case 'join': {
@@ -118,7 +121,7 @@ wss.on('connection', (ws) => {
           sock.token = r.player.token;
           console.log(`Beitritt: ${r.player.name} (${r.player.state.hofId})`);
           send(sock, { t: 'joined', token: r.player.token, playerId: r.player.id });
-          lobbyToUnbound();
+          broadcastLobby();
         } else {
           send(sock, { t: 'error', reason: r.reason });
           send(sock, world.lobby(sock.token));
@@ -129,6 +132,26 @@ wss.on('connection', (ws) => {
         if (!sock.playerId) return;
         const result = world.act(sock.playerId, Number(msg.seq) || 0, msg.op, msg.args);
         send(sock, { t: 'res', seq: Number(msg.seq) || 0, result });
+        break;
+      }
+      case 'ready': {
+        if (!sock.playerId) return;
+        if (world.setReady(sock.playerId, msg.ready === true)) console.log('Runde gestartet');
+        broadcastLobby();
+        break;
+      }
+      case 'endAll': {
+        const r = sock.playerId ? world.endAll(sock.playerId) : null;
+        if (!r) return;
+        for (const s of socks) {
+          if (!s.playerId) continue;
+          send(s, { t: 'ended', ...r });
+          s.playerId = null;
+          s.token = null;
+        }
+        console.log(`Runde beendet von ${r.by}`);
+        saveWorld();
+        broadcastLobby();
         break;
       }
       case 'leave': {
@@ -143,7 +166,7 @@ wss.on('connection', (ws) => {
             send(s, { t: 'kicked', reason: 'Du hast das Spiel verlassen.' });
           }
         }
-        lobbyToUnbound();
+        broadcastLobby();
         break;
       }
     }
@@ -152,6 +175,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     socks.delete(sock);
     if (sock.playerId) world.setConnected(sock.playerId, false, Date.now());
+    broadcastLobby();
   });
   ws.on('error', () => ws.terminate());
 });
@@ -166,12 +190,13 @@ setInterval(() => {
 }, MP.tickMs);
 
 setInterval(() => {
+  if (world.phase !== 'laeuft') return;
   for (const s of socks) if (s.playerId) s.ws.send(world.snapshotJson(s.playerId));
 }, MP.snapshotMs);
 
 setInterval(() => {
   for (const name of world.expire(Date.now())) console.log(`Ausgeschieden (${MP.idleMinutes} min getrennt): ${name}`);
-  lobbyToUnbound();
+  broadcastLobby();
 }, 60_000);
 
 setInterval(saveWorld, 30_000);

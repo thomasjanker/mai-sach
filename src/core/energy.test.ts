@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ENERGIE } from '../config/balance';
+import { ENERGIE, VERARBEITUNG } from '../config/balance';
 import { dailyYield, plantPrice, runEnergyDay, storeCapacity, usePower } from './energy';
 import { ledgerTotals } from './ledger';
 import { createNewGame } from './newGame';
@@ -16,11 +16,14 @@ beforeEach(() => {
   const map = makeTestMap();
   store = new GameStore(createNewGame(map), map);
   sim = new Simulation(store);
+  e().plants = { sol1: { shares: {} } };
+  store.state.betriebe = { back1: { stock: {}, open: true }, back2: { stock: {}, open: true } };
 });
 
 describe('Energie', () => {
-  it('der Start enthält das kleine Solarfeld in der Nähe des Hofs', () => {
-    expect(Object.keys(e().plants)).toEqual(['sol1']);
+  it('der Start enthält kein Kraftwerk', () => {
+    const map = makeTestMap();
+    expect(createNewGame(map).energie.plants).toEqual({});
   });
 
   it('Solar erzeugt im Sommer deutlich mehr als im Winter, Wind umgekehrt', () => {
@@ -69,6 +72,7 @@ describe('Energie', () => {
     expect(e().plants['sol1']!.shares).toEqual({ back2: 30 });
     expect(store.setShare('sol1', 'nord', 10).ok).toBe(false);
     expect(store.setShare('sol2', 'back1', 10).ok).toBe(false);
+    expect(store.setShare('sol1', 'brau', 10)).toEqual({ ok: false, reason: 'Dieser Betrieb gehört niemandem' });
   });
 
   it('Verbrauch: erst der eigene Anteil, dann das Stromlager, den Rest kauft man im Netz', () => {
@@ -84,18 +88,18 @@ describe('Energie', () => {
     expect(ledgerTotals(store.state).netzstrom).toBeCloseTo(-u.cost, 6);
   });
 
-  it('eine Lieferung Weizen an eine Bäckerei braucht Strom; der Erlös bleibt, der fehlende Strom kostet', () => {
+  it('eine Lieferung Weizen in die eigene Bäckerei braucht Strom; der fehlende Strom kostet', () => {
     const t = 5;
     store.state.storage.weizen = t;
     const money = store.state.money;
-    const need = t * ENERGIE.kwhPerT.baeckerei;
+    const need = t * VERARBEITUNG.baeckerei.kwhPerT;
     expect(store.setDeliverTargets('m3', ['back1'])).toEqual({ ok: true });
     expect(store.startTransport('m3')).toEqual({ ok: true });
     for (let i = 0; i < 400000 && store.state.machines.find((m) => m.id === 'm3')!.status !== 'bereit'; i++) sim.update(0.1);
     const fuel = -ledgerTotals(store.state).kraftstoff;
     const grid = need * ENERGIE.gridPricePerKwh;
     expect(e().flows.total.fromGrid).toBeCloseTo(need, 6);
-    expect(store.state.money - money).toBeCloseTo(t * 260 - grid - fuel, 0);
+    expect(store.state.money - money).toBeCloseTo(-grid - fuel, 0);
   });
 
   it('Kraftwerke und Speichermodule kosten Geld; Windkraft ist teurer als ein Solarfeld gleicher Leistung', () => {

@@ -1,8 +1,9 @@
 import {
-  BRAUEREI, CROPS, DISPO_LIMIT, ENERGIE, GOODS, MACHINES, SELL_FACTOR,
-  type ActionId, type CropId, type GoodId, type MachineTypeId,
+  BETRIEB_PRICE, BIOGAS, CROPS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, MACHINES, SELL_FACTOR, VERARBEITUNG,
+  type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
+import { deliveryAccepted, ownsVerarbeiter } from './betriebe';
 import { formatDate, yearOf } from './clock';
 import { consumersOf, plantPrice, shareSum } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
@@ -22,6 +23,21 @@ export interface FieldsEvent { ids: string[]; ownership: boolean }
 export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk'; id: string } | null;
 
 type Listener = (payload?: any) => void;
+
+/** Erklärung in der Kaufbestätigung: was der Betrieb verarbeitet und womit er verdient. */
+function betriebWelcome(kind: BuyerKind): string {
+  if (kind === 'biogas') {
+    return `Mais und Gras, die du dort ablieferst, werden zu Strom für dein Stromlager (${BIOGAS.kwhPerT.mais} kWh je t Mais, ${BIOGAS.kwhPerT.gras} kWh je t Gras); den Gärrest bringt die Maschine als Dünger mit zurück.`;
+  }
+  if (kind === 'gaststaette') {
+    return `Bring Brot und Bier mit dem Kühllaster dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;
+  }
+  const v = VERARBEITUNG[kind];
+  return `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT} t je t, ${v.kwhPerT} kWh Strom) und bringt erst beim Verkauf in den Gaststätten Geld. `
+    + (kind === 'brauerei'
+      ? 'Ein Kühllaster war dabei: Er holt das Bier von selbst hier ab.'
+      : 'Zum Ausliefern brauchst du einen Kühllaster, den es beim Maschinenhändler gibt.');
+}
 
 export class GameStore {
   readonly fieldById = new Map<string, FieldDef>();
@@ -154,7 +170,7 @@ export class GameStore {
 
   buyMachine(type: MachineTypeId): Result {
     const spec = MACHINES[type];
-    if (type === 'kuehllaster' && !this.state.brauerei.owned) return { ok: false, reason: 'Kühllaster gibt es erst mit der eigenen Brauerei' };
+    if (type === 'kuehllaster' && !ownsVerarbeiter(this.state, this.map)) return { ok: false, reason: 'Kühllaster gibt es erst mit einer eigenen Bäckerei oder Brauerei' };
     if (this.state.money < spec.price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= spec.price;
     this.record('maschinen', -spec.price);
@@ -165,24 +181,33 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Die Brauerei Maisach kaufen; ein Kühllaster für das Bier ist dabei. Danach wird die gelieferte Gerste dort zu Bier. */
-  buyBrauerei(): Result {
-    if (this.state.brauerei.owned) return { ok: false, reason: 'Die Brauerei gehört dir schon' };
-    const holder = this.world.brauereiOwner();
-    if (holder) return { ok: false, reason: `Die Brauerei gehört ${holder.name}` };
-    if (this.state.money < BRAUEREI.price) return { ok: false, reason: 'Nicht genug Geld' };
-    this.state.money -= BRAUEREI.price;
-    this.record('brauerei', -BRAUEREI.price);
-    this.state.brauerei.owned = true;
-    this.addMachine('kuehllaster');
-    this.addMail(
-      `Die Brauerei Maisach gehört jetzt dir! Gerste, die du dort ablieferst, wird zu Bier (${BRAUEREI.bierPerTGerste} t Bier je t Gerste) und bringt nichts mehr direkt. `
-      + `Den Kühllaster, der dabei war, schickst du mit dem Bier zu den Gaststätten in Maisach: Er holt es von selbst in der Brauerei ab.`,
-    );
+  /** Einen Betrieb (Biogasanlage, Bäckerei, Brauerei, Gaststätte) kaufen; zur Brauerei gehört ein Kühllaster. */
+  buyBetrieb(id: string): Result {
+    const b = this.abnehmerById(id);
+    if (!b) return { ok: false, reason: 'Betrieb nicht gefunden' };
+    if (this.state.betriebe[id]) return { ok: false, reason: 'Der Betrieb gehört dir schon' };
+    const holder = this.world.betriebOwner(id);
+    if (holder) return { ok: false, reason: `${b.label} gehört ${holder.name}` };
+    const price = BETRIEB_PRICE[b.kind];
+    if (this.state.money < price) return { ok: false, reason: 'Nicht genug Geld' };
+    this.state.money -= price;
+    this.record('betriebe', -price);
+    this.state.betriebe[id] = { stock: {}, open: true };
+    if (b.kind === 'brauerei') this.addMachine('kuehllaster');
+    this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b.kind)}`);
     this.emit('money');
     this.emit('machines');
     this.emit('storage');
     this.emit('selection');
+    return { ok: true };
+  }
+
+  /** Lieferungen und Strom von Mitspielern im eigenen Betrieb annehmen oder nicht. */
+  setBetriebOpen(id: string, open: boolean): Result {
+    const bs = this.state.betriebe[id];
+    if (!bs) return { ok: false, reason: 'Der Betrieb gehört dir nicht' };
+    bs.open = open === true;
+    this.emit('storage');
     return { ok: true };
   }
 
@@ -224,6 +249,7 @@ export class GameStore {
     if (!consumersOf(this.map).some((b) => b.id === consumerId)) return { ok: false, reason: 'Dieser Abnehmer braucht keinen Strom' };
     const others = shareSum(plant.shares) - (plant.shares[consumerId] ?? 0);
     const v = Math.max(0, Math.min(100 - others, Math.round(pct)));
+    if (v > 0 && !this.state.betriebe[consumerId] && !this.world.betriebOwner(consumerId)) return { ok: false, reason: 'Dieser Betrieb gehört niemandem' };
     if (v > 0) plant.shares[consumerId] = v;
     else delete plant.shares[consumerId];
     this.emit('energy');
@@ -275,7 +301,7 @@ export class GameStore {
   /** Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn. */
   nextDeliveryTarget(m: MachineState, good: GoodId): Abnehmer | null {
     const kind = GOODS[good].buyer;
-    const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id));
+    const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id) && deliveryAccepted(this, b, good));
     if (!chosen.length) return null;
     const last = chosen.findIndex((b) => b.id === m.lastDelivery[kind]);
     return chosen[(last + 1) % chosen.length]!;

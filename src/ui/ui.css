@@ -106,6 +106,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 .help p { margin: 4px 0; }
 .help ul { margin: 4px 0; padding-left: 22px; }
 .help li { margin: 3px 0; }
+.help svg.chains { width: 100%; height: auto; margin: 6px 0 10px; }
+.help table.prices { border-collapse: collapse; margin: 6px 0 10px; }
+.help table.prices td, .help table.prices th { padding: 2px 8px; text-align: left; vertical-align: top; }
+.window:has(svg.chains) { width: 1000px; }
 
 /* Startbildschirm */
 #start {
@@ -140,7 +144,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #start .hofmap .dot { fill: #b8322a; stroke: #fbf6ea; stroke-width: 25; cursor: pointer; }
 #start .hofmap .dot.sel { fill: #2f5fa8; r: 140; }
 #start .hofmap .dotname { font-family: inherit; font-size: 260px; fill: #4a3b28; stroke: #fbf6ea; stroke-width: 70px; paint-order: stroke; pointer-events: none; }
-#start .helpcard { width: 640px; text-align: left; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+#start .helpcard { width: 960px; max-width: 96vw; text-align: left; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 #start .helpcard .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #b9a98a; padding-bottom: 6px; margin-bottom: 8px; }
 #start .helpcard h2 { margin: 0; font-size: 30px; }
 #start .helpcard .scroll { overflow-y: auto; padding-right: 6px; }
@@ -246,6 +250,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #start .players { margin-top: 14px; }
 #start .hofopt:disabled { opacity: 0.55; cursor: default; }
 #start .hofmap .dot.taken { fill: #9a9080; cursor: default; }
+#start table.lobbylist { width: 100%; margin: 10px 0; text-align: left; }
+#netstate table { font-size: 18px; }
 .window:has(.auswertung) { width: 980px; }
 table.auswertung td, table.auswertung th { white-space: nowrap; }
 table.auswertung tr.me td { font-weight: bold; background: rgba(224, 207, 156, 0.5); }

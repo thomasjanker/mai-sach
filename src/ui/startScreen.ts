@@ -1,17 +1,10 @@
 import { formatHa } from '../core/format';
 import type { MapData } from '../core/mapTypes';
 import type { LobbyMsg } from '../net/protocol';
-import { button, el } from './dom';
+import { button, el, svgNode } from './dom';
 import { helpContent } from './help';
 
 export type StartChoice = { kind: 'weiter' } | { kind: 'neu'; name: string; hofId: string };
-
-const NS = 'http://www.w3.org/2000/svg';
-const svgNode = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] => {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  return e;
-};
 
 const pathOf = (pts: number[], close: boolean): string => {
   let d = '';
@@ -52,7 +45,10 @@ export function showStartScreen(
       const l = lobby();
       const menu = el('div', { class: 'menu' });
       if (l.resume) {
-        menu.appendChild(button(el('span', {}, 'Weiterspielen', el('span', { class: 'detail' }, `${l.resume.name} · ${hofName(l.resume.hofId)}`)), () => done({ kind: 'weiter' }), { class: 'primary' }));
+        const label = l.phase === 'warten' ? 'Zum Warteraum' : 'Weiterspielen';
+        menu.appendChild(button(el('span', {}, label, el('span', { class: 'detail' }, `${l.resume.name} · ${hofName(l.resume.hofId)}`)), () => done({ kind: 'weiter' }), { class: 'primary' }));
+      } else if (l.phase === 'laeuft') {
+        menu.appendChild(el('div', { class: 'muted' }, 'Gerade läuft eine Runde. Neue Spieler können erst mitspielen, wenn sie beendet ist.'));
       } else if (l.full) {
         menu.appendChild(el('div', { class: 'muted' }, 'Das Spiel ist voll (10 von 10 Spielern).'));
       } else {
@@ -143,7 +139,8 @@ export function showStartScreen(
     };
 
     const off = onLobby(() => {
-      if (view === 'menu') showMenu();
+      const closed = !lobby().resume && lobby().phase === 'laeuft'; // die Runde hat ohne uns begonnen
+      if (view === 'menu' || (view === 'hofs' && closed)) showMenu();
       else if (view === 'hofs') showHofs();
     });
     showMenu();

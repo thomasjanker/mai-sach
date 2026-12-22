@@ -1,5 +1,6 @@
 import { CROPS, DISPO_LIMIT, HARVEST_REMINDER_DAYS, LEASE_YEAR_DAYS, OVERRIPE_AFTER_DAYS } from '../config/balance';
 import { dispatchAll } from './auto';
+import { runGuestsDay } from './betriebe';
 import { runEnergyDay } from './energy';
 import { formatDate } from './clock';
 import { fieldStage, rentPerYear, ripeDay } from './fields';
@@ -83,6 +84,7 @@ export function runDailyTick(store: GameStore, day: number): void {
 
   // 4. Strom: Erzeugung, Verteilung, Einspeisung
   runEnergyDay(store, day);
+  runGuestsDay(store);
 
   // 5. Konto
   if (st.money < 0 && !st.overdrawnWarned) {

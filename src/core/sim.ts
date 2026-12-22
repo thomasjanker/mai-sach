@@ -1,10 +1,10 @@
 import {
-  CROPS, DAY_SECONDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T_MAIS, FUEL_PRICE_PER_L, FUEL_WORK_FACTOR, GOODS, GOOD_IDS, MACHINES, BRAUEREI,
-  REFUEL_SECONDS, isGood, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
+  CROPS, DAY_SECONDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T, FUEL_PRICE_PER_L, FUEL_WORK_FACTOR, GOODS, GOOD_IDS, GRAS, MACHINES,
+  REFUEL_SECONDS, isGood, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchMachine } from './auto';
+import { available, processDelivery, productSource } from './betriebe';
 import { runDailyTick } from './daily';
-import { powerNeed, usePower } from './energy';
 import { checkAction, fertilizerFactor, harvestTonnes, revenueFor, yieldFactor } from './fields';
 import { formatEuro } from './format';
 import { getLanes } from './lanes';
@@ -14,6 +14,8 @@ import { addUsage, emptyUsage, rollUsage } from './usage';
 import type { Abnehmer } from './mapTypes';
 import type { GameStore } from './store';
 import type { MachineState, Result } from './types';
+
+const de1 = (v: number): string => v.toFixed(1).replace('.', ',');
 
 /** Parkposition für Slot k am Hof. */
 export function parkPosition(hof: { x: number; y: number }, slot: number): [number, number] {
@@ -25,7 +27,7 @@ export function createMachine(type: MachineTypeId, id: string, slot: number, hof
   const [x, y] = parkPosition(hof, slot);
   return {
     id, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot, usage: emptyUsage(),
-    cargo: emptyStock(), deliverTo: abnehmer.map((b) => b.id), lastDelivery: {}, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
+    cargo: emptyStock(), cargoFrom: null, deliverTo: abnehmer.map((b) => b.id), lastDelivery: {}, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
   };
 }
 
@@ -149,17 +151,19 @@ export function startJob(store: GameStore, machineId: string, fieldId: string, c
 /** Welche Ware der Transporter als Nächstes holt: die mit dem größten Vorrat (mindestens minT), für die er einen Abnehmer hat. */
 export function chooseGood(store: GameStore, m: MachineState, minT: number): GoodId | null {
   let best: GoodId | null = null;
+  let most = 0;
   for (const g of MACHINES[m.type].hauls ?? []) {
-    const have = store.state.storage[g];
-    if (have < minT || !store.nextDeliveryTarget(m, g)) continue;
-    if (!best || have > store.state.storage[best]) best = g;
+    const have = available(store, g);
+    if (have < minT || have <= most || !store.nextDeliveryTarget(m, g)) continue;
+    best = g;
+    most = have;
   }
   return best;
 }
 
 /**
- * Ware aus dem Lager am Hof zum nächsten Abnehmer fahren; von der Biogasanlage bringt die Maschine Dünger mit zurück.
- * Das Bier lagert in der eigenen Brauerei: Der Kühllaster fährt erst dorthin und lädt, dann weiter zur Gaststätte.
+ * Ware zum nächsten Abnehmer fahren; von der Biogasanlage bringt die Maschine Dünger mit zurück.
+ * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Kühllaster fährt erst dorthin und lädt, dann weiter zum Abnehmer.
  */
 export function startTransport(store: GameStore, machineId: string): Result {
   const st = store.state;
@@ -171,82 +175,103 @@ export function startTransport(store: GameStore, machineId: string): Result {
   const good = chooseGood(store, m, 0.05);
   if (!good) return { ok: false, reason: 'Nichts im Lager, das ein ausgewählter Abnehmer abnimmt' };
   const target = store.nextDeliveryTarget(m, good)!;
-  const brewery = good === 'bier' ? store.map.abnehmer.find((b) => b.kind === 'brauerei') : undefined;
-  const first = brewery ?? target;
+  const source = isProduct(good) ? productSource(store, good) : null;
+  const first = source ?? target;
   const g = store.graph;
   const a = g.nearestNode(m.x, m.y);
   const road = a >= 0 ? g.findPath(a, first.node) : null;
   if (!road) return { ok: false, reason: `Kein Weg zu ${first.label} gefunden` };
-  if (brewery && !g.findPath(brewery.node, target.node)) return { ok: false, reason: `Kein Weg von ${brewery.label} zu ${target.label} gefunden` };
-  const load = Math.min(spec.loadT ?? 0, st.storage[good]);
-  st.storage[good] -= load;
-  m.cargo = brewery ? emptyStock() : { ...emptyStock(), [good]: load }; // beim Bier erst nach dem Abholen
+  if (source && !g.findPath(source.node, target.node)) return { ok: false, reason: `Kein Weg von ${source.label} zu ${target.label} gefunden` };
+  const stock = source ? st.betriebe[source.id]!.stock : null;
+  const load = Math.min(spec.loadT ?? 0, stock ? stock[good]! : st.storage[good]);
+  if (stock) stock[good]! -= load;
+  else st.storage[good] -= load;
+  m.cargo = source ? emptyStock() : { ...emptyStock(), [good]: load }; // aus dem Betrieb erst nach dem Abholen
+  m.cargoFrom = source?.id ?? null;
   m.path = [];
   for (let i = 0; i < road.length; i += 2) m.path.push(road[i]!, road[i + 1]!, 0);
   m.path.push(first.x, first.y, 0);
-  m.job = { action: 'transport', fieldId: '', crop: null, reserved: load, workTotal: 0, workDone: 0, target: target.id, ...(brewery ? { pickup: brewery.id } : {}) };
+  m.job = { action: 'transport', fieldId: '', crop: null, reserved: load, workTotal: 0, workDone: 0, target: target.id, good, ...(source ? { pickup: source.id } : {}) };
   m.status = 'anfahrt';
   store.emit('storage');
   store.emit('machines');
   return { ok: true };
 }
 
-/** Anlieferung: die Ware wird bezahlt, von der Biogasanlage gibt es als Rückfracht Dünger (je Anlieferung begrenzt). */
+/**
+ * Anlieferung: Im eigenen Betrieb wird die Ware verarbeitet. Sonst bezahlt sie der Abnehmer zum Festpreis
+ * (der Mitspieler, dem er gehört, oder die Gemeinde); von der Biogasanlage der Gemeinde gibt es als Rückfracht Dünger.
+ */
 function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
   const st = store.state;
   const job = m.job!;
-  const target = store.abnehmerById(job.target ?? '');
+  const target = store.abnehmerById(job.target!)!;
   if (job.pickup) {
-    // in der Brauerei angekommen: Bier laden und weiter zur Gaststätte
-    m.cargo = { ...emptyStock(), bier: job.reserved };
+    // im eigenen Betrieb angekommen: laden und weiter zum Abnehmer
+    m.cargo = { ...emptyStock(), [job.good!]: job.reserved };
     delete job.pickup;
-    m.path = roadTriples(store, m.x, m.y, target!.node);
-    m.path.push(target!.x, target!.y, 0);
+    m.path = roadTriples(store, m.x, m.y, target.node);
+    m.path.push(target.x, target.y, 0);
     store.emit('machines');
     return;
   }
   const good = cargoGood(m.cargo)!;
   const t = m.cargo[good];
-  const own = target?.kind === 'brauerei' && st.brauerei.owned; // eigene Brauerei: aus Gerste wird Bier
-  const revenue = own ? 0 : t * GOODS[good].pricePerT;
-  const bier = own ? t * BRAUEREI.bierPerTGerste : 0;
-  if (target) m.lastDelivery[target.kind] = target.id;
-  const fert = good === 'mais' ? Math.min(t * FERT_PER_T_MAIS, FERT_MAX_PER_DELIVERY) : 0;
-  if (revenue > 0) {
+  const name = MACHINES[m.type].name;
+  const tText = `${de1(t)} t ${GOODS[good].name}`;
+  m.lastDelivery[target.kind] = target.id;
+  let text: string;
+  let fert = 0;
+  let delivered = true;
+  const pay = (revenue: number): void => {
     st.money += revenue;
     st.totalRevenue += revenue;
     store.record(good, revenue);
+  };
+  if (st.betriebe[target.id]) {
+    const r = processDelivery(store, target, good, t);
+    fert = Math.min(r.fert, FERT_MAX_PER_DELIVERY);
+    text = `${name} hat ${tText} an deine ${target.label} geliefert: ${r.text}`;
+  } else {
+    const out = store.world.deliver(target.id, good, t);
+    if (!out) {
+      const revenue = t * GOODS[good].pricePerT;
+      pay(revenue);
+      if (target.kind === 'biogas') fert = Math.min(t * FERT_PER_T, FERT_MAX_PER_DELIVERY);
+      text = `${name} hat ${tText} bei ${target.label} abgeliefert: +${formatEuro(revenue)}.`;
+    } else if (out.ok) {
+      pay(out.paid);
+      text = `${name} hat ${tText} bei ${target.label} (${out.owner}) abgeliefert: +${formatEuro(out.paid)}.`;
+    } else {
+      delivered = false;
+      text = `${name} konnte ${tText} nicht bei ${target.label} abliefern: ${target.label} ${out.reason}. Die Ladung kommt zurück.`;
+    }
   }
-  if (bier > 0) {
-    st.storage.bier += bier;
-    store.emit('storage');
+  if (delivered) {
+    m.cargo = { ...emptyStock(), duenger: fert };
+    if (fert > 0) text += ` Rückfracht: ${de1(fert)} t Dünger${t * FERT_PER_T > FERT_MAX_PER_DELIVERY ? ' (je Anlieferung begrenzt)' : ''}.`;
   }
-  m.cargo = { ...emptyStock(), duenger: fert };
-  // Bäckerei und Brauerei brauchen Strom für Brot und Bier
-  const kwh = target ? powerNeed(target, t) : 0;
-  const power = kwh > 0 ? usePower(store, target!.id, kwh) : null;
-  const tText = `${t.toFixed(1).replace('.', ',')} t ${GOODS[good].name}`;
-  let text = own
-    ? `${MACHINES[m.type].name} hat ${tText} an die eigene ${target!.label} geliefert: ${bier.toFixed(1).replace('.', ',')} t Bier warten dort auf den Kühllaster.`
-    : `${MACHINES[m.type].name} hat ${tText} bei ${target?.label ?? 'Abnehmer'} abgeliefert: +${formatEuro(revenue)}.`;
-  if (power) {
-    const n = (v: number) => Math.round(v).toLocaleString('de-DE');
-    text += power.fromGrid > 0
-      ? ` Strom: ${n(power.kwh)} kWh, davon ${n(power.fromGrid)} kWh aus dem Netz zugekauft: −${formatEuro(power.cost)}.`
-      : ` Strom: ${n(power.kwh)} kWh aus deinen Kraftwerken.`;
-  }
-  if (fert > 0) text += ` Rückfracht: ${fert.toFixed(1).replace('.', ',')} t Dünger${t * FERT_PER_T_MAIS > FERT_MAX_PER_DELIVERY ? ' (je Anlieferung begrenzt)' : ''}.`;
   store.addMail(text);
   m.job = null;
   startReturn(store, m);
   store.emit('money');
 }
 
-/** Am Hof angekommen: Ladung ins Lager (Dünger, bei Abbruch auch die nicht gelieferte Ware). */
+/** Am Hof angekommen: Ladung ins Lager (Dünger, bei Abbruch auch die nicht gelieferte Ware); Brot und Bier zurück in den Betrieb. */
 function unloadCargo(store: GameStore, m: MachineState): void {
+  const from = m.cargoFrom;
+  m.cargoFrom = null;
   if (stockTotal(m.cargo) <= 0) return;
-  const storage = store.state.storage;
-  for (const k of [...GOOD_IDS, 'duenger'] as const) storage[k] += m.cargo[k];
+  const st = store.state;
+  st.storage.duenger += m.cargo.duenger;
+  for (const g of GOOD_IDS) {
+    if (m.cargo[g] <= 0) continue;
+    if (!isProduct(g)) st.storage[g] += m.cargo[g];
+    else {
+      const bs = st.betriebe[from!];
+      if (bs) bs.stock[g] = (bs.stock[g] ?? 0) + m.cargo[g];
+    }
+  }
   m.cargo = emptyStock();
   store.emit('storage');
 }
@@ -262,7 +287,8 @@ export function abortJob(store: GameStore, machineId: string): Result {
     st.seeds[job.crop] += job.reserved * (1 - frac);
   }
   if (job.action === 'transport' && job.pickup) {
-    st.storage.bier += job.reserved; // noch nicht abgeholt: das Bier bleibt in der Brauerei
+    const stock = st.betriebe[job.pickup]!.stock; // noch nicht abgeholt: die Ware bleibt im Betrieb
+    stock[job.good!] = (stock[job.good!] ?? 0) + job.reserved;
     store.emit('storage');
   }
   if (job.action === 'duengen') {
@@ -309,7 +335,7 @@ function finishJob(store: GameStore, m: MachineState): void {
       if (good) {
         st.storage[good] += tonnes;
         store.emit('storage');
-        text = `${name} hat ${def.name} (${crop}) geerntet: ${tonnes.toFixed(1).replace('.', ',')} t kommen ins Lager am Hof`;
+        text = `${name} hat ${def.name} (${crop}) geerntet: ${de1(tonnes)} t kommen ins Lager am Hof`;
       } else {
         text = `${name} hat ${def.name} (${crop}) geerntet: +${formatEuro(revenue)}`;
       }
@@ -323,12 +349,14 @@ function finishJob(store: GameStore, m: MachineState): void {
       break;
     case 'transport':
       return; // Transporte enden beim Abnehmer, nicht auf einem Feld
-    case 'maehen':
-      revenue = revenueFor(def, fs, 'maehen', st.day);
-      incomeKey = 'gras';
+    case 'maehen': {
+      const tonnes = def.areaHa * GRAS.yieldT;
+      st.storage.gras += tonnes;
       fs.lastCut = st.day;
-      text = `${name} hat ${def.name} gemäht: +${formatEuro(revenue)}`;
+      store.emit('storage');
+      text = `${name} hat ${def.name} gemäht: ${de1(tonnes)} t Gras kommen ins Lager am Hof`;
       break;
+    }
     case 'abholzen':
       revenue = revenueFor(def, fs, 'abholzen', st.day);
       incomeKey = 'holz';
@@ -419,7 +447,7 @@ export class Simulation {
           m.job = null;
           unloadCargo(this.store, m);
           this.store.emit('machines');
-          dispatchMachine(this.store, m); // gibt es schon wieder Mais zu fahren oder Arbeit auf zugeordneten Feldern?
+          dispatchMachine(this.store, m); // gibt es schon wieder Ware zu fahren oder Arbeit auf zugeordneten Feldern?
           return;
         }
         if (!m.job) { m.status = 'bereit'; return; }

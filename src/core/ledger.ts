@@ -1,9 +1,9 @@
 import type { GameState } from './types';
 import { yearOf } from './clock';
 
-/** Einnahmen nach Quelle; die Lagerwaren erst bei der Anlieferung, Raps, Gras und Holz beim Ernten. */
-export const INCOME_KEYS = ['weizen', 'gerste', 'mais', 'bier', 'raps', 'gras', 'holz', 'verkauf', 'einspeisung'] as const;
-export const EXPENSE_KEYS = ['pacht', 'saatgut', 'kraftstoff', 'maschinen', 'brauerei', 'netzstrom', 'kraftwerke'] as const;
+/** Einnahmen nach Quelle; die Waren erst beim Abnehmer (oder von den Gästen der eigenen Gaststätte), Raps und Holz beim Ernten. */
+export const INCOME_KEYS = ['weizen', 'gerste', 'mais', 'gras', 'bier', 'brot', 'raps', 'holz', 'gaeste', 'stromverkauf', 'verkauf', 'einspeisung'] as const;
+export const EXPENSE_KEYS = ['pacht', 'saatgut', 'kraftstoff', 'maschinen', 'betriebe', 'wareneinkauf', 'stromeinkauf', 'netzstrom', 'kraftwerke'] as const;
 export type IncomeKey = (typeof INCOME_KEYS)[number];
 export type ExpenseKey = (typeof EXPENSE_KEYS)[number];
 export type LedgerKey = IncomeKey | ExpenseKey;
@@ -14,7 +14,10 @@ export const LEDGER_LABEL: Record<LedgerKey, string> = {
   mais: 'Mais (an Biogasanlagen)',
   bier: 'Bier (an Gaststätten)',
   raps: 'Raps',
-  gras: 'Gras (Mähen)',
+  gras: 'Gras (an Biogasanlagen)',
+  brot: 'Brot (an Gaststätten)',
+  gaeste: 'Gäste deiner Gaststätten',
+  stromverkauf: 'Strom an Mitspieler',
   holz: 'Holz (Abholzen)',
   verkauf: 'Maschinenverkauf',
   einspeisung: 'Strom (Einspeisung ins Netz)',
@@ -22,7 +25,9 @@ export const LEDGER_LABEL: Record<LedgerKey, string> = {
   saatgut: 'Saatgut',
   kraftstoff: 'Kraftstoff',
   maschinen: 'Maschinenkauf',
-  brauerei: 'Brauerei-Kauf',
+  betriebe: 'Kauf von Betrieben',
+  wareneinkauf: 'Ware von Mitspielern',
+  stromeinkauf: 'Strom von Mitspielern',
   netzstrom: 'Strom (aus dem Netz zugekauft)',
   kraftwerke: 'Kraftwerke und Stromspeicher',
 };

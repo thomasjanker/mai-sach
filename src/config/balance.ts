@@ -27,30 +27,55 @@ export const CROPS: Record<
 export const MONTHS_PER_YEAR = 12;
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
 
-/** Lagerwaren: kommen beim Ernten ins Lager am Hof und werden erst beim passenden Abnehmer bezahlt (€ je t). */
-export type GoodId = 'mais' | 'gerste' | 'weizen' | 'bier';
+/** Waren: Ernten kommen ins Lager am Hof, Brot und Bier entstehen in Bäckerei und Brauerei; bezahlt wird beim Abnehmer (Festpreis in € je t). */
+export type GoodId = 'mais' | 'gras' | 'gerste' | 'weizen' | 'bier' | 'brot';
 export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette';
-export const GOODS: Record<GoodId, { name: string; buyer: BuyerKind; pricePerT: number; color: string }> = {
-  mais: { name: 'Mais', buyer: 'biogas', pricePerT: 200, color: '#f0cd5c' },
-  gerste: { name: 'Gerste', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
-  weizen: { name: 'Weizen', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
-  bier: { name: 'Bier', buyer: 'gaststaette', pricePerT: 450, color: '#e8a317' },
+export const GOODS: Record<GoodId, { name: string; short: string; buyer: BuyerKind; pricePerT: number; color: string }> = {
+  mais: { name: 'Mais', short: 'M', buyer: 'biogas', pricePerT: 200, color: '#f0cd5c' },
+  gras: { name: 'Gras', short: 'Gr', buyer: 'biogas', pricePerT: 150, color: '#8fc45a' },
+  gerste: { name: 'Gerste', short: 'G', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
+  weizen: { name: 'Weizen', short: 'W', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
+  bier: { name: 'Bier', short: 'Bi', buyer: 'gaststaette', pricePerT: 450, color: '#e8a317' },
+  brot: { name: 'Brot', short: 'Br', buyer: 'gaststaette', pricePerT: 400, color: '#b5763a' },
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
-/** Ernten, die ins Lager kommen (Mais, Gerste, Weizen); Bier entsteht erst in der Brauerei. */
+/** Waren im Lager am Hof. */
+export const RAW_GOOD_IDS: GoodId[] = ['mais', 'gras', 'gerste', 'weizen'];
+/** Waren, die erst in Bäckerei oder Brauerei entstehen. */
+export const PRODUCT_IDS: GoodId[] = ['bier', 'brot'];
+export const isProduct = (g: GoodId): boolean => g === 'bier' || g === 'brot';
+/** Ernten, die ins Lager kommen (Mais, Gerste, Weizen). */
 export const isGood = (crop: CropId): crop is CropId & GoodId => crop in GOODS;
-export const BUYERS: Record<BuyerKind, { name: string; plural: string; good: GoodId }> = {
-  biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', good: 'mais' },
-  brauerei: { name: 'Brauerei', plural: 'Brauereien', good: 'gerste' },
-  baeckerei: { name: 'Bäckerei', plural: 'Bäckereien', good: 'weizen' },
-  gaststaette: { name: 'Gaststätte', plural: 'Gaststätten', good: 'bier' },
+export const BUYERS: Record<BuyerKind, { name: string; plural: string; goods: GoodId[] }> = {
+  biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', goods: ['mais', 'gras'] },
+  brauerei: { name: 'Brauerei', plural: 'Brauereien', goods: ['gerste'] },
+  baeckerei: { name: 'Bäckerei', plural: 'Bäckereien', goods: ['weizen'] },
+  gaststaette: { name: 'Gaststätte', plural: 'Gaststätten', goods: ['bier', 'brot'] },
 };
-
-/** Eigene Brauerei: Kaufpreis; geliefert Gerste wird dort zu Bier (t Bier je t Gerste), das der Kühllaster zu den Gaststätten fährt. */
-export const BRAUEREI = { price: 250000, bierPerTGerste: 3 };
 export const BUYER_KINDS = Object.keys(BUYERS) as BuyerKind[];
 
-export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, pricePerT: 150 };
+/** Kaufbare Betriebe: Kaufpreis und Verarbeitung. */
+export type VerarbeiterKind = 'baeckerei' | 'brauerei';
+export const BIOGAS = { price: 60000, kwhPerT: { mais: 1000, gras: 600 } as Partial<Record<GoodId, number>> };
+export const VERARBEITUNG: Record<VerarbeiterKind, { price: number; input: GoodId; product: GoodId; productPerT: number; kwhPerT: number }> = {
+  baeckerei: { price: 80000, input: 'weizen', product: 'brot', productPerT: 1.3, kwhPerT: 120 },
+  brauerei: { price: 250000, input: 'gerste', product: 'bier', productPerT: 3, kwhPerT: 200 },
+};
+/** In der eigenen Gaststätte kaufen die Gäste täglich aus dem Vorrat (Lagergrenze je Ware: capT). */
+export const GASTSTAETTE = {
+  price: 40000,
+  capT: 10,
+  perDay: { bier: 0.4, brot: 0.3 } as Partial<Record<GoodId, number>>,
+  guestPricePerT: { bier: 900, brot: 800 } as Partial<Record<GoodId, number>>,
+};
+export const BETRIEB_PRICE: Record<BuyerKind, number> = {
+  biogas: BIOGAS.price,
+  baeckerei: VERARBEITUNG.baeckerei.price,
+  brauerei: VERARBEITUNG.brauerei.price,
+  gaststaette: GASTSTAETTE.price,
+};
+
+export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5 };
 export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldFm: 100, pricePerFm: 60 };
 
 export type ActionId = 'saeen' | 'ernten' | 'maehen' | 'abholzen' | 'duengen' | 'transport';
@@ -77,8 +102,8 @@ export const MACHINES: Record<
   traktor_maehwerk: { name: 'Großer Traktor mit Mähwerk', price: 38000, actions: ['maehen'], haPerDay: 2.0, roadSpeed: 60, sprite: 'traktor_maehwerk', tank: 80, fuelPerKm: 1.8 },
   harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
   harvester: { name: 'Großer Forst-Harvester', price: 210000, actions: ['abholzen'], haPerDay: 0.4, roadSpeed: 35, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
-  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport', 'duengen'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12, hauls: ['mais', 'gerste', 'weizen'] },
-  kuehllaster: { name: 'Kühllaster', price: 90000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 70, sprite: 'kuehllaster', tank: 150, fuelPerKm: 2.8, loadT: 10, hauls: ['bier'] },
+  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport', 'duengen'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12, hauls: ['mais', 'gras', 'gerste', 'weizen'] },
+  kuehllaster: { name: 'Kühllaster', price: 90000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 70, sprite: 'kuehllaster', tank: 150, fuelPerKm: 2.8, loadT: 10, hauls: ['bier', 'brot'] },
 };
 /** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */
 export const FUEL_WORK_FACTOR = 2;
@@ -88,7 +113,7 @@ export const REFUEL_SECONDS = 3;
 /** Dünger: Düngergabe je ha, Ertragsbonus, Gärrest-Abgabe der Biogasanlage (begrenzt je Anlieferung). */
 export const FERT_PER_HA = 1; // t Dünger je ha
 export const FERT_YIELD_BONUS = 1.25;
-export const FERT_PER_T_MAIS = 0.5; // t Dünger je angelieferter t Mais
+export const FERT_PER_T = 0.5; // t Dünger je angelieferter t Mais oder Gras
 export const FERT_MAX_PER_DELIVERY = 5; // t Dünger höchstens je Anlieferung
 
 export const MACHINE_IDS = Object.keys(MACHINES) as MachineTypeId[];
@@ -104,12 +129,11 @@ export function workSpeed(type: MachineTypeId): number {
  * Die Leistung der Anlagen ist gegenüber der Wirklichkeit verkleinert (Spielgröße, siehe scripts/build-map.ts).
  */
 export type EnergieKind = 'solar' | 'wind';
-export type EnergieBuyerKind = 'baeckerei' | 'brauerei';
 export const ENERGIE = {
-  /** Strombedarf je angelieferte Tonne (kWh). */
-  kwhPerT: { baeckerei: 120, brauerei: 200 } as Record<EnergieBuyerKind, number>,
   gridPricePerKwh: 0.3,
   feedInPricePerKwh: 0.08,
+  /** Strom an Betriebe von Mitspielern. */
+  salePricePerKwh: 0.2,
   /** Verlust beim Einspeichern ins Stromlager. */
   storeLoss: 0.15,
   baseStoreKwh: 2000,

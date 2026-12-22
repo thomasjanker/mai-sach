@@ -9,13 +9,13 @@ import { emptyStock } from './stock';
 import type { FieldState, GameState } from './types';
 
 /** Besitz der Mitspieler, der dem neuen Spieler nicht mehr zusteht. */
-export interface Taken { fields: ReadonlySet<string>; plants: ReadonlySet<string> }
+export interface Taken { fields: ReadonlySet<string> }
 
 export function createNewGame(
   map: MapData,
   hofId: string = map.hoefe[0]!.id,
   day: number = START_DAY,
-  taken: Taken = { fields: new Set<string>(), plants: new Set<string>() },
+  taken: Taken = { fields: new Set<string>() },
 ): GameState {
   const hof = hofOf(map, hofId);
   const [f1, f2] = hof.startFieldIds;
@@ -39,8 +39,8 @@ export function createNewGame(
     money: START_MONEY,
     totalRevenue: 0,
     ledger: {},
-    brauerei: { owned: false },
-    energie: newEnergie(map, hof, taken.plants),
+    betriebe: {},
+    energie: newEnergie(),
     overdrawnWarned: false,
     seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0 },
     fields,
@@ -54,7 +54,7 @@ export function createNewGame(
     mail: [
       {
         id: 1, day, read: false,
-        text: `Willkommen auf deinem Hof in ${hof.place}! ${welcomeWheat}Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Weizen, Gerste und Mais aus dem Lager zu Bäckerei, Brauerei und Biogasanlage: Erst dort wird die Ernte bezahlt. Bäckerei und Brauerei brauchen Strom: Dein Solarfeld in der Energie-Ansicht (links oben umschalten) liefert ihn, fehlender Strom kommt teuer aus dem Netz.`,
+        text: `Willkommen auf deinem Hof in ${hof.place}! ${welcomeWheat}Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Mais, Gras, Gerste und Weizen aus dem Lager zu Biogasanlagen, Brauerei und Bäckereien. Erst dort wird die Ernte bezahlt. Biogasanlagen, Bäckereien, die Brauerei, Gaststätten und Kraftwerke kannst du kaufen: Dann verarbeitest du die Ware selbst und verdienst, wenn das fertige Produkt verkauft ist. Wie die Warenketten zusammenhängen, steht in der Anleitung (?).`,
       },
     ],
     nextMailId: 2,

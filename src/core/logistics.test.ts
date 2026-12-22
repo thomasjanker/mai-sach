@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BETRIEB_PRICE, FERT_MAX_PER_DELIVERY, GOODS, MACHINES, VERARBEITUNG } from '../config/balance';
+import { BETRIEB_PRICE, GOODS, MACHINES, VERARBEITUNG } from '../config/balance';
 import { ledgerTotals } from './ledger';
 import { runDailyTick } from './daily';
 import { createNewGame } from './newGame';
@@ -68,7 +68,7 @@ describe('Mais ins Lager', () => {
 });
 
 describe('Biogasanlage', () => {
-  it('liefert höchstens eine Anhängerladung, bekommt Geld und bringt begrenzt Dünger mit', () => {
+  it('liefert höchstens eine Anhängerladung und bekommt Geld', () => {
     store.state.storage.mais = 13;
     expect(store.startTransport('m3')).toEqual({ ok: true });
     expect(machine('m3').cargo.mais).toBe(MACHINES.traktor_anhaenger.loadT);
@@ -76,18 +76,8 @@ describe('Biogasanlage', () => {
     const money = store.state.money;
     runUntil(() => machine('m3').status === 'bereit');
     expect(store.state.money).toBe(money + 12 * 200);
-    expect(store.state.storage.duenger).toBe(FERT_MAX_PER_DELIVERY); // 12 t × 0,5 = 6 t, begrenzt auf 5 t
     expect(machine('m3').cargo).toEqual(emptyStock());
-    expect(store.state.mail[0]!.text).toContain('je Anlieferung begrenzt');
     expect(store.state.mail[0]!.text).toContain('bei Biogasanlage Nord abgeliefert');
-  });
-
-  it('kleine Menge: Dünger anteilig', () => {
-    store.state.storage.mais = 4;
-    store.startTransport('m3');
-    runUntil(() => machine('m3').status === 'bereit');
-    expect(store.state.storage.duenger).toBeCloseTo(2, 6);
-    expect(store.state.storage.mais).toBe(0);
   });
 
   it('ohne Mais keine Fahrt, nur Anhänger-Traktoren liefern', () => {
@@ -103,7 +93,6 @@ describe('Biogasanlage', () => {
     expect(store.cancelJob('m3').ok).toBe(true);
     runUntil(() => machine('m3').status === 'bereit');
     expect(store.state.storage.mais).toBeCloseTo(1.5, 6);
-    expect(store.state.storage.duenger).toBe(0);
     expect(store.state.totalRevenue).toBe(0);
   });
 
@@ -112,7 +101,7 @@ describe('Biogasanlage', () => {
     runDailyTick(store, store.state.day);
     const targets: string[] = [];
     let last: string | null = null;
-    for (let i = 0; i < 400000 && (stockTotal(store.state.storage) - store.state.storage.duenger > 0 || machine('m3').status !== 'bereit'); i++) {
+    for (let i = 0; i < 400000 && (stockTotal(store.state.storage) > 0 || machine('m3').status !== 'bereit'); i++) {
       sim.update(0.1);
       const t = machine('m3').job?.target ?? null;
       if (t && t !== last) targets.push(t);
@@ -145,8 +134,6 @@ describe('Biogasanlage', () => {
     const targets = deliveryTargets();
     expect(targets).toEqual(['back1', 'back2', 'back1', 'brau']);
     expect(store.state.money - money).toBeCloseTo(30 * GOODS.weizen.pricePerT + 5 * GOODS.gerste.pricePerT, 6);
-    expect(store.state.storage.duenger).toBe(0); // Dünger gibt es nur von der Biogasanlage
-    expect(ledgerTotals(store.state).netzstrom).toBe(0); // verarbeitet wird bei der Gemeinde, nicht auf eigene Kosten
     expect(store.state.mail.some((m) => m.text.includes('5,0 t Gerste bei Brauerei Test abgeliefert'))).toBe(true);
   });
 
@@ -179,54 +166,6 @@ describe('Biogasanlage', () => {
   });
 });
 
-describe('Dünger', () => {
-  const growing = () => {
-    fieldA1().crop = 'raps';
-    fieldA1().sownAt = store.state.day - 60;
-  };
-
-  it('braucht Dünger im Lager und einen wachsenden Anbau', () => {
-    growing();
-    expect(store.assignJob('m3', 'a1', null, 'duengen')).toEqual({ ok: false, reason: 'Zu wenig Dünger (0,00 von 1,00 t)' });
-    store.state.storage.duenger = 3;
-    expect(store.assignJob('m1', 'a1', null, 'duengen').ok).toBe(false); // Sämaschine kann das nicht
-    fieldA1().sownAt = store.state.day - 330; // reif: zu spät zum Düngen
-    expect(store.assignJob('m3', 'a1', null, 'duengen').ok).toBe(false);
-  });
-
-  it('düngen verbraucht Dünger und steigert den Ertrag um 25 %', () => {
-    growing();
-    store.state.storage.duenger = 3;
-    expect(store.assignJob('m3', 'a1', null, 'duengen')).toEqual({ ok: true });
-    expect(store.state.storage.duenger).toBe(2);
-    runUntil(() => machine('m3').status === 'bereit');
-    expect(fieldA1().fertilized).toBe(true);
-    expect(store.assignJob('m3', 'a1', null, 'duengen').ok).toBe(false); // nur einmal je Anbau
-    fieldA1().sownAt = store.state.day - 330;
-    store.assignJob('m2', 'a1', null);
-    runUntil(() => machine('m2').status === 'bereit');
-    expect(Math.abs(store.state.totalRevenue - 3.8 * 450 * 1.25)).toBeLessThanOrEqual(0.5);
-    expect(fieldA1().fertilized).toBe(false);
-  });
-
-  it('Abbruch gibt den nicht ausgebrachten Dünger zurück', () => {
-    growing();
-    store.state.storage.duenger = 3;
-    store.assignJob('m3', 'a1', null, 'duengen');
-    expect(store.cancelJob('m3').ok).toBe(true);
-    expect(store.state.storage.duenger).toBeCloseTo(3, 6);
-  });
-
-  it('Automatik: zugeordneter Traktor düngt von selbst', () => {
-    growing();
-    store.state.storage.duenger = 3;
-    expect(store.assignMachine('a1', 'duengen', 'm3').ok).toBe(true);
-    expect(machine('m3').status).toBe('anfahrt');
-    expect(machine('m3').job?.action).toBe('duengen');
-    expect(store.assignMachine('a1', 'duengen', 'm1').ok).toBe(false);
-  });
-});
-
 describe('eigene Brauerei', () => {
   const price = BETRIEB_PRICE.brauerei;
   const rich = () => { store.state.money = price + 1000; };
@@ -249,7 +188,6 @@ describe('eigene Brauerei', () => {
     own();
     store.state.machines = store.state.machines.filter((m) => m.type !== 'kuehllaster'); // sonst holt er das Bier gleich ab
     const money = store.state.money;
-    store.state.energie.accounts = { brau: 1e5 };
     store.state.storage.gerste = 6;
     runDailyTick(store, store.state.day); // die Automatik schickt den Traktor mit Anhänger los
     expect(machine('m3').job?.target).toBe('brau');

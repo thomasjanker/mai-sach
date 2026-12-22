@@ -5,7 +5,7 @@ import {
 import { dispatchAll, dispatchMachine } from './auto';
 import { deliveryAccepted, ownsVerarbeiter } from './betriebe';
 import { formatDate, yearOf } from './clock';
-import { consumersOf, plantPrice, shareSum } from './energy';
+import { plantPrice } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
 import { PLAN_YEARS, checkPlan, emptyPlan, resizePlan } from './plan';
 import { formatEuro } from './format';
@@ -27,13 +27,13 @@ type Listener = (payload?: any) => void;
 /** Erklärung in der Kaufbestätigung: was der Betrieb verarbeitet und womit er verdient. */
 function betriebWelcome(kind: BuyerKind): string {
   if (kind === 'biogas') {
-    return `Mais und Gras, die du dort ablieferst, werden zu Strom für dein Stromlager (${BIOGAS.kwhPerT.mais} kWh je t Mais, ${BIOGAS.kwhPerT.gras} kWh je t Gras); den Gärrest bringt die Maschine als Dünger mit zurück.`;
+    return `Mais und Gras, die du dort ablieferst, werden zu Biogas (${BIOGAS.kwhPerT.mais} kWh je t Mais, ${BIOGAS.kwhPerT.gras} kWh je t Gras), das ins Gasnetz eingespeist wird: ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
   }
   if (kind === 'gaststaette') {
     return `Bring Brot und Bier mit dem Kühllaster dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;
   }
   const v = VERARBEITUNG[kind];
-  return `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT} t je t, ${v.kwhPerT} kWh Strom) und bringt erst beim Verkauf in den Gaststätten Geld. `
+  return `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT} t je t) und bringt erst beim Verkauf in den Gaststätten Geld. `
     + (kind === 'brauerei'
       ? 'Ein Kühllaster war dabei: Er holt das Bier von selbst hier ab.'
       : 'Zum Ausliefern brauchst du einen Kühllaster, den es beim Maschinenhändler gibt.');
@@ -211,48 +211,23 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Ein Kraftwerk kaufen: Es erzeugt ab sofort Strom, der zunächst ins Stromlager geht. */
+  /** Ein Kraftwerk kaufen: Es erzeugt ab sofort Strom für den Netzbetreiber. */
   buyKraftwerk(id: string): Result {
     const k = this.kraftwerkById(id);
     if (!k) return { ok: false, reason: 'Kraftwerk nicht gefunden' };
     const e = this.state.energie;
-    if (e.plants[id]) return { ok: false, reason: 'Das Kraftwerk gehört dir schon' };
+    if (e.plants.includes(id)) return { ok: false, reason: 'Das Kraftwerk gehört dir schon' };
     const holder = this.world.kraftwerkOwner(id);
     if (holder) return { ok: false, reason: `Das Kraftwerk gehört ${holder.name}` };
     const price = plantPrice(k);
     if (this.state.money < price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= price;
     this.record('kraftwerke', -price);
-    e.plants[id] = { shares: {} };
-    this.addMail(`${k.label} gehört jetzt dir (${k.kw} kW, −${formatEuro(price)}). Sein Strom geht ins Stromlager; am Kraftwerk kannst du ihn einzelnen Abnehmern zuteilen.`);
+    e.plants.push(id);
+    this.addMail(`${k.label} gehört jetzt dir (${k.kw} kW, −${formatEuro(price)}). Sein Strom wird jeden Tag an den Netzbetreiber verkauft (${Math.round(ENERGIE.feedInPricePerKwh * 100)} ct je kWh).`);
     this.emit('money');
     this.emit('energy');
     this.emit('selection');
-    return { ok: true };
-  }
-
-  /** Stromlager um ein Speichermodul erweitern. */
-  buySpeicher(): Result {
-    if (this.state.money < ENERGIE.modulePrice) return { ok: false, reason: 'Nicht genug Geld' };
-    this.state.money -= ENERGIE.modulePrice;
-    this.record('kraftwerke', -ENERGIE.modulePrice);
-    this.state.energie.modules += 1;
-    this.emit('money');
-    this.emit('energy');
-    return { ok: true };
-  }
-
-  /** Anteil (%) der Erzeugung eines Kraftwerks, der an einen Abnehmer geht; die Summe aller Anteile bleibt bei höchstens 100 %. */
-  setShare(plantId: string, consumerId: string, pct: number): Result {
-    const plant = this.state.energie.plants[plantId];
-    if (!plant) return { ok: false, reason: 'Das Kraftwerk gehört dir nicht' };
-    if (!consumersOf(this.map).some((b) => b.id === consumerId)) return { ok: false, reason: 'Dieser Abnehmer braucht keinen Strom' };
-    const others = shareSum(plant.shares) - (plant.shares[consumerId] ?? 0);
-    const v = Math.max(0, Math.min(100 - others, Math.round(pct)));
-    if (v > 0 && !this.state.betriebe[consumerId] && !this.world.betriebOwner(consumerId)) return { ok: false, reason: 'Dieser Betrieb gehört niemandem' };
-    if (v > 0) plant.shares[consumerId] = v;
-    else delete plant.shares[consumerId];
-    this.emit('energy');
     return { ok: true };
   }
 

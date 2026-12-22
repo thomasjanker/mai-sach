@@ -3,8 +3,8 @@ import type { Rival } from '../core/world';
 
 /** Aktionen, die ein Client am Server auslösen darf (Namen von GameStore-Methoden). */
 export const ACTION_OPS = [
-  'leaseField', 'cancelLease', 'revokeCancellation', 'buySeed', 'buyMachine', 'buyBetrieb', 'setBetriebOpen', 'buyKraftwerk', 'buySpeicher',
-  'setShare', 'sellMachine', 'setDeliverTargets', 'assignJob', 'startTransport', 'cancelJob', 'assignMachine',
+  'leaseField', 'cancelLease', 'revokeCancellation', 'buySeed', 'buyMachine', 'buyBetrieb', 'setBetriebOpen', 'buyKraftwerk',
+  'sellMachine', 'setDeliverTargets', 'assignJob', 'startTransport', 'cancelJob', 'assignMachine',
   'setPlanMonth', 'setPlanYears', 'markMailRead',
 ] as const;
 export type ActionOp = (typeof ACTION_OPS)[number];

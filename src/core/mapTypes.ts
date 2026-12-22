@@ -29,7 +29,7 @@ export interface Station {
   node: number;
 }
 
-/** Abnehmer der Lagerwaren: Biogasanlagen (Mais, geben Dünger mit), Brauereien (Gerste) und Bäckereien (Weizen). */
+/** Abnehmer der Waren: Biogasanlagen (Mais, Gras), Brauereien (Gerste), Bäckereien (Weizen) und Gaststätten (Brot, Bier). */
 export interface Abnehmer {
   id: string;
   kind: BuyerKind;

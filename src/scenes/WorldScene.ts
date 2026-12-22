@@ -366,7 +366,7 @@ export class WorldScene extends Phaser.Scene {
   /** Gekaufte Kraftwerke voll sichtbar, die zum Kauf stehenden blasser. */
   private syncKraftwerke(): void {
     for (const k of this.kraftwerkIcons) {
-      const owned = !!this.store.state.energie.plants[k.id];
+      const owned = this.store.state.energie.plants.includes(k.id);
       k.img.setAlpha(owned ? 1 : 0.6);
       k.label.setAlpha(owned ? 1 : 0.75);
     }

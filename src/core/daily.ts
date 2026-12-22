@@ -82,7 +82,7 @@ export function runDailyTick(store: GameStore, day: number): void {
   }
   if (changed.length) store.emit('fields', { ids: changed, ownership: false });
 
-  // 4. Strom: Erzeugung, Verteilung, Einspeisung
+  // 4. Strom: Erzeugung und Verkauf an den Netzbetreiber
   runEnergyDay(store, day);
   runGuestsDay(store);
 

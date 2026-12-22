@@ -1,5 +1,5 @@
 import {
-  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, CROP_IDS, ENERGIE, FERT_PER_HA, FERT_YIELD_BONUS, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
+  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
   RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, type ActionId, type CropId,
 } from '../config/balance';
 import { deliveryAccepted, ownsVerarbeiter } from '../core/betriebe';
@@ -8,7 +8,7 @@ import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
 import { actionsForKind, checkAction, fieldStage, leaseYearEnd, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
 import { formatEuro, formatHa, formatKwh } from '../core/format';
-import { consumersOf, dailyYield, plantPrice, shareSum, storeCapacity, yearlyYield } from '../core/energy';
+import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { seedShortages } from '../core/auto';
 import type { GameStore } from '../core/store';
 import type { FieldKind } from '../core/mapTypes';
@@ -102,10 +102,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     return cell;
   }));
   const seedBtn = button(el('span', {}, 'Saatgut', stockGrid), () => openWindow('saatgut'));
-  const storeItems = [
-    ...RAW_GOOD_IDS.map((g) => ({ key: g, short: GOODS[g].short, name: GOODS[g].name, color: GOODS[g].color })),
-    { key: 'duenger' as const, short: 'D', name: 'Dünger', color: '#8a6f3d' },
-  ];
+  const storeItems = RAW_GOOD_IDS.map((g) => ({ key: g, short: GOODS[g].short, name: GOODS[g].name, color: GOODS[g].color }));
   const storeCells = storeItems.map(() => el('span', { class: 'cell' }));
   const storageBtn = button(el('span', {}, 'Lager', el('span', { class: 'stock' }, ...storeCells)), () => openWindow('lager'));
   const refreshStorage = () => {
@@ -138,9 +135,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   const powerBtn = button(el('span', {}, 'Strom', el('span', { class: 'stock one' }, ...powerCells)), () => openWindow('strom'));
   const refreshPower = () => {
     const e = store.state.energie;
-    powerCells[0]!.replaceChildren(el('i', { style: 'background:#f2b632' }), `Lager ${formatKwh(e.stored)}`);
-    powerCells[1]!.replaceChildren(el('i', { style: 'background:#8bbf4a' }), `Heute ${formatKwh(e.flows.today.produced)}`);
-    powerBtn.title = `Stromlager ${formatKwh(e.stored)} von ${formatKwh(storeCapacity(e))}\nErzeugung heute ${formatKwh(e.flows.today.produced)}\nGestern ${formatKwh(e.flows.yesterday.produced)}`;
+    powerCells[0]!.replaceChildren(el('i', { style: 'background:#f2b632' }), `Heute ${formatKwh(e.flows.today.produced)}`);
+    powerCells[1]!.replaceChildren(el('i', { style: 'background:#8bbf4a' }), `Erlös ${formatEuro(e.flows.today.income)}`);
+    powerBtn.title = `Verkauf an den Netzbetreiber\nHeute ${formatKwh(e.flows.today.produced)}: ${formatEuro(e.flows.today.income)}\nGestern ${formatKwh(e.flows.yesterday.produced)}: ${formatEuro(e.flows.yesterday.income)}`;
   };
   store.on('energy', refreshPower);
   refreshPower();
@@ -399,7 +396,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const fs = store.state.fields[s.id];
     const day = store.state.day;
     return JSON.stringify([
-      fieldStage(def, fs, day), fs ? Math.round(yieldFactor(fs, day) * 100) : 0, fs?.crop, fs?.fertilized, fs?.owned, fs?.endsAt, fs?.assigned, fs?.plan, fs?.planStart,
+      fieldStage(def, fs, day), fs ? Math.round(yieldFactor(fs, day) * 100) : 0, fs?.crop, fs?.owned, fs?.endsAt, fs?.assigned, fs?.plan, fs?.planStart,
       monthOf(day), planMonth, planYearView,
       store.state.machines.map((m) => [m.id, Math.round(utilization(m).auslastung * 100), store.fieldsOfMachine(m.id).length]),
     ]);
@@ -444,10 +441,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       const hauler = spec.actions.includes('transport');
       if (stockTotal(m.cargo) > 0) sel.appendChild(el('div', {}, `Ladung: ${cargoText(m.cargo)}`));
       const hauls = spec.hauls ?? [];
-      const fieldWork = spec.actions.some((a) => a !== 'transport');
       sel.appendChild(el('div', { class: 'muted' }, hauler
         ? `${spec.name} liefert ${hauls.map((g) => GOODS[g].name).join(', ').replace(/, ([^,]*)$/, ' und $1')} von selbst.`
-          + (fieldWork ? ' Klicke auf eines deiner Felder, um ihm das Düngen dauerhaft zuzuordnen.' : '')
         : 'Klicke auf eines deiner Felder, um die Maschine dem Feld dauerhaft zuzuordnen.'));
       if (hauler) {
         sel.appendChild(el('div', { class: 'targets' },
@@ -500,9 +495,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       if (own) {
         if (b.kind === 'baeckerei' || b.kind === 'brauerei') {
           const v = VERARBEITUNG[b.kind];
-          sel.append(row(`${GOODS[v.product].name}-Lager`, `${formatHa(own.stock[v.product] ?? 0)} t`),
-            row('Zugeteilter Strom', formatKwh(store.state.energie.accounts[b.id] ?? 0)),
-            el('div', { class: 'muted' }, 'Strom für die Verarbeitung: erst der Anteil, den du diesem Betrieb an einem Kraftwerk zugeteilt hast, dann das Stromlager, sonst teurer Netzstrom.'));
+          sel.appendChild(row(`${GOODS[v.product].name}-Lager`, `${formatHa(own.stock[v.product] ?? 0)} t`));
         } else if (b.kind === 'gaststaette') {
           for (const g of PRODUCT_IDS) sel.appendChild(row(`${GOODS[g].name}-Vorrat`, `${formatHa(own.stock[g] ?? 0)} von ${GASTSTAETTE.capT} t`));
         }
@@ -513,7 +506,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
               const r = store.setBetriebOpen(b.id, (e.target as HTMLInputElement).checked);
               api.playSfx(r.ok ? 'confirm' : 'error');
             },
-          }), 'Lieferungen und Strom von Mitspielern annehmen'));
+          }), 'Lieferungen von Mitspielern annehmen'));
       } else if (!holder) {
         const price = BETRIEB_PRICE[b.kind];
         const msg = el('div', { class: 'err' });
@@ -537,20 +530,21 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     } else if (s.type === 'kraftwerk') {
       const k = store.kraftwerkById(s.id);
       if (!k) { sel.style.display = 'none'; return; }
-      const plant = store.state.energie.plants[k.id];
+      const owned = store.state.energie.plants.includes(k.id);
       sel.append(el('h3', {}, k.label), el('div', { class: 'muted' }, `${ENERGIE.kindName[k.kind]}, ${k.name}`),
         el('div', { class: 'row' }, el('span', {}, 'Leistung'), el('span', {}, `${k.kw} kW`)),
         el('div', { class: 'row' }, el('span', {}, 'Ertrag heute'), el('span', {}, formatKwh(dailyYield(k, store.state.day)))),
-        el('div', { class: 'row' }, el('span', {}, 'Ertrag im Jahr'), el('span', {}, `ca. ${formatKwh(yearlyYield(k))}`)));
+        el('div', { class: 'row' }, el('span', {}, 'Ertrag im Jahr'), el('span', {}, `ca. ${formatKwh(yearlyYield(k))}`)),
+        el('div', { class: 'row' }, el('span', {}, 'Erlös im Jahr'), el('span', {}, `ca. ${formatEuro(yearlyYield(k) * ENERGIE.feedInPricePerKwh)}`)));
       const plantHolder = store.world.kraftwerkOwner(k.id);
-      if (!plant && plantHolder) {
+      if (!owned && plantHolder) {
         sel.appendChild(el('div', { class: 'muted' }, `Gehört ${plantHolder.name}.`));
-      } else if (!plant) {
+      } else if (!owned) {
         const price = plantPrice(k);
         const msg = el('div', { class: 'err' });
         sel.append(
           el('div', { class: 'row' }, el('span', {}, 'Kaufpreis'), el('b', {}, formatEuro(price))),
-          el('div', { class: 'muted' }, 'Dieses Kraftwerk gehört dir noch nicht. Nach dem Kauf erzeugt es Strom für deine Bäckereien und Brauerei oder für die deiner Mitspieler; was nicht gebraucht wird, geht ins Stromlager.'),
+          el('div', { class: 'muted' }, `Dieses Kraftwerk gehört dir noch nicht. Nach dem Kauf wird sein Strom jeden Tag an den Netzbetreiber verkauft (${Math.round(ENERGIE.feedInPricePerKwh * 100)} ct je kWh).`),
           el('div', { class: 'buttons' }, button(`Kaufen (${formatEuro(price)})`, () => {
             if (!confirm(`${k.label} für ${formatEuro(price)} kaufen?`)) return;
             const r = store.buyKraftwerk(k.id);
@@ -559,28 +553,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
           }, { disabled: store.state.money < price, title: store.state.money < price ? 'Nicht genug Geld' : '' })),
           msg);
       } else {
-        const restEl = el('span', {});
-        const refreshRest = () => { restEl.textContent = `${100 - shareSum(plant.shares)} %`; };
-        sel.append(el('div', { class: 'good' }, 'Das Kraftwerk gehört dir.'), el('h4', { class: 'sub' }, 'Wer bekommt wie viel Strom?'),
-          el('div', { class: 'muted' }, 'Anteil der Erzeugung je Abnehmer. Direkt zugeteilter Strom kommt ohne Verlust an; der Rest geht ins Stromlager (Verlust ' + Math.round(ENERGIE.storeLoss * 100) + ' %).'));
-        let listed = 0;
-        for (const b of consumersOf(store.map)) {
-          const own = !!store.state.betriebe[b.id];
-          const holder = own ? null : store.world.betriebOwner(b.id);
-          // Ein Anteil an einen Betrieb ohne Besitzer bleibt sichtbar, damit er sich zurücknehmen lässt.
-          if (!own && !holder && !plant.shares[b.id]) continue;
-          listed++;
-          const who = own ? 'deine' : holder ? `${holder.name}, ${(ENERGIE.salePricePerKwh * 100).toFixed(0)} ct/kWh` : 'ohne Besitzer';
-          const pctEl = el('span', { class: 'pct' });
-          const slider = el('input', { type: 'range', min: 0, max: 100, step: 5, value: plant.shares[b.id] ?? 0 }) as HTMLInputElement;
-          const show = () => { pctEl.textContent = `${plant.shares[b.id] ?? 0} %`; slider.value = String(plant.shares[b.id] ?? 0); refreshRest(); };
-          slider.addEventListener('input', () => { store.setShare(k.id, b.id, Number(slider.value)); show(); });
-          show();
-          sel.appendChild(el('label', { class: 'share' }, el('span', { class: 'name' }, `${b.label} (${who})`), slider, pctEl));
-        }
-        if (!listed) sel.appendChild(el('div', { class: 'muted' }, 'Noch keine Bäckerei oder Brauerei in Spielerhand: Der Strom geht ins Stromlager.'));
-        refreshRest();
-        sel.appendChild(el('div', { class: 'row' }, el('span', {}, 'Ins Stromlager'), restEl));
+        sel.append(el('div', { class: 'good' }, 'Das Kraftwerk gehört dir.'),
+          el('div', { class: 'muted' }, `Sein Strom wird jeden Tag an den Netzbetreiber verkauft (${Math.round(ENERGIE.feedInPricePerKwh * 100)} ct je kWh).`));
       }
     } else {
       const def = store.fieldById.get(s.id);
@@ -597,7 +571,6 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         sel.appendChild(ripeEl);
         const f = yieldFactor(fs, day);
         if (f < 1) sel.appendChild(el('div', { class: 'neg' }, `Ertrag: ${Math.round(f * 100)} %`));
-        if (fs.fertilized) sel.appendChild(el('div', { class: 'good' }, `Gedüngt: +${Math.round((FERT_YIELD_BONUS - 1) * 100)} % Ertrag`));
       }
       if (fs?.owned) {
         sel.appendChild(el('div', {}, `Pacht: ${formatEuro(rentPerYear(def))}/Jahr`));
@@ -625,10 +598,6 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     if (ripeEl && fs?.crop) ripeEl.textContent = ripeText(fs);
   });
   store.on('money', refreshBuy);
-  store.on('energy', () => {
-    const s = store.selection;
-    if (s?.type === 'abnehmer' && store.state.betriebe[s.id]) renderSelection(); // zugeteilter Strom
-  });
   store.on('storage', () => {
     const s = store.selection;
     if (s?.type === 'abnehmer') renderSelection(); // Lager des Betriebs
@@ -728,9 +697,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   // Besitzer eines Kraftwerks oder Betriebs gewechselt: Auswahlfeld neu zeichnen (nicht bei jeder Übertragung)
   const holderSig = (): string => {
     const s = store.selection;
-    if (s?.type === 'kraftwerk') {
-      return `${store.world.kraftwerkOwner(s.id)?.id ?? ''}:${consumersOf(store.map).map((b) => store.world.betriebOwner(b.id)?.id ?? '').join()}`;
-    }
+    if (s?.type === 'kraftwerk') return store.world.kraftwerkOwner(s.id)?.id ?? '';
     if (s?.type === 'abnehmer') {
       const holder = store.world.betriebOwner(s.id);
       return `${holder?.id ?? ''}:${holder?.betriebe.find((b) => b.id === s.id)?.open ?? ''}`;

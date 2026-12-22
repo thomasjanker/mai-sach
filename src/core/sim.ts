@@ -1,11 +1,11 @@
 import {
-  CROPS, DAY_SECONDS, FERT_MAX_PER_DELIVERY, FERT_PER_HA, FERT_PER_T, FUEL_PRICE_PER_L, FUEL_WORK_FACTOR, GOODS, GOOD_IDS, GRAS, MACHINES,
+  CROPS, DAY_SECONDS, FUEL_PRICE_PER_L, FUEL_WORK_FACTOR, GOODS, GOOD_IDS, GRAS, MACHINES,
   REFUEL_SECONDS, isGood, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchMachine } from './auto';
 import { available, processDelivery, productSource } from './betriebe';
 import { runDailyTick } from './daily';
-import { checkAction, fertilizerFactor, harvestTonnes, revenueFor, yieldFactor } from './fields';
+import { checkAction, harvestTonnes, revenueFor, yieldFactor } from './fields';
 import { formatEuro } from './format';
 import { getLanes } from './lanes';
 import type { LedgerKey } from './ledger';
@@ -136,10 +136,6 @@ export function startJob(store: GameStore, machineId: string, fieldId: string, c
   if (act === 'saeen' && crop) {
     reserved = def.areaHa;
     st.seeds[crop] -= reserved;
-  } else if (act === 'duengen') {
-    reserved = def.areaHa * FERT_PER_HA;
-    st.storage.duenger -= reserved;
-    store.emit('storage');
   }
   fs!.lockedBy = m.id;
   m.job = { action: act, fieldId, crop: act === 'saeen' ? crop : null, reserved, workTotal: lanes.total, workDone: 0 };
@@ -162,7 +158,7 @@ export function chooseGood(store: GameStore, m: MachineState, minT: number): Goo
 }
 
 /**
- * Ware zum nächsten Abnehmer fahren; von der Biogasanlage bringt die Maschine Dünger mit zurück.
+ * Ware zum nächsten Abnehmer fahren.
  * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Kühllaster fährt erst dorthin und lädt, dann weiter zum Abnehmer.
  */
 export function startTransport(store: GameStore, machineId: string): Result {
@@ -200,7 +196,7 @@ export function startTransport(store: GameStore, machineId: string): Result {
 
 /**
  * Anlieferung: Im eigenen Betrieb wird die Ware verarbeitet. Sonst bezahlt sie der Abnehmer zum Festpreis
- * (der Mitspieler, dem er gehört, oder die Gemeinde); von der Biogasanlage der Gemeinde gibt es als Rückfracht Dünger.
+ * (der Mitspieler, dem er gehört, oder die Gemeinde).
  */
 function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
   const st = store.state;
@@ -221,7 +217,6 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
   const tText = `${de1(t)} t ${GOODS[good].name}`;
   m.lastDelivery[target.kind] = target.id;
   let text: string;
-  let fert = 0;
   let delivered = true;
   const pay = (revenue: number): void => {
     st.money += revenue;
@@ -229,15 +224,12 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
     store.record(good, revenue);
   };
   if (st.betriebe[target.id]) {
-    const r = processDelivery(store, target, good, t);
-    fert = Math.min(r.fert, FERT_MAX_PER_DELIVERY);
-    text = `${name} hat ${tText} an deine ${target.label} geliefert: ${r.text}`;
+    text = `${name} hat ${tText} an deine ${target.label} geliefert: ${processDelivery(store, target, good, t)}`;
   } else {
     const out = store.world.deliver(target.id, good, t);
     if (!out) {
       const revenue = t * GOODS[good].pricePerT;
       pay(revenue);
-      if (target.kind === 'biogas') fert = Math.min(t * FERT_PER_T, FERT_MAX_PER_DELIVERY);
       text = `${name} hat ${tText} bei ${target.label} abgeliefert: +${formatEuro(revenue)}.`;
     } else if (out.ok) {
       pay(out.paid);
@@ -247,23 +239,19 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
       text = `${name} konnte ${tText} nicht bei ${target.label} abliefern: ${target.label} ${out.reason}. Die Ladung kommt zurück.`;
     }
   }
-  if (delivered) {
-    m.cargo = { ...emptyStock(), duenger: fert };
-    if (fert > 0) text += ` Rückfracht: ${de1(fert)} t Dünger${t * FERT_PER_T > FERT_MAX_PER_DELIVERY ? ' (je Anlieferung begrenzt)' : ''}.`;
-  }
+  if (delivered) m.cargo = emptyStock();
   store.addMail(text);
   m.job = null;
   startReturn(store, m);
   store.emit('money');
 }
 
-/** Am Hof angekommen: Ladung ins Lager (Dünger, bei Abbruch auch die nicht gelieferte Ware); Brot und Bier zurück in den Betrieb. */
+/** Am Hof angekommen: nicht gelieferte Ware ins Lager; Brot und Bier zurück in den Betrieb. */
 function unloadCargo(store: GameStore, m: MachineState): void {
   const from = m.cargoFrom;
   m.cargoFrom = null;
   if (stockTotal(m.cargo) <= 0) return;
   const st = store.state;
-  st.storage.duenger += m.cargo.duenger;
   for (const g of GOOD_IDS) {
     if (m.cargo[g] <= 0) continue;
     if (!isProduct(g)) st.storage[g] += m.cargo[g];
@@ -291,11 +279,6 @@ export function abortJob(store: GameStore, machineId: string): Result {
     stock[job.good!] = (stock[job.good!] ?? 0) + job.reserved;
     store.emit('storage');
   }
-  if (job.action === 'duengen') {
-    const frac = Math.min(1, job.workTotal > 0 ? job.workDone / job.workTotal : 0);
-    st.storage.duenger += job.reserved * (1 - frac);
-    store.emit('storage');
-  }
   const fs = st.fields[job.fieldId];
   if (fs) fs.lockedBy = null;
   m.job = null;
@@ -319,19 +302,16 @@ function finishJob(store: GameStore, m: MachineState): void {
       fs.crop = job.crop;
       fs.sownAt = st.day;
       fs.reminded = false;
-      fs.fertilized = false;
       text = `${name} hat ${def.name} gesät (${CROPS[job.crop!].name}).`;
       break;
     case 'ernten': {
       const factor = yieldFactor(fs, st.day);
-      const bonus = fertilizerFactor(fs);
       const tonnes = harvestTonnes(def, fs, st.day);
       const good = fs.crop && isGood(fs.crop) ? fs.crop : null;
       incomeKey = fs.crop;
       revenue = revenueFor(def, fs, 'ernten', st.day);
       const crop = fs.crop ? CROPS[fs.crop].name : '';
       fs.crop = null;
-      fs.fertilized = false;
       if (good) {
         st.storage[good] += tonnes;
         store.emit('storage');
@@ -340,13 +320,8 @@ function finishJob(store: GameStore, m: MachineState): void {
         text = `${name} hat ${def.name} (${crop}) geerntet: +${formatEuro(revenue)}`;
       }
       if (factor < 1) text += ` (Ertrag ${Math.round(factor * 100)} %)`;
-      if (bonus > 1) text += ` (gedüngt: +${Math.round((bonus - 1) * 100)} %)`;
       break;
     }
-    case 'duengen':
-      fs.fertilized = true;
-      text = `${name} hat ${def.name} gedüngt: mehr Ertrag zur Ernte.`;
-      break;
     case 'transport':
       return; // Transporte enden beim Abnehmer, nicht auf einem Feld
     case 'maehen': {

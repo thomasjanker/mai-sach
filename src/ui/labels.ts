@@ -1,5 +1,5 @@
 import {
-  BIOGAS, CROPS, DAYS_PER_MONTH, FERT_PER_T, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, VERARBEITUNG,
+  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, VERARBEITUNG,
   type ActionId, type BuyerKind, type CropId,
 } from '../config/balance';
 import { formatEuro, formatHa, formatKwh } from '../core/format';
@@ -11,10 +11,10 @@ import type { FieldStage, FieldState, MachineState, Stock } from '../core/types'
 
 export const KIND_LABEL = { acker: 'Acker', wiese: 'Wiese', wald: 'Wald' } as const;
 export const ACTION_LABEL: Record<ActionId, string> = {
-  saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen', duengen: 'Düngen', transport: 'Waren liefern',
+  saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen', transport: 'Waren liefern',
 };
 export const ACTION_VERB: Record<ActionId, string> = {
-  saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab', duengen: 'Düngt', transport: 'Liefert Waren',
+  saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab', transport: 'Liefert Waren',
 };
 
 /** Mouse-over: wie lange eine Frucht bis zur Ernte braucht. `sowMonth`: Aussaat irgendwann in diesem Monat (0–11). */
@@ -40,9 +40,9 @@ export function stageLabel(def: FieldDef, stage: FieldStage, fs: FieldState | un
   }
 }
 
-/** Ladung in Worten, z. B. „12,0 t Gerste“ oder „5,0 t Dünger“. */
+/** Ladung in Worten, z. B. „12,0 t Gerste“. */
 export const cargoText = (c: Stock): string =>
-  [...GOOD_IDS.map((g) => [g, GOODS[g].name] as const), ['duenger', 'Dünger'] as const].filter(([k]) => c[k] > 0).map(([k, name]) => `${formatHa(c[k])} t ${name}`).join(', ');
+  GOOD_IDS.filter((g) => c[g] > 0).map((g) => `${formatHa(c[g])} t ${GOODS[g].name}`).join(', ');
 
 export const machineLabel = (m: { id: string; type: keyof typeof MACHINES }): string => `${MACHINES[m.type].name} Nr. ${m.id.slice(1)}`;
 
@@ -54,7 +54,6 @@ export function machineStatus(store: GameStore, m: MachineState): string {
   const good = cargoGood(m.cargo);
   if (m.job?.pickup && m.status === 'anfahrt') return `Fährt zur ${store.abnehmerById(m.job.pickup)?.label}, um ${fmt(m.job.reserved)} t ${GOODS[m.job.good!].name} für ${store.abnehmerById(m.job.target ?? '')?.label} zu holen`;
   if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo[good!])} t ${GOODS[good!].name} zu ${store.abnehmerById(m.job.target ?? '')?.label}`;
-  if (m.status === 'rueckfahrt' && m.cargo.duenger > 0) return `Fährt mit ${fmt(m.cargo.duenger)} t Dünger zum Hof`;
   if (m.status === 'rueckfahrt' && good) return `Fährt mit ${fmt(m.cargo[good])} t ${GOODS[good].name} zurück zum Hof`;
   switch (m.status) {
     case 'bereit': return 'Bereit am Hof';
@@ -75,12 +74,12 @@ export const fuelText = (m: MachineState): string => {
 export function betriebInfo(kind: BuyerKind): string {
   const de = (v: number) => v.toLocaleString('de-DE');
   if (kind === 'biogas') {
-    return `Aus 1 t Mais werden ${formatKwh(BIOGAS.kwhPerT.mais!)} Strom, aus 1 t Gras ${formatKwh(BIOGAS.kwhPerT.gras!)}, dazu ${de(FERT_PER_T)} t Dünger (Gärrest) je t.`;
+    return `Aus 1 t Mais werden ${formatKwh(BIOGAS.kwhPerT.mais!)} Biogas, aus 1 t Gras ${formatKwh(BIOGAS.kwhPerT.gras!)}; eingespeist ins Gasnetz zu ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
   }
   if (kind === 'gaststaette') {
     const sale = (['bier', 'brot'] as const).map((g) => `${de(GASTSTAETTE.perDay[g]!)} t ${GOODS[g].name} (${formatEuro(GASTSTAETTE.guestPricePerT[g]!)}/t)`).join(' und ');
     return `Gäste kaufen täglich bis zu ${sale}; Lager ${GASTSTAETTE.capT} t je Ware.`;
   }
   const v = VERARBEITUNG[kind];
-  return `Aus 1 t ${GOODS[v.input].name} werden ${de(v.productPerT)} t ${GOODS[v.product].name}; dafür braucht es ${formatKwh(v.kwhPerT)} Strom je t.`;
+  return `Aus 1 t ${GOODS[v.input].name} werden ${de(v.productPerT)} t ${GOODS[v.product].name}.`;
 }

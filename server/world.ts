@@ -1,6 +1,5 @@
-import { FERT_MAX_PER_DELIVERY, GOODS, MP, START_DAY } from '../src/config/balance';
+import { GOODS, MP, START_DAY } from '../src/config/balance';
 import { betriebAccepts, processDelivery } from '../src/core/betriebe';
-import { needsPower, receivePower } from '../src/core/energy';
 import { formatEuro } from '../src/core/format';
 import type { MapData } from '../src/core/mapTypes';
 import { createNewGame } from '../src/core/newGame';
@@ -14,7 +13,7 @@ import { ACTION_OPS, type ActionOp, type LobbyMsg, type LobbyPlayer, type Rankin
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
-export interface SavedWorld { version: 2; phase: Phase; day: number; dayFrac: number; nextPlayerId: number; players: SavedPlayer[] }
+export interface SavedWorld { version: 3; phase: Phase; day: number; dayFrac: number; nextPlayerId: number; players: SavedPlayer[] }
 
 export interface Player {
   id: string;
@@ -52,7 +51,7 @@ export class World {
   /** Welt aus dem Speicherstand; die Ausfallzeit des Servers zählt nicht als Abwesenheit. */
   static load(map: MapData, data: SavedWorld | null, opts: WorldOptions): World {
     const w = new World(map, opts);
-    if (data?.version !== 2) return w; // ältere Speicherstände werden verworfen
+    if (data?.version !== 3) return w; // ältere Speicherstände werden verworfen
     w.phase = data.phase;
     w.day = data.day;
     w.dayFrac = data.dayFrac;
@@ -71,7 +70,7 @@ export class World {
 
   serialize(): SavedWorld {
     return {
-      version: 2,
+      version: 3,
       phase: this.phase,
       day: this.day,
       dayFrac: this.dayFrac,
@@ -207,7 +206,7 @@ export class World {
       machines: p.state.machines.map((m) => ({ id: m.id, type: m.type, x: m.x, y: m.y, heading: m.heading })),
       fields: Object.entries(p.state.fields).filter(([, fs]) => fs.owned).map(([fid]) => fid),
       betriebe: Object.entries(p.state.betriebe).map(([bid, bs]) => ({ id: bid, open: bs.open, stock: bs.stock })),
-      plants: Object.keys(p.state.energie.plants),
+      plants: p.state.energie.plants,
       score: scoreOf(p.store),
     };
   }
@@ -237,25 +236,13 @@ export class World {
         const paid = t * GOODS[good].pricePerT;
         owner.state.money -= paid;
         owner.store.record('wareneinkauf', -paid);
-        const r = processDelivery(owner.store, b, good, t);
         const tText = `${t.toFixed(1).replace('.', ',')} t ${GOODS[good].name}`;
-        let text = `${self.name} hat ${tText} an deine ${b.label} geliefert: −${formatEuro(paid)}. ${r.text}`;
-        if (r.fert > 0) {
-          const fert = Math.min(r.fert, FERT_MAX_PER_DELIVERY);
-          owner.state.storage.duenger += fert;
-          owner.store.emit('storage');
-          text += ` Der Gärrest (${fert.toFixed(1).replace('.', ',')} t Dünger) kommt in dein Lager am Hof.`;
-        }
+        const text = `${self.name} hat ${tText} an deine ${b.label} geliefert: −${formatEuro(paid)}. ${processDelivery(owner.store, b, good, t)}`;
         owner.store.addMail(text);
         owner.store.emit('money');
         return { ok: true, paid, owner: owner.name };
       },
-      sellPower: (aid, kwh) => {
-        const owner = ownerOf(aid);
-        if (!owner || !owner.state.betriebe[aid]!.open || !needsPower(owner.store.abnehmerById(aid)!)) return 0;
-        return receivePower(owner.store, aid, kwh);
-      },
-      kraftwerkOwner: (kid) => find((p) => kid in p.state.energie.plants),
+      kraftwerkOwner: (kid) => find((p) => p.state.energie.plants.includes(kid)),
     };
   }
 

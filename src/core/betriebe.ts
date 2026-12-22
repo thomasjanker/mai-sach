@@ -1,9 +1,8 @@
 // Kaufbare Betriebe: Annahme, Verarbeitung, Lager und Gäste.
 import {
-  BIOGAS, FERT_PER_T, GASTSTAETTE, GOODS, PRODUCT_IDS, VERARBEITUNG, isProduct,
+  BIOGAS, GASTSTAETTE, GOODS, PRODUCT_IDS, VERARBEITUNG, isProduct,
   type GoodId,
 } from '../config/balance';
-import { addBiogasPower, usePower } from './energy';
 import { formatEuro } from './format';
 import type { Abnehmer, MapData } from './mapTypes';
 import type { GameStore } from './store';
@@ -28,30 +27,29 @@ export function deliveryAccepted(store: GameStore, b: Abnehmer, good: GoodId): b
   return rival ? betriebAccepts(b, rival, good, true).ok : true;
 }
 
-/** Verarbeitung von t Tonnen im Betrieb dieses Spielers (er muss ihm gehören); liefert den Meldungstext und den Gärrest in t. */
-export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: number): { text: string; fert: number } {
-  const stock = store.state.betriebe[b.id]!.stock;
+/** Verarbeitung von t Tonnen im Betrieb dieses Spielers (er muss ihm gehören); liefert den Meldungstext. */
+export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: number): string {
+  const st = store.state;
+  const stock = st.betriebe[b.id]!.stock;
   let text: string;
-  let fert = 0;
   if (b.kind === 'biogas') {
     const kwh = t * BIOGAS.kwhPerT[good]!;
-    const { fedIn, income } = addBiogasPower(store, kwh);
-    fert = t * FERT_PER_T;
-    text = `${n(kwh)} kWh Strom gehen in dein Stromlager${fedIn > 0 ? `, davon ${n(fedIn)} kWh eingespeist (+${formatEuro(income)})` : ''}.`;
+    const income = kwh * BIOGAS.gasPricePerKwh;
+    st.money += income;
+    st.totalRevenue += income;
+    store.record('biogas', income);
+    store.emit('money');
+    text = `${n(kwh)} kWh Biogas ins Gasnetz eingespeist: +${formatEuro(income)}.`;
   } else if (b.kind === 'gaststaette') {
     stock[good] = (stock[good] ?? 0) + t;
     text = `Vorrat jetzt ${de1(stock[good]!)} t ${GOODS[good].name}.`;
   } else {
     const v = VERARBEITUNG[b.kind];
-    const power = usePower(store, b.id, t * v.kwhPerT);
     stock[v.product] = (stock[v.product] ?? 0) + t * v.productPerT;
     text = `${de1(t * v.productPerT)} t ${GOODS[v.product].name} warten dort auf den Kühllaster.`;
-    text += power.fromGrid > 0
-      ? ` Strom: ${n(power.kwh)} kWh, davon ${n(power.fromGrid)} kWh aus dem Netz zugekauft: −${formatEuro(power.cost)}.`
-      : ` Strom: ${n(power.kwh)} kWh aus deinen Kraftwerken.`;
   }
   store.emit('storage');
-  return { text, fert };
+  return text;
 }
 
 /** Eigene Bäckerei oder Brauerei mit dem größten Vorrat dieses Produkts. */

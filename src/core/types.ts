@@ -1,8 +1,8 @@
 import type { LedgerKey } from './ledger';
 import type { ActionId, BuyerKind, CropId, GoodId, MachineTypeId } from '../config/balance';
 
-/** Lagerbestand oder Ladung in t: die Lagerwaren und Dünger. */
-export type Stock = Record<GoodId, number> & { duenger: number };
+/** Lagerbestand oder Ladung in t je Ware. */
+export type Stock = Record<GoodId, number>;
 
 export interface FieldState {
   owned: boolean;
@@ -15,8 +15,6 @@ export interface FieldState {
   lastCut: number;
   clearedAt: number | null;
   lockedBy: string | null;
-  /** Gedüngt: der aktuelle Anbau bringt mehr Ertrag. Wird bei Aussaat und Ernte zurückgesetzt. */
-  fertilized: boolean;
   /** Dauerhaft zugeordnete Maschine je Aufgabe; sie fährt automatisch los, sobald die Arbeit möglich ist. */
   assigned: Partial<Record<ActionId, string>>;
   /** Anbauplan (Fruchtfolge über 1 oder 3 Jahre): Frucht, die in diesem Monat (0 = Januar) des Planjahres gesät wird, sobald das Feld brach ist; null = noch frei. */
@@ -31,7 +29,7 @@ export interface Job {
   action: ActionId;
   fieldId: string;
   crop: CropId | null;
-  reserved: number; // reservierte Menge: Saatgut (ha) oder Dünger (t)
+  reserved: number; // reservierte Menge: Saatgut (ha) oder geladene Ware (t)
   workTotal: number;
   workDone: number;
   /** Transport: Kennung des Abnehmers, zu dem gefahren wird. */
@@ -70,7 +68,7 @@ export interface MachineState {
   path: number[]; // verbleibende Wegpunkte als Tripel [x, y, w, ...]; w = 1 → Segment bis hierher ist Feldarbeit
   parkSlot: number;
   usage: Usage; // Auslastung der letzten Tage
-  cargo: Stock; // Ladung des Anhängers in t (eine Sorte, bei der Rückfahrt von der Biogasanlage Dünger)
+  cargo: Stock; // Ladung des Anhängers in t (eine Sorte)
   cargoFrom: string | null; // eigener Betrieb, aus dem die geladene Ware stammt
   deliverTo: string[]; // Abnehmer, die dieser Transporter beliefert; je Art abwechselnd
   lastDelivery: Partial<Record<BuyerKind, string>>; // je Art der zuletzt belieferte Abnehmer
@@ -88,41 +86,22 @@ export interface MailMessage {
   action?: 'zeigen';
 }
 
-/** Strommengen in kWh. */
+/** Erzeugter und verkaufter Strom in kWh, Erlös in €. */
 export interface EnergyFlows {
   produced: number;
-  /** direkt aus den zugeteilten Anteilen der Abnehmer verbraucht */
-  direct: number;
-  fromStore: number;
-  fromGrid: number;
-  gridCost: number;
-  fedIn: number;
-  fedInIncome: number;
-  /** Verlust beim Einspeichern */
-  lost: number;
-  /** an Betriebe von Mitspielern verkauft */
-  sold: number;
-  soldIncome: number;
-  /** von Mitspielern gekauft */
-  bought: number;
-  boughtCost: number;
+  income: number;
 }
 
 export interface EnergieState {
-  /** Gekaufte Kraftwerke; Verteilung: Anteil der Erzeugung in % je Abnehmer, der Rest geht ins Stromlager. */
-  plants: Record<string, { shares: Record<string, number> }>;
-  stored: number;
-  /** Gekaufte Speichermodule zusätzlich zur Grundkapazität. */
-  modules: number;
-  /** Zugeteilter, noch nicht verbrauchter Strom je Abnehmer. */
-  accounts: Record<string, number>;
+  /** Kennungen der gekauften Kraftwerke. */
+  plants: string[];
   flows: { today: EnergyFlows; yesterday: EnergyFlows; total: EnergyFlows };
 }
 
 export interface BetriebState {
   /** Bäckerei/Brauerei: fertiges Brot bzw. Bier, das auf den Kühllaster wartet; Gaststätte: Vorrat für die Gäste (t). */
   stock: Partial<Record<GoodId, number>>;
-  /** Lieferungen und Strom von Mitspielern annehmen (sie werden dann bezahlt). */
+  /** Lieferungen von Mitspielern annehmen (sie werden dann bezahlt). */
   open: boolean;
 }
 
@@ -138,7 +117,7 @@ export interface GameState {
   ledger: Record<number, Partial<Record<LedgerKey, number>>>;
   overdrawnWarned: boolean;
   seeds: Record<CropId, number>;
-  storage: Stock; // Lager am Hof in t: nur Ernten und Dünger; Brot und Bier lagern in den Betrieben
+  storage: Stock; // Lager am Hof in t: nur Ernten; Brot und Bier lagern in den Betrieben
   betriebe: Record<string, BetriebState>; // eigene Betriebe (Schlüssel: Abnehmer)
   energie: EnergieState;
   fields: Record<string, FieldState>; // jemals gepachtete Felder

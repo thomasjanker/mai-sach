@@ -8,7 +8,7 @@ export function scoreOf(store: GameStore): Score {
   const s = store.state;
   let v = s.money;
   for (const m of s.machines) v += MACHINES[m.type].price * SELL_FACTOR;
-  for (const id of Object.keys(s.energie.plants)) {
+  for (const id of s.energie.plants) {
     const k = store.kraftwerkById(id);
     if (k) v += plantPrice(k) * SELL_FACTOR;
   }
@@ -25,7 +25,7 @@ export function scoreOf(store: GameStore): Score {
     einnahmen: s.totalRevenue,
     flaecheHa: store.ownedAreaHa(),
     maschinen: s.machines.length,
-    kraftwerke: Object.keys(s.energie.plants).length,
+    kraftwerke: s.energie.plants.length,
     betriebe: Object.keys(s.betriebe).length,
   };
 }

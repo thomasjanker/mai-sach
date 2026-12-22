@@ -90,8 +90,8 @@ describe('Besitz', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
-    expect(a.state.energie.plants).toEqual({});
-    expect(b.state.energie.plants).toEqual({});
+    expect(a.state.energie.plants).toEqual([]);
+    expect(b.state.energie.plants).toEqual([]);
     expect(b.state.fields).toEqual({}); // a2 gehört schon Anna
     expect(a.state.fields['a2']?.owned).toBe(true);
   });
@@ -193,7 +193,7 @@ describe('Speichern', () => {
   it('ein Speicherstand der alten Version wird verworfen', () => {
     const w = newWorld();
     join(w, 'Anna', 'testdorf');
-    const old = { ...w.serialize(), version: 1 } as never;
+    const old = { ...w.serialize(), version: 2 } as never;
     const w2 = World.load(mapWithHoefe(), old, { speed: 4, now: 0 });
     expect(w2.playerList()).toEqual([]);
     expect(w2.phase).toBe('warten');
@@ -274,7 +274,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
     expect(b.state.money - berndBefore).toBeCloseTo(1560, 6);
     expect(ledgerTotals(b.state).weizen).toBeCloseTo(1560, 6);
     expect(ledgerTotals(a.state).wareneinkauf).toBeCloseTo(-1560, 6);
-    expect(a.state.money - annaBefore).toBeCloseTo(-1560 - 6 * 120 * 0.3, 6); // Ware und Netzstrom
+    expect(a.state.money - annaBefore).toBeCloseTo(-1560, 6);
     expect(a.state.betriebe['back1']!.stock.brot).toBeCloseTo(7.8, 6);
     expect(a.state.mail[0]!.text).toMatch(/^Bernd hat 6,0 t Weizen an deine Bäckerei Eins geliefert/);
   });
@@ -304,16 +304,17 @@ describe('Geschäfte zwischen Mitspielern', () => {
     expect(b.state.mail[0]!.text).toContain('Die Ladung kommt zurück');
   });
 
-  it('Strom an die Bäckerei eines Mitspielers wird verkauft und bezahlt', () => {
+  it('Mais in die Biogasanlage der Mitspielerin: sie bezahlt die Ware und bekommt das Gasgeld', () => {
     const { w, a, b } = two();
-    w.act(b.id, 1, 'buyBetrieb', ['back1']);
-    w.act(a.id, 1, 'buyKraftwerk', ['sol1']);
-    expect(w.act(a.id, 2, 'setShare', ['sol1', 'back1', 100])).toEqual({ ok: true });
+    w.act(a.id, 1, 'buyBetrieb', ['nord']);
     start(w);
-    for (let i = 0; i < 30; i++) w.tick(0.1); // ein Tageswechsel
-    const cost = -ledgerTotals(b.state).stromeinkauf;
-    expect(b.state.energie.accounts['back1']).toBeGreaterThan(0);
-    expect(cost).toBeGreaterThan(0);
-    expect(ledgerTotals(a.state).stromverkauf).toBeCloseTo(cost, 6);
+    const annaBefore = a.state.money;
+    b.state.storage.mais = 10;
+    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['nord']]);
+    w.act(b.id, 2, 'startTransport', ['m3']);
+    driveHome(w, b);
+    expect(a.state.money - annaBefore).toBeCloseTo(10 * 1000 * 0.3 - 10 * 200, 6);
+    expect(ledgerTotals(a.state).biogas).toBeCloseTo(3000, 6);
+    expect(a.state.mail[0]!.text).toContain('Biogas ins Gasnetz eingespeist');
   });
 });

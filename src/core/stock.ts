@@ -1,10 +1,10 @@
 import { GOOD_IDS, type GoodId } from '../config/balance';
 import type { Stock } from './types';
 
-export const emptyStock = (): Stock => ({ mais: 0, gras: 0, gerste: 0, weizen: 0, bier: 0, brot: 0, duenger: 0 });
+export const emptyStock = (): Stock => ({ mais: 0, gras: 0, gerste: 0, weizen: 0, bier: 0, brot: 0 });
 
 export const stockTotal = (s: Stock): number => {
-  let sum = s.duenger;
+  let sum = 0;
   for (const g of GOOD_IDS) sum += s[g];
   return sum;
 };

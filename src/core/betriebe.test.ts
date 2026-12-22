@@ -38,15 +38,14 @@ const bakeryWithTruck = () => {
 };
 
 describe('eigene Betriebe', () => {
-  it('Weizen in die eigene Bäckerei: kein Erlös, Netzstrom kostet, Brot entsteht', () => {
+  it('Weizen in die eigene Bäckerei: kein Erlös, keine Stromkosten, Brot entsteht', () => {
     own('back1');
     store.state.storage.weizen = 10;
     store.setDeliverTargets('m3', ['back1']);
     const money = store.state.money;
     expect(store.startTransport('m3')).toEqual({ ok: true });
     runUntil(() => machine('m3').status === 'bereit');
-    expect(store.state.money - money).toBeCloseTo(-10 * 120 * 0.3, 6);
-    expect(ledgerTotals(store.state).netzstrom).toBeCloseTo(-10 * 120 * 0.3, 6);
+    expect(store.state.money).toBe(money);
     expect(store.state.totalRevenue).toBe(0);
     expect(store.state.betriebe['back1']!.stock.brot).toBeCloseTo(13, 6);
   });
@@ -93,18 +92,17 @@ describe('eigene Betriebe', () => {
     expect(store.nextDeliveryTarget(machine('m3'), 'bier')!.id).toBe('gast1');
   });
 
-  it('eigene Biogasanlage: Strom ins Lager, Überschuss eingespeist, Dünger als Rückfracht', () => {
+  it('eigene Biogasanlage: das Gas geht ins Gasnetz und wird sofort bezahlt', () => {
     own('nord');
     store.state.storage.mais = 10;
     store.setDeliverTargets('m3', ['nord']);
     const money = store.state.money;
     store.startTransport('m3');
     runUntil(() => machine('m3').status === 'bereit');
-    expect(store.state.energie.stored).toBe(2000);
-    expect(store.state.energie.flows.total.fedIn).toBeCloseTo(8000, 6);
-    expect(store.state.money - money).toBeCloseTo(8000 * 0.08, 6);
-    expect(store.state.storage.duenger).toBe(5);
+    expect(store.state.money - money).toBeCloseTo(10 * 1000 * 0.3, 6);
+    expect(ledgerTotals(store.state).biogas).toBeCloseTo(3000, 6);
     expect(ledgerTotals(store.state).mais).toBe(0);
+    expect(store.state.mail[0]!.text).toContain('10.000 kWh Biogas ins Gasnetz eingespeist');
   });
 });
 

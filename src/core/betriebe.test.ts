@@ -106,6 +106,15 @@ describe('eigene Betriebe', () => {
     expect(next()).toBe('gast1');
   });
 
+  it('Weizen geht nur noch an die eigene Bäckerei, solange sie ausgewählt ist', () => {
+    own('back2');
+    store.setDeliverTargets('m3', ['back1', 'back2']);
+    machine('m3').lastDelivery.baeckerei = 'back2';
+    expect(store.nextDeliveryTarget(machine('m3'), 'weizen')!.id).toBe('back2');
+    store.setDeliverTargets('m3', ['back1']);
+    expect(store.nextDeliveryTarget(machine('m3'), 'weizen')!.id).toBe('back1');
+  });
+
   it.each(['back1', 'brau'])('zum Kauf von %s gehört ein Laster', (id) => {
     store.state.money = 1e6;
     expect(store.buyBetrieb(id)).toEqual({ ok: true });

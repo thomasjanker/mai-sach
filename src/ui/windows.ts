@@ -516,7 +516,7 @@ export function storageWindow(ctx: Ctx): WindowContent {
     betriebe,
     ...BUYER_KINDS.flatMap(buyerSection),
     el('p', { class: 'muted' }, trailers
-      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie von selbst zu den Abnehmern, die du im Auswahlfeld des Traktors angekreuzt hast; je Art abwechselnd.`
+      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie von selbst zu den Abnehmern, die du im Auswahlfeld des Traktors angekreuzt hast: eigene Betriebe zuerst, sonst je Art abwechselnd.`
       : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'));
   refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };

@@ -59,7 +59,7 @@ export type VerarbeiterKind = 'baeckerei' | 'brauerei';
 /** Biogasanlage: Mais und Gras werden zu Biogas (kWh je t), das ins Gasnetz eingespeist und vom Netzbetreiber bezahlt wird. */
 export const BIOGAS = { price: 40000, kwhPerT: { mais: 1000, gras: 600 } as Partial<Record<GoodId, number>>, gasPricePerKwh: 0.3 };
 export const VERARBEITUNG: Record<VerarbeiterKind, { price: number; input: GoodId; product: GoodId; productPerT: number }> = {
-  baeckerei: { price: 80000, input: 'weizen', product: 'brot', productPerT: 1.3 },
+  baeckerei: { price: 150000, input: 'weizen', product: 'brot', productPerT: 1.3 },
   brauerei: { price: 250000, input: 'gerste', product: 'bier', productPerT: 3 },
 };
 /** In der eigenen Gaststätte kaufen die Gäste täglich aus dem Vorrat (Lagergrenze je Ware: capT). */

@@ -273,14 +273,14 @@ export class GameStore {
 
   /**
    * Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn.
-   * Eigene Gaststätten gehen vor, solange dort Platz ist (nur dort kaufen die Gäste für dich).
+   * Eigene Betriebe gehen vor, solange sie annehmen (bei Gaststätten: solange dort Platz ist).
    */
   nextDeliveryTarget(m: MachineState, good: GoodId): Abnehmer | null {
     const kind = GOODS[good].buyer;
     const load = Math.min(MACHINES[m.type].loadT ?? 0, available(this, good));
     const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id) && deliveryAccepted(this, b, good, load));
     if (!chosen.length) return null;
-    const own = kind === 'gaststaette' ? chosen.filter((b) => this.state.betriebe[b.id]) : [];
+    const own = chosen.filter((b) => this.state.betriebe[b.id]);
     const pool = own.length ? own : chosen;
     const last = pool.findIndex((b) => b.id === m.lastDelivery[kind]);
     return pool[(last + 1) % pool.length]!;

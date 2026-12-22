@@ -168,7 +168,6 @@ describe('eigene Brauerei', () => {
     store.state.machines = store.state.machines.filter((m) => m.type !== 'laster'); // sonst holt er das Bier gleich ab
     const money = store.state.money;
     store.state.storage.gerste = 6;
-    expect(store.setVerteilung('gerste', { brau: 100 })).toEqual({ ok: true });
     runDailyTick(store, store.state.day); // die Automatik schickt den Traktor mit Anhänger los
     expect(machine('m3').job?.target).toBe('brau');
     runUntil(() => machine('m3').status === 'bereit' && store.state.storage.gerste === 0, 400000);

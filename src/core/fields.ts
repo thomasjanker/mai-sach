@@ -2,8 +2,7 @@ import {
   CROPS, GRAS, LEASE_YEAR_DAYS, MACHINES, isGood, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
-import { formatMonths, monthOf, yearOf } from './clock';
-import { emptyPlan } from './plan';
+import { formatMonths, monthOf } from './clock';
 import type { FieldDef } from './mapTypes';
 import type { FieldStage, FieldState, GameState } from './types';
 
@@ -51,7 +50,7 @@ export function fieldStage(def: FieldDef, fs: FieldState | undefined, day: numbe
 export function newFieldState(day: number): FieldState {
   return {
     owned: true, leasedAt: day, endsAt: null, reminded: false,
-    crop: null, sownAt: 0, lastCut: -9999, clearedAt: null, lockedBy: null, assigned: {}, plan: emptyPlan(), planStart: yearOf(day), autoWarnDay: -9999,
+    crop: null, sownAt: 0, lastCut: -9999, clearedAt: null, lockedBy: null, assigned: {}, anbau: null, autoWarnDay: -9999,
   };
 }
 
@@ -59,6 +58,10 @@ export function newFieldState(day: number): FieldState {
 export function actionsForKind(kind: FieldDef['kind']): ActionId[] {
   return kind === 'acker' ? ['saeen', 'ernten'] : kind === 'wiese' ? ['maehen'] : ['abholzen'];
 }
+
+/** Was heute auf dem Feld gesät werden soll: die gewählte Frucht, wenn gerade ihre Aussaatzeit ist. */
+export const sowableCrop = (fs: Pick<FieldState, 'anbau'>, day: number): CropId | null =>
+  fs.anbau && CROPS[fs.anbau].sowMonths.includes(monthOf(day)) ? fs.anbau : null;
 
 /** Nächster Jahrestag der Pachtung nach `day`: so lange läuft das aktuelle Pachtjahr. */
 export const leaseYearEnd = (fs: Pick<FieldState, 'leasedAt'>, day: number): number =>

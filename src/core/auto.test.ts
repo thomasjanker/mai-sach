@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { runDailyTick } from './daily';
 import { seedShortages } from './auto';
 import { createNewGame } from './newGame';
-import { occupancy } from './plan';
 import { Simulation } from './sim';
 import { GameStore } from './store';
 import { makeTestMap } from './testMap';
@@ -49,7 +48,7 @@ describe('Zuordnung', () => {
     const start = store.state.day;
     store.state.day = 200; // Juli: Gerste nicht säbar
     store.assignMachine('a2', 'saeen', 'm1');
-    store.setPlanMonth('a2', 2, 'gerste');
+    store.setAnbau('a2', 'gerste');
     expect(machine('m1').status).toBe('bereit');
     store.state.day = start; // März
     runDailyTick(store, store.state.day);
@@ -58,39 +57,14 @@ describe('Zuordnung', () => {
     expect(store.state.fields['a2']!.crop).toBe('gerste');
   });
 
-  it('Fruchtwechsel: gesät wird, was für den aktuellen Monat geplant ist', () => {
+  it('die gewählte Frucht wird in jedem Monat ihrer Aussaatzeit gesät, sonst nicht', () => {
     store.state.seeds.weizen = 5;
-    store.setPlanMonth('a2', 2, 'gerste'); // März
+    store.setAnbau('a2', 'weizen'); // Aussaat September und Oktober
     store.assignMachine('a2', 'saeen', 'm1');
-    expect(machine('m1').job?.crop).toBe('gerste');
-    store.assignMachine('a2', 'saeen', null);
-    store.cancelJob('m1');
-    runUntil(() => machine('m1').status === 'bereit');
-    store.setPlanMonth('a2', 2, null);
-    store.setPlanMonth('a2', 8, 'weizen'); // September
-    store.state.day = 8 * 30 + 5;
-    store.assignMachine('a2', 'saeen', 'm1');
+    expect(machine('m1').status).toBe('bereit'); // März
+    store.state.day = 9 * 30 + 5; // Oktober
+    runDailyTick(store, store.state.day);
     expect(machine('m1').job?.crop).toBe('weizen');
-  });
-
-  it('Plan belegt das Feld gleich bis zur Ernte', () => {
-    const plan = store.state.fields['a2']!.plan;
-    expect(store.setPlanMonth('a2', 2, 'gerste').ok).toBe(true); // März → Ernte Juli
-    expect(occupancy(plan).map((o) => o?.crop ?? null)).toEqual([null, null, 'gerste', 'gerste', 'gerste', 'gerste', 'gerste', null, null, null, null, null]);
-    expect(occupancy(plan)[6]?.harvest).toBe(true);
-    expect(store.setPlanMonth('a2', 3, 'mais').ok).toBe(false); // andere Frucht im belegten Zeitraum
-    expect(store.setPlanMonth('a2', 8, 'weizen').ok).toBe(false); // Weizen läuft bis Juli und überlappt
-    expect(store.setPlanMonth('a2', 3, 'gerste').ok).toBe(true); // dieselbe Frucht: zweiter Aussaatmonat
-    expect(store.setPlanMonth('a2', 6, 'gerste').ok).toBe(false); // Juli ist keine Aussaatzeit
-  });
-
-  it('freie Monate werden nicht besät, aber später verplant', () => {
-    store.state.day = 8 * 30 + 5; // September, nichts geplant
-    store.assignMachine('a2', 'saeen', 'm1');
-    expect(machine('m1').status).toBe('bereit');
-    store.state.seeds.weizen = 5;
-    store.setPlanMonth('a2', 8, 'weizen');
-    expect(machine('m1').status).toBe('anfahrt');
   });
 
   it('ohne festgelegte Frucht wird nicht gesät', () => {
@@ -102,7 +76,7 @@ describe('Zuordnung', () => {
   it('fehlendes Saatgut: eine Meldung, dann 30 Tage Ruhe', () => {
     store.state.seeds.gerste = 0;
     store.assignMachine('a2', 'saeen', 'm1');
-    store.setPlanMonth('a2', 2, 'gerste');
+    store.setAnbau('a2', 'gerste');
     const warnings = () => store.state.mail.filter((m) => m.text.includes('Saatgut fehlt') || m.text.includes('fehlt Saatgut')).length;
     expect(warnings()).toBe(1);
     runDailyTick(store, store.state.day);
@@ -117,7 +91,7 @@ describe('Zuordnung', () => {
     fs.sownAt = store.state.day - 300;
     store.assignMachine('a1', 'ernten', 'm2');
     store.assignMachine('a1', 'saeen', 'm1');
-    store.setPlanMonth('a1', 2, 'gerste');
+    store.setAnbau('a1', 'gerste');
     runUntil(() => fs.crop === 'gerste');
     expect(store.state.seeds.gerste).toBeLessThan(5);
   });
@@ -126,8 +100,8 @@ describe('Zuordnung', () => {
     expect(store.assignMachine('a1', 'ernten', 'm1').ok).toBe(false); // Sämaschine kann nicht ernten
     expect(store.assignMachine('a1', 'abholzen', 'm1').ok).toBe(false); // Acker kennt kein Abholzen
     expect(store.assignMachine('w1', 'abholzen', null).ok).toBe(false); // Wald gehört dir nicht
-    expect(store.setPlanMonth('w1', 2, 'gerste').ok).toBe(false);
-    expect(store.setPlanMonth('a1', 6, 'gerste').ok).toBe(false); // Juli ist keine Aussaatzeit für Gerste
+    expect(store.setAnbau('w1', 'gerste').ok).toBe(false); // nicht gepachtet
+    expect(store.setAnbau('a1', 'gras' as never).ok).toBe(false); // keine Ackerfrucht
   });
 
   it('Verkauf entfernt die Zuordnung', () => {
@@ -137,22 +111,22 @@ describe('Zuordnung', () => {
     expect(store.state.fields['a1']!.assigned).toEqual({});
   });
 
-  it('Kündigung der Pacht löscht Zuordnung und Plan', () => {
+  it('Kündigung der Pacht löscht Zuordnung und Fruchtwahl', () => {
     store.assignMachine('a2', 'saeen', 'm1');
-    store.setPlanMonth('a2', 2, 'gerste');
+    store.setAnbau('a2', 'gerste');
     store.state.money = -20000;
     runDailyTick(store, store.state.fields['a2']!.leasedAt + 360);
     const fs = store.state.fields['a2']!;
     expect(fs.owned).toBe(false);
     expect(fs.assigned).toEqual({});
-    expect(fs.plan.every((c) => c === null)).toBe(true);
+    expect(fs.anbau).toBeNull();
   });
 });
 
 describe('Saatgut-Engpass', () => {
-  it('meldet geplante Aussaat ohne Saatgut, bis das Lager reicht', () => {
+  it('meldet anstehende Aussaat ohne Saatgut, bis das Lager reicht', () => {
     store.state.seeds.gerste = 0;
-    store.setPlanMonth('a2', 2, 'gerste'); // März
+    store.setAnbau('a2', 'gerste'); // März
     let s = seedShortages(store);
     expect(s).toHaveLength(1);
     expect(s[0]).toMatchObject({ crop: 'gerste', need: 1, have: 0, fieldIds: ['a2'] });
@@ -162,8 +136,8 @@ describe('Saatgut-Engpass', () => {
 
   it('zählt den Bedarf mehrerer Felder zusammen', () => {
     store.state.fields['a1']!.crop = null;
-    store.setPlanMonth('a1', 2, 'gerste');
-    store.setPlanMonth('a2', 2, 'gerste');
+    store.setAnbau('a1', 'gerste');
+    store.setAnbau('a2', 'gerste');
     store.state.seeds.gerste = 1.5;
     const s = seedShortages(store);
     expect(s[0]).toMatchObject({ need: 2, have: 1.5 });
@@ -171,8 +145,8 @@ describe('Saatgut-Engpass', () => {
 
   it('kein Engpass außerhalb der Aussaatzeit, bei bestelltem oder gerade bearbeitetem Feld', () => {
     store.state.seeds.gerste = 0;
-    store.setPlanMonth('a2', 2, 'gerste');
-    store.state.day = 200; // Juli: im Plan ist nur der März belegt
+    store.setAnbau('a2', 'gerste');
+    store.state.day = 200; // Juli: keine Aussaatzeit für Gerste
     expect(seedShortages(store)).toEqual([]);
     store.state.day = 60;
     store.state.fields['a2']!.lockedBy = 'm1';
@@ -217,7 +191,7 @@ describe('Pacht kündigen', () => {
 
   it('beim Ende wird ein laufender Job abgebrochen und die Zuordnung gelöst', () => {
     store.assignMachine('a2', 'saeen', 'm1');
-    store.setPlanMonth('a2', 2, 'gerste');
+    store.setAnbau('a2', 'gerste');
     expect(machine('m1').status).toBe('anfahrt');
     store.cancelLease('a2');
     runDailyTick(store, fieldState().endsAt!);
@@ -228,7 +202,7 @@ describe('Pacht kündigen', () => {
   });
 
   it('Automatik sät nur, was vor dem Ende der Pacht noch reif wird', () => {
-    store.setPlanMonth('a2', 2, 'gerste'); // März, 120 Tage bis zur Reife
+    store.setAnbau('a2', 'gerste'); // März, 120 Tage bis zur Reife
     store.state.day = 70;
     fieldState().endsAt = 70 + 100; // Pacht endet vor der Reife
     store.assignMachine('a2', 'saeen', 'm1');

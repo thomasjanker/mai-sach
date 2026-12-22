@@ -5,7 +5,7 @@ import type { Rival } from '../core/world';
 export const ACTION_OPS = [
   'leaseField', 'cancelLease', 'revokeCancellation', 'buySeed', 'buyMachine', 'buyBetrieb', 'setBetriebOpen', 'buyKraftwerk',
   'sellMachine', 'setVerteilung', 'verteilungGesehen', 'assignJob', 'startTransport', 'cancelJob', 'assignMachine',
-  'setPlanMonth', 'setPlanYears', 'markMailRead',
+  'setAnbau', 'markMailRead',
 ] as const;
 export type ActionOp = (typeof ACTION_OPS)[number];
 

@@ -111,8 +111,8 @@ export function helpContent(): HTMLElement {
       p('Die Pacht läuft unbefristet. Die Jahrespacht wird jedes Jahr am Jahrestag der Pachtung abgebucht. Du kannst sie jederzeit kündigen: Im Auswahlfeld des Feldes oder im Rathaus unter „Meine Pachten“. Sie endet dann am nächsten Jahrestag der Pachtung, bis dahin kannst du das Feld weiter nutzen, und die Kündigung lässt sich zurücknehmen. Danach fällt das Feld an die Gemeinde zurück und was noch wächst, geht verloren. Auch wenn dein Konto für die Jahrespacht zu weit überzogen ist, wird die Pacht beendet.')),
     section('Säen und ernten',
       list(
-        'Im Saatgut-Laden kaufst du Saatgut je Hektar. Jede Frucht hat ihre eigene Aussaatzeit. Der Vorrat steht auf dem Knopf „Saatgut“ in der Bauernhofverwaltung. Der Knopf und das Scheunen-Symbol blinken rot, wenn ein Feld laut Anbauplan jetzt bestellt werden soll und das Saatgut dafür nicht reicht.',
-        'Säen geht nur auf brachen Äckern und nur in der Aussaatzeit. Danach wächst die Frucht, bis sie erntereif ist. Du bekommst Post. Wie lange eine Frucht bis zur Reife braucht, siehst du als Mouse-Over im Anbauplan; im Feldpanel läuft die Restzeit mit.',
+        'Im Saatgut-Laden kaufst du Saatgut je Hektar. Jede Frucht hat ihre eigene Aussaatzeit. Der Vorrat steht auf dem Knopf „Saatgut“ in der Bauernhofverwaltung. Der Knopf und das Scheunen-Symbol blinken rot, wenn ein Feld jetzt bestellt werden soll und das Saatgut dafür nicht reicht.',
+        'Säen geht nur auf brachen Äckern und nur in der Aussaatzeit. Danach wächst die Frucht, bis sie erntereif ist. Du bekommst Post. Wie lange eine Frucht bis zur Reife braucht, siehst du als Mouse-Over in der Fruchtauswahl; im Feldpanel läuft die Restzeit mit.',
         'Ernte nicht zu spät: Überreife Frucht bringt weniger Ertrag.',
         'Wiesen kannst du von Mai bis September mähen, das Gras kommt ins Lager am Hof. Wald lässt sich abholzen und wächst in etwa drei Jahren nach.',
       )),
@@ -128,7 +128,7 @@ export function helpContent(): HTMLElement {
       list(
         'Dort ordnest du dem Feld eine Maschine zu, die säen soll, und eine, die erntet. In der Liste steht bei jeder Maschine gleich die Auslastung (Balken und Prozent), so siehst du, welche noch Luft hat. Eine Maschine kann mehrere Felder betreuen, sie fährt dann zum nächsten Feld, auf dem etwas zu tun ist.',
         'Die Maschine fährt von selbst los, sobald geerntet, gemäht oder abgeholzt werden kann. Gesät wird, sobald ein Acker brach ist und die Aussaatzeit begonnen hat.',
-        'Bei Äckern legst du im Anbauplan fest, was gesät wird (Fruchtwechsel). Das Kuchendiagramm hat zwölf Monate: Tippe einen Monat an und wähle die Frucht, die dann gesät wird, sobald das Feld brach ist. Das Feld ist dann gleich bis zur Erntezeit belegt (helle Stücke, E = Erntemonat). Der Plan wiederholt sich jedes Jahr. Freie Monate kannst du jederzeit später verplanen, solange sie nicht von einer anderen Frucht belegt sind. Optional lässt sich die Fruchtfolge um zwei Jahre erweitern (Knopf „Fruchtfolge über 3 Jahre aktivieren“): Dann hat jedes der drei Jahre seinen eigenen Plan, sie laufen reihum und wiederholen sich. Anbau, der über den Jahreswechsel wächst, belegt auch Monate des nächsten Planjahres.',
+        'Bei Äckern wählst du im Auswahlfeld unter „Anbau“, welche Frucht dort jedes Jahr wächst. Gesät wird, sobald das Feld in ihrer Aussaatzeit brach ist. Auf jedem Acker wächst eine Frucht im Jahr; verschiedene Äcker können gleichzeitig verschiedene Früchte tragen.',
         'Das Saatgut musst du selbst kaufen. Fehlt es, bekommst du Post und die Aussaat wartet.',
         'Die Feldübersicht listet alle gepachteten Felder mit Zustand und zeigt, welche per Automatik bewirtschaftet werden und von welcher Maschine.',
         'Im Fuhrpark siehst du alle Maschinen mit ihrer Auslastung (Anteil der letzten 30 Tage, in denen sie im Einsatz war: Arbeit, Fahrt oder Tanken, statt am Hof zu stehen) und die Felder, die ihnen zugeordnet sind. Von dort kannst du ein Feld anzeigen oder die Zuordnung lösen. „Details“ (oder ein Klick auf das Bild) springt zur Maschine auf der Karte und öffnet ihr Auswahlfeld.',
@@ -147,7 +147,7 @@ export function helpContent(): HTMLElement {
       list(
         'Unter „Verteilung“ (in der Bauernhofverwaltung) legst du für jede Ware fest, welcher Anteil wohin geht: eine Zeile je gekauftem Betrieb, deinem oder dem eines Mitspielers, und eine Zeile „Gemeinde“ für alle unverkauften, die reihum drankommen. Zusammen müssen es 100 % sein; bei 0 % wird die Ware nicht geliefert.',
         'Die Verteilung gilt für alle deine Fahrzeuge und wirkt ab der nächsten Abfahrt. Das Spiel ändert sie nie von selbst. Anfangs geht alles an die Gemeinde.',
-        'Kaufst du oder ein Mitspieler einen Betrieb, öffnet sich die Verteilung zum Anpassen. Der neue Betrieb steht zunächst auf 0 %. Gehört die Brauerei jemandem, gibt es für Gerste keine Gemeinde mehr: Stell sie dann auf die Brauerei, sonst bleibt sie liegen.',
+        'Kaufst du oder ein Mitspieler einen Betrieb, öffnet sich die Verteilung zum Anpassen. Der neue Betrieb steht zunächst auf 0 %. Kaufst du die Brauerei, gibt es für Gerste keine Gemeinde mehr: Sie steht dann bei dir auf 100 %. Kauft sie ein Mitspieler, stell deine Gerste auf seine Brauerei, sonst bleibt sie liegen.',
         'Nimmt ein Ziel gerade nichts an (Lager voll, Annahme abgeschaltet, Besitzer kann nicht zahlen), geht die Ladung an die anderen Ziele. Nimmt keines an, bleibt die Ware liegen.',
       )),
     section('Eigene Betriebe',

@@ -15,7 +15,6 @@ import type { GameStore } from '../core/store';
 import type { GameApi } from '../game';
 import { getSpriteCanvas } from '../render/sprites';
 import { append, button, el } from './dom';
-import { planYears } from '../core/plan';
 import { helpContent } from './help';
 import { usageView } from './usage';
 import { verteilungForm } from './verteilung';
@@ -350,9 +349,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
       for (const f of fields) {
         const fs = store.state.fields[f.id]!;
         const acts = (Object.entries(fs.assigned) as [ActionId, string][]).filter(([, id]) => id === m.id).map(([a]) => a);
-        const detail = f.kind === 'acker' && acts.includes('saeen')
-          ? ` · ${fs.plan.filter((c) => c).length} Aussaaten verplant${planYears(fs.plan) > 1 ? ' (Fruchtfolge über 3 Jahre)' : ''}`
-          : '';
+        const detail = f.kind === 'acker' && acts.includes('saeen') ? ` · ${fs.anbau ? CROPS[fs.anbau].name : 'keine Frucht gewählt'}` : '';
         list.appendChild(el('div', { class: 'fleetfield' },
           el('span', {}, `${f.name} (${formatHa(f.areaHa)} ha, ${acts.map((a) => ACTION_LABEL[a]).join(', ')})${detail}`),
           el('div', { class: 'btnrow' },
@@ -453,10 +450,8 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
         auto.appendChild(el('div', {}, el('span', { class: 'muted' }, `${ACTION_LABEL[action]}: `), m ? machineLabel(m) : el('span', { class: 'muted' }, 'keine Maschine')));
       }
       if (def.kind === 'acker') {
-        const years = planYears(fs.plan);
-        const plan = fs.plan.flatMap((c, i) => (c ? [`${CROPS[c].name} (${monthName(i % 12).slice(0, 3)}${years > 1 ? `, J${Math.floor(i / 12) + 1}` : ''})`] : []));
-        auto.appendChild(el('div', { class: plan.length || !fs.assigned.saeen ? 'muted' : 'neg' },
-          plan.length ? `Plan: ${plan.join(', ')}` : fs.assigned.saeen ? 'Kein Anbauplan, es wird nicht gesät' : 'Kein Anbauplan'));
+        auto.appendChild(el('div', { class: fs.anbau || !fs.assigned.saeen ? 'muted' : 'neg' },
+          fs.anbau ? `Anbau: ${CROPS[fs.anbau].name}` : fs.assigned.saeen ? 'Keine Frucht gewählt, es wird nicht gesät' : 'Keine Frucht gewählt'));
       }
       tb.appendChild(el('tr', {},
         el('td', { class: 'nowrap' }, el('div', {}, def.name), el('div', { class: 'muted' }, `${KIND_LABEL[def.kind]} · ${formatHa(def.areaHa)} ha`),

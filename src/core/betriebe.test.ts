@@ -129,6 +129,20 @@ describe('Verteilung', () => {
     expect(store.state.verteilungOffen).toEqual([]);
   });
 
+  it('wer die Brauerei kauft, liefert die Gerste dorthin: Es gibt sonst keine Gemeinde mehr', () => {
+    store.state.money = 1e6;
+    store.buyBetrieb('brau');
+    expect(store.state.verteilung).toEqual({ gerste: { brau: 100 } });
+  });
+
+  it('erst wenn der Käufer alle Biogasanlagen hat, geht sein Mais ohne Zutun an die eigene', () => {
+    store.state.money = 1e6;
+    store.buyBetrieb('nord');
+    expect(store.state.verteilung).toEqual({});
+    store.buyBetrieb('sued');
+    expect(store.state.verteilung).toEqual({ mais: { sued: 100 }, gras: { sued: 100 } });
+  });
+
   it('nimmt ein Ziel nichts an, geht alles an die anderen, ohne dass es danach nachholt', () => {
     own('gast1');
     store.setVerteilung('brot', { gast1: 50, gemeinde: 50 });

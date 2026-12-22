@@ -17,10 +17,8 @@ export interface FieldState {
   lockedBy: string | null;
   /** Dauerhaft zugeordnete Maschine je Aufgabe; sie fährt automatisch los, sobald die Arbeit möglich ist. */
   assigned: Partial<Record<ActionId, string>>;
-  /** Anbauplan (Fruchtfolge über 1 oder 3 Jahre): Frucht, die in diesem Monat (0 = Januar) des Planjahres gesät wird, sobald das Feld brach ist; null = noch frei. */
-  plan: (CropId | null)[];
-  /** Spieljahr, in dem Planjahr 1 der Fruchtfolge läuft (danach reihum). */
-  planStart: number;
+  /** Frucht, die jedes Jahr gesät wird, sobald das Feld in ihrer Aussaatzeit brach ist; null = nichts säen. */
+  anbau: CropId | null;
   /** Tag der letzten „Saatgut fehlt“-Meldung der Automatik. */
   autoWarnDay: number;
 }

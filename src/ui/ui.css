@@ -157,21 +157,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #start .helpcard h2 { margin: 0; font-size: 30px; }
 #start .helpcard .scroll { overflow-y: auto; padding-right: 6px; }
 
-/* Anbauplan (Kuchendiagramm) */
-#selpanel .plan { display: flex; flex-direction: column; gap: 4px; }
-#selpanel .plan .pie { width: 210px; align-self: center; }
-.pie .slice { cursor: pointer; }
-.pie .slice:hover { filter: brightness(1.08); }
-.pie text { font-family: inherit; fill: #4a3b28; pointer-events: none; }
-.pie text.month { font-size: 13px; fill: #8a7d68; }
-.pie text.month.now { font-size: 15px; font-weight: bold; fill: #b8322a; }
-.pie text.crop { font-size: 17px; font-weight: bold; fill: #3a2d1a; }
-.pie text.crop.harvest { font-size: 13px; fill: #6a5d48; }
-#selpanel .plan .chips { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 14px; }
-.chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.chip i { display: inline-block; width: 11px; height: 11px; border: 1.5px solid #4a3b28; border-radius: 3px; }
-#selpanel .plan label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#selpanel .plan select { flex: 1; max-width: 190px; padding: 1px 4px; }
+/* Anbau */
+#selpanel .anbau { display: flex; flex-direction: column; gap: 4px; }
+#selpanel .anbau h4 { margin: 0; font-size: 18px; }
+#selpanel .anbau label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#selpanel .anbau select { flex: 1; max-width: 190px; padding: 1px 4px; }
 
 /* Saatgut-Vorrat in der Menüleiste */
 #menu .stock { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; margin-top: 2px; font-size: 13px; color: #6a5d48; }
@@ -226,8 +216,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 .fleetfield { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .fleetfield .btnrow { flex: none; }
 
-.tabs.small { display: flex; gap: 4px; margin: 0 0 2px; flex-wrap: wrap; }
-.tabs.small button { padding: 0 8px; font-size: 15px; }
 
 /* Lager */
 #menu .stock.one { grid-template-columns: 1fr; }

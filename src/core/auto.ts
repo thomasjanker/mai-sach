@@ -1,7 +1,6 @@
 import { CROPS, MACHINES, type CropId } from '../config/balance';
 import { formatMonths, monthOf } from './clock';
-import { checkAction } from './fields';
-import { plannedCrop } from './plan';
+import { checkAction, sowableCrop } from './fields';
 import { chooseGood } from './sim';
 import { stockTotal } from './stock';
 import { formatHa } from './format';
@@ -34,7 +33,7 @@ export function dispatchMachine(store: GameStore, m: MachineState): boolean {
       if (!fs.owned || fs.assigned[action] !== m.id) continue;
       const def = store.fieldById.get(id);
       if (!def) continue;
-      const crop = action === 'saeen' ? plannedCrop(fs, st.day) : null;
+      const crop = action === 'saeen' ? sowableCrop(fs, st.day) : null;
       if (action === 'saeen') {
         if (!crop || !harvestableBeforeLeaseEnds(fs, crop, st.day)) continue;
         if (fs.lockedBy === null && fs.crop === null && st.seeds[crop] < def.areaHa && st.day - fs.autoWarnDay >= WARN_EVERY_DAYS) {
@@ -69,14 +68,14 @@ export interface SeedShortage {
   fieldIds: string[];
 }
 
-/** Brache Äcker, die laut Anbauplan jetzt bestellt werden sollen, für die das Saatgut aber nicht reicht. */
+/** Brache Äcker, die jetzt bestellt werden sollen, für die das Saatgut aber nicht reicht. */
 export function seedShortages(store: GameStore): SeedShortage[] {
   const st = store.state;
   const byCrop = new Map<CropId, SeedShortage>();
   for (const [id, fs] of Object.entries(st.fields)) {
     const def = store.fieldById.get(id);
     if (!def || !fs.owned || def.kind !== 'acker' || fs.crop !== null || fs.lockedBy !== null) continue;
-    const crop = plannedCrop(fs, st.day);
+    const crop = sowableCrop(fs, st.day);
     if (!crop || !harvestableBeforeLeaseEnds(fs, crop, st.day)) continue;
     let e = byCrop.get(crop);
     if (!e) byCrop.set(crop, (e = { crop, need: 0, have: st.seeds[crop], fieldIds: [] }));

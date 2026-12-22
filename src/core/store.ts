@@ -1,14 +1,13 @@
 import {
-  BETRIEB_PRICE, BIOGAS, CROPS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, SELL_FACTOR, VERARBEITUNG,
+  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, SELL_FACTOR, VERARBEITUNG,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
 import { ownsVerarbeiter } from './betriebe';
-import { GEMEINDE, type Anteile } from './verteilung';
-import { formatDate, yearOf } from './clock';
+import { GEMEINDE, anteile, buyersOf, type Anteile } from './verteilung';
+import { formatDate } from './clock';
 import { plantPrice } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
-import { PLAN_YEARS, checkPlan, emptyPlan, resizePlan } from './plan';
 import { formatEuro } from './format';
 import { hofOf } from './hof';
 import { recordLedger, type LedgerKey } from './ledger';
@@ -113,8 +112,7 @@ export class GameStore {
       fs.leasedAt = this.state.day;
       fs.endsAt = null;
       fs.assigned = {};
-      fs.plan = emptyPlan();
-      fs.planStart = yearOf(this.state.day);
+      fs.anbau = null;
     } else {
       this.state.fields[id] = newFieldState(this.state.day);
     }
@@ -192,6 +190,7 @@ export class GameStore {
     this.state.money -= price;
     this.record('betriebe', -price);
     this.state.betriebe[id] = { stock: {}, open: true };
+    this.assignOrphaned(b);
     this.state.verteilungOffen.push(id);
     this.world.betriebGekauft(id);
     if (b.kind === 'baeckerei' || b.kind === 'brauerei') this.addMachine('laster');
@@ -204,7 +203,20 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Lieferungen und Strom von Mitspielern im eigenen Betrieb annehmen oder nicht. */
+  /**
+   * Gibt es für eine Ware nach dem Kauf keine Gemeinde mehr (Brauerei: nur eine) und hat der Käufer noch keinen
+   * gekauften Betrieb dafür eingestellt, bliebe sie liegen: Dann geht sie zu 100 % an den neuen Betrieb.
+   */
+  private assignOrphaned(b: Abnehmer): void {
+    for (const good of BUYERS[b.kind].goods) {
+      if (buyersOf(this, good, false).length) continue;
+      if (Object.entries(anteile(this, good)).some(([key, pct]) => key !== GEMEINDE && pct > 0)) continue;
+      this.state.verteilung[good] = { [b.id]: 100 };
+      delete this.state.guthaben[good];
+    }
+  }
+
+  /** Lieferungen von Mitspielern im eigenen Betrieb annehmen oder nicht. */
   setBetriebOpen(id: string, open: boolean): Result {
     const bs = this.state.betriebe[id];
     if (!bs) return { ok: false, reason: 'Der Betrieb gehört dir nicht' };
@@ -326,33 +338,14 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Anbauplan: Frucht festlegen, die an dieser Stelle der Zeitleiste gesät wird (Monat 0–11, bei Fruchtfolge bis 35; null = bleibt frei). */
-  setPlanMonth(fieldId: string, pos: number, crop: CropId | null): Result {
+  /** Festlegen, welche Frucht jedes Jahr auf dem Acker gesät wird (null = nichts). */
+  setAnbau(fieldId: string, crop: CropId | null): Result {
     const def = this.fieldById.get(fieldId);
     const fs = this.state.fields[fieldId];
     if (!def || !fs?.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
     if (def.kind !== 'acker') return { ok: false, reason: 'Nur auf Äckern kann gesät werden' };
-    if (!Number.isInteger(pos) || pos < 0 || pos >= fs.plan.length) return { ok: false, reason: 'Unbekannter Monat' };
-    if (crop) {
-      const chk = checkPlan(fs.plan, pos, crop);
-      if (!chk.ok) return chk;
-    }
-    fs.plan[pos] = crop;
-    this.emit('fields', { ids: [fieldId], ownership: false } satisfies FieldsEvent);
-    dispatchAll(this);
-    return { ok: true };
-  }
-
-  /** Fruchtfolge: nur dieses Jahr (1) oder drei Jahre reihum (3). Das laufende Jahr wird Planjahr 1. */
-  setPlanYears(fieldId: string, years: number): Result {
-    const def = this.fieldById.get(fieldId);
-    const fs = this.state.fields[fieldId];
-    if (!def || !fs?.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
-    if (def.kind !== 'acker') return { ok: false, reason: 'Nur auf Äckern kann gesät werden' };
-    if (!PLAN_YEARS.includes(years as 1 | 3)) return { ok: false, reason: 'Die Fruchtfolge dauert 1 oder 3 Jahre' };
-    const r = resizePlan(fs, years, this.state.day);
-    fs.plan = r.plan;
-    fs.planStart = r.planStart;
+    if (crop !== null && !CROP_IDS.includes(crop)) return { ok: false, reason: 'Unbekannte Frucht' };
+    fs.anbau = crop;
     this.emit('fields', { ids: [fieldId], ownership: false } satisfies FieldsEvent);
     dispatchAll(this);
     return { ok: true };

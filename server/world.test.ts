@@ -287,6 +287,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
     expect(a.state.verteilungOffen).toEqual(['brau']);
     expect(b.state.verteilungOffen).toEqual(['brau']);
     expect(b.state.verteilung).toEqual({});
+    expect(a.state.verteilung).toEqual({ gerste: { brau: 100 } });
     // Ohne Brauerei in Gemeindehand bleibt die Gerste liegen, bis Bernd sie zuteilt
     expect(nextTarget(b.store, 'gerste', 6)).toBeNull();
     w.act(b.id, 1, 'verteilungGesehen', [['brau']]);

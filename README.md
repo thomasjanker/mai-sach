@@ -3,7 +3,7 @@
 Mehrspieler-Landwirtschaftssimulator im Browser auf Basis der echten Karte der Gemeinde Maisach bei München (OpenStreetMap).
 Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigenen Maschinen und bauen ihren Betrieb aus, jeder an seinem Computer in derselben Welt.
 
-![Maisacher Leben: Sämaschine auf einem Acker, Maschinenauswahl mit Auslastung und Anbauplan im Auswahlfeld](docs/screenshot.jpg)
+![Maisacher Leben: Sämaschine auf einem Acker, Maschinenauswahl mit Auslastung und Fruchtwahl im Auswahlfeld](docs/screenshot.jpg)
 
 ![Traktor mit Anhänger bringt Mais zur Biogasanlage, Maschinenpanel mit Auslastung](docs/screenshot-lieferung.jpg)
 
@@ -20,7 +20,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 - **Felder pachten:** Im Rathaus (Knopf in der Bauernhofverwaltung oder Symbol auf der Karte in Maisach) findest du rund 450 große Felder der Gemeinde: Acker (ocker), Wiese (hellgrün) und Wald (dunkelgrün). Ein Feld endet an Straßen, Gewässern und Bahn oder dort, wo eine andere Art beginnt; benachbarte Flurstücke gleicher Art sind zusammengefasst, nur Feldwege trennen nicht. Die Pacht läuft unbefristet, die Jahrespacht wird jährlich abgebucht. Gekündigt wird zum Ende des Pachtjahres.
 - **Säen und ernten:** Saatgut kaufen, zur Aussaatzeit säen, bis zur Erntereife warten und rechtzeitig ernten. Überreife Frucht bringt weniger Ertrag. Wiesen werden gemäht, Wald wird abgeholzt.
 - **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
-- **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für Äcker legst du in einem Kuchendiagramm nach Monaten fest, was gesät wird (Fruchtwechsel). Ein geplanter Monat belegt das Feld gleich bis zur Ernte. Optional gilt der Plan über drei Jahre (Fruchtfolge), jedes Jahr mit eigenem Anbau, reihum wiederholt.
+- **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für jeden Acker wählst du die Frucht, die dort jedes Jahr in ihrer Aussaatzeit gesät wird. Ein Acker trägt eine Frucht im Jahr; verschiedene Äcker können gleichzeitig verschiedene Früchte tragen.
 - **Lager und Abnehmer:** Mais, Gras, Gerste und Weizen bringen beim Ernten und Mähen kein Geld, sie kommen ins Lager am Hof. Bezahlt wird erst beim Abnehmer, zu festen Preisen je Tonne: Mais (200 €) und Gras (150 €) an einer Biogasanlage, Gerste (240 €) in der Brauerei Maisach, Weizen (260 €) in einer Bäckerei. Raps (450 € je t) und Holz (60 € je fm) werden gleich beim Ernten verkauft. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Wohin er liefert, bestimmt deine Verteilung.
 - **Verteilung:** Je Ware legst du in Prozent fest, wohin sie geht: je gekauftem Betrieb (eigene und fremde) eine Zeile und eine für die Gemeinde (alle unverkauften, reihum). Sie gilt für alle deine Fahrzeuge und wird nie automatisch geändert; nach jedem Kauf, auch durch Mitspieler, öffnet sie sich zum Anpassen. Nimmt ein Ziel nichts an, geht die Ladung an die anderen.
 - **Eigene Betriebe:** Biogasanlagen (40.000 €), Bäckereien (150.000 €, Laster inklusive), die Brauerei (250.000 €, Laster inklusive) und Gaststätten (40.000 €) lassen sich kaufen, im Rathaus unter „Betriebe“ oder auf der Karte. Im eigenen Betrieb bringt die Lieferung kein Geld, sondern wird verarbeitet; Geld gibt es erst, wenn das Produkt verkauft ist. Gehört ein Betrieb einem Mitspieler, bezahlt er deine Lieferung; die Annahme kann er abschalten, und reicht sein Guthaben nicht, nimmt der Betrieb nichts an. An Betrieben ohne Besitzer zahlt die Gemeinde.
@@ -35,7 +35,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 - **Menüs:** Links oben liegen Symbole für Bauernhofverwaltung, Energieverwaltung, Statistik, Auswertung und Postfach, unten links eines für die kleine Karte. Bauernhof-, Energie- und Kartenmenü klappen erst beim Klick auf.
 - **Energie:** Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, Solar liefert im Sommer, Wind im Winter; zum Start gehört dir keines. Ihr Strom wird jeden Tag an den Netzbetreiber verkauft (30 ct je kWh). Bäckereien, Brauerei und Biogasanlagen brauchen keinen Strom.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt die Ernten am Hof und die Vorräte in deinen Betrieben.
-- **Saatgut:** Der Vorrat steht in der Bauernhofverwaltung. Der Knopf „Saatgut“ und das Scheunen-Symbol blinken, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
+- **Saatgut:** Der Vorrat steht in der Bauernhofverwaltung. Der Knopf „Saatgut“ und das Scheunen-Symbol blinken, wenn ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
 - **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Biogas, Strom) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Kraftwerke) je Spieljahr.
 - **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Jedes Feld, jeder Betrieb und jedes Kraftwerk gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken und Betrieben sowie Wert der Lager und des Saatguts), die Kopfzeile nennt den besten Konkurrenten.
@@ -53,7 +53,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 | Maschine einem Feld zuordnen | Maschine anklicken, dann ein eigenes Feld anklicken, „Dauerhaft zuordnen“ |
 | Betrieb ansehen oder kaufen | Biogasanlage, Brauerei, Bäckerei oder Gaststätte auf der Karte anklicken |
 | Kraftwerk ansehen oder kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken |
-| Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
+| Automatik, Fruchtwahl, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Verteilung der Waren | Bauernhofverwaltung → „Verteilung“ |
 | Spieler vergleichen | Pokal-Symbol („Auswertung“) links |
 | Fenster, Auswahl schließen | Esc |
@@ -84,14 +84,14 @@ Voraussetzung ist Node.js 22 oder neuer. Zum Entwickeln laufen `npm run dev` und
 ### Aufbau
 
 ```
-src/core/      Spielkern ohne Browserbezug: Zeit, Felder, Simulation, Automatik, Anbauplan, Tank, Lager und Transport, Betriebe, Energie, Vermögen
+src/core/      Spielkern ohne Browserbezug: Zeit, Felder, Simulation, Automatik, Tank, Lager und Transport, Betriebe, Energie, Vermögen
 src/net/       Protokoll, Verbindung zum Server, Browser-Einstellungen
 server/        Mehrspieler-Server: Welt, Spieler, Speichern (data/server/world.json), statische Dateien
 deploy/        systemd-Dienst und Ausroll-Skript
 src/config/    alle Spielwerte (Preise, Maschinen, Früchte, Verbrauch) in balance.ts
 src/render/    Kartenzeichnung (Kacheln, rough.js), Maschinen-Sprites, Feld-Overlays
 src/scenes/    Phaser-Szene: Kamera, Eingabe, Sprites
-src/ui/        DOM-Oberfläche: Fenster, Auswahlfeld, Kuchendiagramm, Startbildschirm, Anleitung
+src/ui/        DOM-Oberfläche: Fenster, Auswahlfeld, Startbildschirm, Anleitung
 scripts/       Kartenbau aus OSM-Daten, Audio-Download
 public/map/    fertig gebaute Karte (Felder, Straßengraph, Tankstellen, Biogasanlagen, Brauerei, Bäckereien, Gaststätten, Rathaus)
 public/img/    Wappen der Gemeinde Maisach

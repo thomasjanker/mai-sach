@@ -4,7 +4,6 @@ import { runGuestsDay } from './betriebe';
 import { runEnergyDay } from './energy';
 import { formatDate } from './clock';
 import { fieldStage, rentPerYear, ripeDay } from './fields';
-import { emptyPlan } from './plan';
 import { formatEuro } from './format';
 import type { GameStore } from './store';
 
@@ -18,7 +17,7 @@ export function endLease(store: GameStore, id: string, text: string): void {
   fs.crop = null;
   fs.lockedBy = null;
   fs.assigned = {};
-  fs.plan = emptyPlan();
+  fs.anbau = null;
   fs.endsAt = null;
   store.addMail(text);
   store.emit('fields', { ids: [id], ownership: true });

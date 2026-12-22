@@ -34,9 +34,7 @@ function betriebWelcome(kind: BuyerKind): string {
   }
   const v = VERARBEITUNG[kind];
   return `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT} t je t) und bringt erst beim Verkauf in den Gaststätten Geld. `
-    + (kind === 'brauerei'
-      ? 'Ein Laster war dabei: Er holt das Bier von selbst hier ab.'
-      : 'Zum Ausliefern brauchst du einen Laster, den es beim Maschinenhändler gibt.');
+    + `Ein Laster war dabei: Er holt ${kind === 'brauerei' ? 'das Bier' : 'das Brot'} von selbst hier ab.`;
 }
 
 export class GameStore {
@@ -181,7 +179,7 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Einen Betrieb (Biogasanlage, Bäckerei, Brauerei, Gaststätte) kaufen; zur Brauerei gehört ein Laster. */
+  /** Einen Betrieb (Biogasanlage, Bäckerei, Brauerei, Gaststätte) kaufen; zu Bäckerei und Brauerei gehört ein Laster. */
   buyBetrieb(id: string): Result {
     const b = this.abnehmerById(id);
     if (!b) return { ok: false, reason: 'Betrieb nicht gefunden' };
@@ -193,7 +191,7 @@ export class GameStore {
     this.state.money -= price;
     this.record('betriebe', -price);
     this.state.betriebe[id] = { stock: {}, open: true };
-    if (b.kind === 'brauerei') this.addMachine('laster');
+    if (b.kind === 'baeckerei' || b.kind === 'brauerei') this.addMachine('laster');
     this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b.kind)}`);
     this.emit('money');
     this.emit('machines');
@@ -273,14 +271,19 @@ export class GameStore {
     return this.map.kraftwerke.find((k) => k.id === id);
   }
 
-  /** Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn. */
+  /**
+   * Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn.
+   * Eigene Gaststätten gehen vor, solange dort Platz ist (nur dort kaufen die Gäste für dich).
+   */
   nextDeliveryTarget(m: MachineState, good: GoodId): Abnehmer | null {
     const kind = GOODS[good].buyer;
     const load = Math.min(MACHINES[m.type].loadT ?? 0, available(this, good));
     const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id) && deliveryAccepted(this, b, good, load));
     if (!chosen.length) return null;
-    const last = chosen.findIndex((b) => b.id === m.lastDelivery[kind]);
-    return chosen[(last + 1) % chosen.length]!;
+    const own = kind === 'gaststaette' ? chosen.filter((b) => this.state.betriebe[b.id]) : [];
+    const pool = own.length ? own : chosen;
+    const last = pool.findIndex((b) => b.id === m.lastDelivery[kind]);
+    return pool[(last + 1) % pool.length]!;
   }
 
   /** Festlegen, welche Abnehmer ein Transporter beliefert (mindestens einer). */

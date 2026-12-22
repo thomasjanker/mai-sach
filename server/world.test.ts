@@ -264,6 +264,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
   it('Weizen in die Bäckerei der Mitspielerin: sie bezahlt und bekommt das Brot', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
+    a.state.machines.find((m) => m.type === 'laster')!.deliverTo = []; // das Brot bleibt zum Nachzählen liegen
     start(w);
     const annaBefore = a.state.money;
     const berndBefore = b.state.money;

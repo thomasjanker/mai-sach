@@ -147,7 +147,7 @@ export function helpContent(): HTMLElement {
       list(
         'Biogasanlagen, Bäckereien, die Brauerei und Gaststätten kannst du kaufen: im Rathaus unter „Betriebe“ oder mit einem Klick auf den Betrieb in der Karte. Jeder Betrieb gehört nur einem Spieler.',
         `In deiner Biogasanlage wird aus Mais und Gras Biogas, das sofort ins Gasnetz eingespeist und bezahlt wird (${ct(BIOGAS.gasPricePerKwh)} je kWh). In deiner Bäckerei wird aus Weizen Brot, in deiner Brauerei aus Gerste Bier; dabei bringt die Ware selbst kein Geld, erst das verkaufte Produkt.`,
-        'Brot und Bier fährt der Laster: Er holt sie von selbst in deinem Betrieb ab und bringt sie zu den Gaststätten, die du in seinem Auswahlfeld ankreuzt. Zur Brauerei gehört ein Laster, weitere (oder der erste für die Bäckerei) gibt es beim Maschinenhändler.',
+        'Brot und Bier fährt der Laster: Er holt sie von selbst in deinem Betrieb ab und bringt sie zu den Gaststätten, die du in seinem Auswahlfeld ankreuzt. Zu jeder Bäckerei und zur Brauerei gehört ein Laster, weitere gibt es beim Maschinenhändler. Eigene Gaststätten beliefert er zuerst, solange dort Platz ist.',
         `In deiner eigenen Gaststätte kaufen die Gäste jeden Tag aus dem Vorrat und bringen mehr als eine Gaststätte, die dir nicht gehört. Je Ware passen ${GASTSTAETTE.capT} t ins Lager, ein volles Lager nimmt nichts mehr an.`,
         'Im Auswahlfeld deines Betriebs schaltest du „Lieferungen von Mitspielern annehmen“ ein oder aus. Lieferungen von Mitspielern bezahlst du zum festen Preis von deinem Konto und verarbeitest die Ware selbst. Reicht dein Guthaben nicht, nimmt der Betrieb sie nicht an.',
       )),

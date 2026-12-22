@@ -92,6 +92,26 @@ describe('eigene Betriebe', () => {
     expect(store.nextDeliveryTarget(machine('m3'), 'bier')!.id).toBe('gast1');
   });
 
+  it('der Laster beliefert die eigene Gaststätte zuerst, solange dort Platz ist', () => {
+    own('gast2');
+    store.setDeliverTargets('m3', ['gast1', 'gast2']);
+    const next = () => store.nextDeliveryTarget(machine('m3'), 'brot')!.id;
+    expect(next()).toBe('gast2');
+    machine('m3').lastDelivery.gaststaette = 'gast2';
+    expect(next()).toBe('gast2');
+    store.state.betriebe['gast2']!.stock.brot = 10;
+    expect(next()).toBe('gast1');
+    store.setDeliverTargets('m3', ['gast1']); // abgewählt bleibt abgewählt
+    store.state.betriebe['gast2']!.stock.brot = 0;
+    expect(next()).toBe('gast1');
+  });
+
+  it.each(['back1', 'brau'])('zum Kauf von %s gehört ein Laster', (id) => {
+    store.state.money = 1e6;
+    expect(store.buyBetrieb(id)).toEqual({ ok: true });
+    expect(store.state.machines.filter((m) => m.type === 'laster')).toHaveLength(1);
+  });
+
   it('eigene Biogasanlage: das Gas geht ins Gasnetz und wird sofort bezahlt', () => {
     own('nord');
     store.state.storage.mais = 10;

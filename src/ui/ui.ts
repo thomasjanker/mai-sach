@@ -1,6 +1,6 @@
 import {
   BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
-  RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, type ActionId, type CropId,
+  RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, isProduct, type ActionId, type CropId,
 } from '../config/balance';
 import { deliveryAccepted, ownsVerarbeiter } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
@@ -446,7 +446,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         : 'Klicke auf eines deiner Felder, um die Maschine dem Feld dauerhaft zuzuordnen.'));
       if (hauler) {
         sel.appendChild(el('div', { class: 'targets' },
-          el('div', { class: 'muted' }, 'Beliefert (je Art abwechselnd):'),
+          el('div', { class: 'muted' }, `Beliefert (je Art abwechselnd${hauls.some(isProduct) ? ', eigene Gaststätten zuerst' : ''}):`),
           ...BUYER_KINDS.filter((kind) => BUYERS[kind].goods.some((g) => hauls.includes(g))).flatMap((kind) => {
             const carried = BUYERS[kind].goods.filter((g) => hauls.includes(g));
             return [
@@ -519,7 +519,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         buyShown = { button: buy, price };
         refreshBuy();
         sel.appendChild(el('div', { class: 'buttons' }, buy));
-        if (b.kind === 'brauerei') sel.appendChild(el('div', { class: 'muted' }, 'Ein Laster ist im Preis enthalten.'));
+        if (b.kind === 'baeckerei' || b.kind === 'brauerei') sel.appendChild(el('div', { class: 'muted' }, 'Ein Laster ist im Preis enthalten.'));
         sel.appendChild(msg);
       }
       sel.appendChild(el('div', { class: 'muted' }, b.kind !== 'gaststaette'

@@ -1,0 +1,9 @@
+[Unit]
+Description=Neues Zertifikat in /etc/ssl/acme
+
+[Path]
+PathChanged=/etc/ssl/acme/fullchain.pem
+PathChanged=/etc/ssl/acme/key.pem
+
+[Install]
+WantedBy=multi-user.target

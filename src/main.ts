@@ -6,11 +6,12 @@ import type { MapData } from './core/mapTypes';
 import { GameStore } from './core/store';
 import type { GameState } from './core/types';
 import { RivalIndex } from './core/world';
-import { Connection, attachRemote, leave, watchConnection } from './net/client';
+import { Connection, attachRemote, hello, leave, watchConnection } from './net/client';
 import type { LobbyMsg, ServerMsg } from './net/protocol';
 import { loadPrefs, savePrefs } from './net/prefs';
 import { WorldScene } from './scenes/WorldScene';
 import { createChat } from './ui/chat';
+import { askPassword } from './ui/passwordScreen';
 import { showStartScreen } from './ui/startScreen';
 import { createUI } from './ui/ui';
 import { showWaitingRoom } from './ui/waitingRoom';
@@ -58,8 +59,16 @@ async function main(): Promise<void> {
       resolve(m);
     });
   });
-  conn.send({ t: 'hello', token: prefs.token });
-  await conn.next('lobby');
+  // Anmelden; verlangt der Server ein Spiel-Passwort, so lange fragen, bis es stimmt
+  conn.send(hello(prefs));
+  let wrong = prefs.pass !== '';
+  while ((await conn.next('lobby', 'locked')).t === 'locked') {
+    prefs.pass = await askPassword(ui, wrong);
+    wrong = true;
+    await conn.reopen().catch(() => location.reload()); // die Verbindung kann beim Warten abgerissen sein
+    conn.send(hello(prefs));
+  }
+  savePrefs(prefs);
 
   // Ab der Anmeldung (auch schon auf dem Startbildschirm eines Rückkehrers): Schlusswertung und Verbindungsabbrüche anzeigen
   let watching = false;

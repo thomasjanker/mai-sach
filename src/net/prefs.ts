@@ -1,8 +1,9 @@
 import type { GameState } from '../core/types';
 
-/** Was der Browser über den Spieler behält: Anmeldemarke, Name, Einstellungen, Kamera und bis wann der Chat gelesen ist. */
+/** Was der Browser über den Spieler behält: Anmeldemarke, Spiel-Passwort, Name, Einstellungen, Kamera und bis wann der Chat gelesen ist. */
 export interface Prefs {
   token: string | null;
+  pass: string;
   name: string;
   settings: GameState['settings'];
   camera: GameState['camera'] | null;
@@ -14,13 +15,14 @@ const KEY = 'maisacher-leben.client.v1';
 export const DEFAULT_SETTINGS: GameState['settings'] = { music: true, musicVolume: 0.35, sfx: true, machineSounds: true };
 
 export function loadPrefs(): Prefs {
-  const fresh: Prefs = { token: null, name: '', settings: { ...DEFAULT_SETTINGS }, camera: null, chatGelesen: 0 };
+  const fresh: Prefs = { token: null, pass: '', name: '', settings: { ...DEFAULT_SETTINGS }, camera: null, chatGelesen: 0 };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fresh;
     const p = JSON.parse(raw) as Partial<Prefs>;
     return {
       token: typeof p.token === 'string' ? p.token : null,
+      pass: typeof p.pass === 'string' ? p.pass : '',
       name: typeof p.name === 'string' ? p.name : '',
       settings: { ...DEFAULT_SETTINGS, ...p.settings },
       camera: p.camera ?? null,

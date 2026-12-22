@@ -122,7 +122,7 @@ export const MACHINES: Record<
 > = {
   traktor_saat: { name: 'Traktor mit Sämaschine', price: 45000, actions: ['saeen'], haPerDay: 1.0, roadSpeed: 60, sprite: 'traktor_saat', tank: 80, fuelPerKm: 1.8 },
   maehdrescher: { name: 'Mähdrescher', price: 120000, actions: ['ernten'], haPerDay: 1.0, roadSpeed: 45, sprite: 'maehdrescher', tank: 220, fuelPerKm: 5 },
-  roder: { name: 'Kartoffelroder', price: 70000, actions: ['roden'], haPerDay: 1.0, roadSpeed: 45, sprite: 'roder', tank: 180, fuelPerKm: 4 },
+  roder: { name: 'Kartoffelroder', price: 35000, actions: ['roden'], haPerDay: 1.0, roadSpeed: 45, sprite: 'roder', tank: 180, fuelPerKm: 4 },
   traktor_maehwerk: { name: 'Traktor mit Mähwerk', price: 22000, actions: ['maehen'], haPerDay: 1.0, roadSpeed: 55, sprite: 'traktor_maehwerk', tank: 50, fuelPerKm: 1.2 },
   harvester: { name: 'Forst-Harvester', price: 35000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester', tank: 140, fuelPerKm: 3 },
   lieferwagen: { name: 'Lieferwagen', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 60, sprite: 'lieferwagen', tank: 120, fuelPerKm: 2.4, loadT: 12, hauls: ['mais', 'heu', 'gerste', 'weizen', 'kartoffel', 'holz', 'bier', 'brot'] },

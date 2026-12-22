@@ -16,7 +16,8 @@ export interface RankingRow { name: string; hof: string; vermoegen: number }
 export interface ChatLine { zeit: number; from: string; name: string; text: string; gast?: boolean }
 
 export type ClientMsg =
-  | { t: 'hello'; token: string | null }
+  /** pass: Spiel-Passwort, falls der Server eins verlangt; wer schon mitspielt, braucht es nicht (token). */
+  | { t: 'hello'; token: string | null; pass?: string }
   | { t: 'join'; name: string; hofId: string }
   | { t: 'act'; seq: number; op: ActionOp; args: unknown[] }
   | { t: 'ready'; ready: boolean }
@@ -30,6 +31,8 @@ export interface LobbyMsg { t: 'lobby'; phase: 'warten' | 'laeuft'; players: Lob
 export type ServerMsg =
   | LobbyMsg
   | { t: 'joined'; token: string; playerId: string }
+  /** Antwort auf „hello“: Das Spiel-Passwort fehlt oder stimmt nicht. */
+  | { t: 'locked' }
   /** Bisheriger Chat der Runde, beim (Wieder-)Anmelden; `you` ist die eigene Kennung. */
   | { t: 'chatlog'; you: string; lines: ChatLine[] }
   | { t: 'chat'; line: ChatLine }

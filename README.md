@@ -46,7 +46,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zu einer der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter. In der Verteilung legst du fest, ob das die nächste oder immer eine bestimmte ist.
 - **Tankstellen:** Jede lässt sich für 80.000 € kaufen. Der Besitzer tankt dort für 1,20 € je Liter und verdient an jedem Liter von Mitspielern und Autofahrern aus dem Ort (120 l je Tag) 60 ct.
 - **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen lassen sich nicht verkaufen. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Reitstunden, Hofladen, Obst, Biogas, Strom, Tankstellen) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Kraftwerke) je Spieljahr.
-- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus halber Kaufpreis von Maschinen, Kraftwerken, Betrieben und Tankstellen sowie Wert der Lager und des Saatguts).
+- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird mit dem Spiel-Passwort (falls eingerichtet) und einem Namen; der Browser merkt sich beides. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus halber Kaufpreis von Maschinen, Kraftwerken, Betrieben und Tankstellen sowie Wert der Lager und des Saatguts).
 - **Chat:** Das Symbol unten rechts öffnet den Textchat mit allen Mitspielern, im Warteraum und im Spiel; bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann auch mitschreiben, wer noch nicht mitspielt (ohne Namen, als „(Gast)“). Die letzten 100 Nachrichten bleiben bis zum Ende der Runde erhalten, auch nach Neuladen oder Serverneustart.
 - **Runde beenden:** Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ (zweifach bestätigt) die Runde beenden. Alle sehen, wer das war, und die Schlusswertung; danach beginnt eine neue Runde im Warteraum.
 - **Zeit:** Im Warteraum wählt ihr 4×, 6× oder 8× (1 Spieltag = 2,5, 1,7 oder 1,3 Sekunden); jeder kann das ändern, die letzte Wahl gilt. Keine Pause. Ist kein Spieler verbunden, steht die Welt still.
@@ -80,7 +80,7 @@ npm run typecheck    # nur Typprüfung
 npm test             # Spielkern-Tests (Vitest)
 npm run map:build    # Karte neu aus OSM erzeugen (public/map/maisach.json); --offline nutzt den Cache
 npm run audio:fetch  # CC0-Audio laden (public/audio/)
-npm run build && npm run server   # Server auf Port 8080 (liefert dist/ aus; Umgebung PORT, DATA_DIR, SPEED – z. B. SPEED=40 zum Testen; gilt als Startwert statt 4×)
+npm run build && npm run server   # Server auf Port 8080 (liefert dist/ aus; Umgebung PORT, DATA_DIR, GAME_PASSWORD, SPEED – z. B. SPEED=40 zum Testen; gilt als Startwert statt 4×)
 npm run dev:server   # Server mit Neustart bei Änderungen; zusammen mit npm run dev (Vite leitet /ws an Port 8080 weiter)
 npm run deploy       # bauen und auf die VM ausrollen (deploy/deploy.sh, Dienst maisacher-leben, Port 8080)
 ```
@@ -89,7 +89,11 @@ Voraussetzung ist Node.js 22 oder neuer. Zum Entwickeln laufen `npm run dev` und
 
 ### Ausrollen
 
-`npm run deploy` baut das Spiel und überträgt Node, Programm und `node_modules` per SSH auf die VM (Standard `root@192.168.11.10`, Schlüssel `~/.ssh/id_omp`; `DEPLOY_HOST`, `SSH_KEY`, `NODE_DIR` überschreiben das). Dort läuft der systemd-Dienst `maisacher-leben` unter dem Benutzer `maisach` auf Port 8080, ohne HTTPS (`http://192.168.11.10:8080/`). Die Spielwelt liegt in `/var/lib/maisacher-leben/world.json`; Ausrollen ersetzt nur Programmdateien, nicht die Welt. Der Port steht in `deploy/maisacher-leben.service`.
+`npm run deploy` baut das Spiel und überträgt Node, Programm und `node_modules` per SSH auf die VM (Standard `root@192.168.11.10`, Schlüssel `~/.ssh/id_omp`; `DEPLOY_HOST`, `SSH_KEY`, `NODE_DIR` überschreiben das). Dort läuft der systemd-Dienst `maisacher-leben` unter dem Benutzer `maisach` auf Port 8080 (`http://192.168.11.10:8080/`). Die Spielwelt liegt in `/var/lib/maisacher-leben/world.json`; Ausrollen ersetzt nur Programmdateien, nicht die Welt. Der Port steht in `deploy/maisacher-leben.service`.
+
+HTTPS übernimmt nginx auf der VM (einmalig eingerichtet, nicht Teil von `npm run deploy`): `deploy/nginx-maisach.conf` nach `/etc/nginx/sites-available/maisach` (verlinkt in `sites-enabled`, ohne `default`), `deploy/acme-reload.path` und `.service` nach `/etc/systemd/system/` (`systemctl enable --now acme-reload.path`). Das Wildcard-Zertifikat lädt die ACME-Automation „Upload certificate via SFTP“ der OPNsense als `fullchain.pem` und `key.pem` nach `/etc/ssl/acme/`, angemeldet als Benutzer `acme`, der nur Dateien übertragen darf (`restrict,command="internal-sftp"` in `/var/lib/acme/.ssh/authorized_keys`); bei neuen Dateien lädt nginx sich selbst neu. Port 80 leitet auf HTTPS um.
+
+Spiel-Passwort: auf der VM in `/etc/maisacher-leben.env` die Zeile `GAME_PASSWORD=…` eintragen (`chmod 600`) und den Dienst neu starten. Ohne diese Datei ist das Spiel für jeden offen, der die Adresse kennt. Wer schon mitspielt, wird bei einem neuen Passwort nicht erneut gefragt.
 
 ### Aufbau
 

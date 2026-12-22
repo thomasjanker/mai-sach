@@ -15,6 +15,8 @@ const DATA_DIR = resolve(process.env.DATA_DIR ?? join(ROOT, 'data/server'));
 /** Nur gesetzt, wenn die Umgebung eine Geschwindigkeit vorgibt; sonst gilt die Wahl im Warteraum. */
 const SPEED = process.env.SPEED ? Number(process.env.SPEED) : undefined;
 const WORLD_FILE = join(DATA_DIR, 'world.json');
+/** Ohne Wert ist das Spiel offen (Entwicklung); auf der VM steht es in /etc/maisacher-leben.env. */
+const PASSWORD = process.env.GAME_PASSWORD ?? '';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -73,7 +75,8 @@ const http = createServer((req, res) => {
 /** guestId: Absenderkennung im Chat, solange man noch nicht mitspielt. */
 interface Sock { ws: WebSocket; greeted: boolean; playerId: string | null; token: string | null; guestId: string }
 const socks = new Set<Sock>();
-const wss = new WebSocketServer({ server: http, path: '/ws', perMessageDeflate: true });
+// maxPayload: die größte echte Nachricht ist wenige hundert Byte; ohne Grenze nimmt ws 100 MB an.
+const wss = new WebSocketServer({ server: http, path: '/ws', perMessageDeflate: true, maxPayload: 16 * 1024 });
 
 const send = (s: Sock, msg: ServerMsg): void => {
   if (s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify(msg));
@@ -95,12 +98,18 @@ wss.on('connection', (ws) => {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
+    if (msg.t !== 'hello' && !sock.greeted) return; // ohne Anmeldung (samt Passwort) geht nichts
     switch (msg.t) {
       case 'hello': {
         const token = typeof msg.token === 'string' ? msg.token : null;
+        const p = token ? world.byToken(token) : undefined;
+        // Wer schon mitspielt, hat sich mit seiner Anmeldemarke ausgewiesen
+        if (PASSWORD && !p && msg.pass !== PASSWORD) {
+          send(sock, { t: 'locked' });
+          return;
+        }
         sock.token = token;
         sock.greeted = true;
-        const p = token ? world.byToken(token) : undefined;
         if (p) {
           for (const other of socks) {
             if (other !== sock && other.playerId === p.id) {
@@ -118,7 +127,7 @@ wss.on('connection', (ws) => {
       }
       case 'join': {
         if (sock.playerId) return;
-        const r = world.join(String(msg.name ?? ''), String(msg.hofId ?? ''), Date.now());
+        const r = world.join(msg.name, msg.hofId, Date.now());
         if (r.ok) {
           sock.playerId = r.player.id;
           sock.token = r.player.token;
@@ -134,8 +143,10 @@ wss.on('connection', (ws) => {
       }
       case 'act': {
         if (!sock.playerId) return;
-        const result = world.act(sock.playerId, Number(msg.seq) || 0, msg.op, msg.args);
-        send(sock, { t: 'res', seq: Number(msg.seq) || 0, result });
+        // Kein Number()/String() auf Fremddaten: {"toString":1} würde werfen und den Server beenden.
+        const seq = typeof msg.seq === 'number' ? msg.seq : 0;
+        const result = world.act(sock.playerId, seq, msg.op, msg.args);
+        send(sock, { t: 'res', seq, result });
         break;
       }
       case 'ready': {
@@ -146,11 +157,10 @@ wss.on('connection', (ws) => {
       }
       case 'speed': {
         if (!sock.playerId) return;
-        if (world.setSpeed(sock.playerId, Number(msg.speed))) broadcastLobby();
+        if (world.setSpeed(sock.playerId, msg.speed)) broadcastLobby();
         break;
       }
       case 'chat': {
-        if (!sock.greeted) return;
         const line = sock.playerId
           ? world.say(sock.playerId, msg.text, Date.now())
           : world.sayGuest(sock.guestId, msg.text, Date.now());
@@ -226,4 +236,4 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   });
 }
 
-http.listen(PORT, () => console.log(`Server läuft auf Port ${PORT}`));
+http.listen(PORT, () => console.log(`Server läuft auf Port ${PORT}${PASSWORD ? '' : ' (ohne Spiel-Passwort, offen für alle)'}`));

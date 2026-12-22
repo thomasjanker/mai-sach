@@ -21,6 +21,8 @@ export interface FieldState {
   anbau: CropId | null;
   /** Tag der letzten „Saatgut fehlt“-Meldung der Automatik. */
   autoWarnDay: number;
+  /** t Heu, das nach dem Mähen noch auf der Wiese trocknet. */
+  heu: number;
 }
 
 export interface Job {
@@ -133,6 +135,7 @@ export interface GameState {
 export type FieldStage =
   | 'brach' | 'gesaet' | 'wachsend' | 'reif' | 'ueberreif' | 'fremd'
   | 'gemaeht'
+  | 'heu'
   | 'kahl' | 'jung';
 
 export type Result = { ok: true } | { ok: false; reason: string };

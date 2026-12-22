@@ -58,7 +58,7 @@ export function createNewGame(
     mail: [
       {
         id: 1, day, read: false,
-        text: `Willkommen auf deinem Hof in ${hof.place}! ${welcomeWheat}Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Mais, Gras, Gerste und Weizen aus dem Lager zu Biogasanlagen, Brauerei und Bäckereien. Erst dort wird die Ernte bezahlt. Biogasanlagen, Bäckereien, die Brauerei, Gaststätten, Holzbetriebe und Kraftwerke kannst du kaufen: Dann verarbeitest du die Ware selbst und verdienst, wenn das fertige Produkt verkauft ist. Wie die Warenketten zusammenhängen, steht in der Anleitung (?).`,
+        text: `Willkommen auf deinem Hof in ${hof.place}! ${welcomeWheat}Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Mais, Heu, Gerste und Weizen aus dem Lager zu Biogasanlagen, Pferdehöfen, Brauerei und Bäckereien. Erst dort wird die Ernte bezahlt. Biogasanlagen, Pferdehöfe, Bäckereien, die Brauerei, Gaststätten, Holzbetriebe und Kraftwerke kannst du kaufen: Dann verarbeitest du die Ware selbst und verdienst, wenn das fertige Produkt verkauft ist. Wie die Warenketten zusammenhängen, steht in der Anleitung (?).`,
       },
     ],
     nextMailId: 2,

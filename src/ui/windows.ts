@@ -1,5 +1,5 @@
 import {
-  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, MACHINE_IDS,
+  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS,
   RAW_GOOD_IDS, type ActionId, type BuyerKind, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
@@ -305,7 +305,7 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('div', {}, 'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).'),
       el('div', {}, 'Klick- und Benachrichtigungstöne: Kenney „Interface Sounds“ (CC0).'),
       el('div', {}, 'Wappen der Gemeinde Maisach: Datei „DEU Maisach COA.svg“ von Gliwi auf Wikimedia Commons (gemeinfrei). Inoffizielles Fanprojekt, nicht von der Gemeinde Maisach herausgegeben.'),
-      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien, Gaststätten, Holzbetriebe und Kraftwerke: OpenStreetMap-Mitwirkende (ODbL).'),
+      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien, Gaststätten, Holzbetriebe, Pferdehöfe und Kraftwerke: OpenStreetMap-Mitwirkende (ODbL).'),
       el('div', {}, 'Schrift: Patrick Hand (OFL).')));
   append(body, []);
   return { title: 'Einstellungen', body };
@@ -518,7 +518,9 @@ export function storageWindow(ctx: Ctx): WindowContent {
         ...RAW_GOOD_IDS.map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
           el('td', { class: 'muted' }, g === 'holz'
             ? 'Der Harvester bringt es direkt zum Holzbetrieb. Nur wenn es dort niemand annimmt, kommt es ins Lager, und der Traktor mit Anhänger fährt es später hin.'
-            : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))))),
+            : g === 'heu'
+              ? `Trocknet nach dem Mähen ${GRAS.dryDays} Tage auf der Wiese, kommt dann ins Lager und wird erst beim Pferdehof bezahlt.`
+              : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))))),
     el('h3', {}, 'In deinen Betrieben'),
     betriebe,
     ...BUYER_KINDS.flatMap(buyerSection),
@@ -591,7 +593,7 @@ export function statsWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('div', { class: 'filters' }, 'Zeitraum:', select),
     summary, tables,
-    el('p', { class: 'muted' }, 'Mais, Gras, Gerste, Weizen und Holz zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
+    el('p', { class: 'muted' }, 'Mais, Heu, Gerste, Weizen und Holz zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
   return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
 }
 

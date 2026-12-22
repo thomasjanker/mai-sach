@@ -592,7 +592,25 @@ const holz: MapData['abnehmer'] = HOLZ_SITES.map((s) => {
   console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
   return { id: s.id, kind: 'holzbetrieb' as const, produkt: s.produkt, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
 });
-const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz];
+
+// ---------- Pferdehöfe ----------
+// Adressen laut den Websites der Betriebe (psv-gut-gernlinden.de, walleshauser.com, reitstall-maisach.de, reitstall-reil.de, reitschule-lederer.de),
+// Positionen aus OpenStreetMap: way/172062705 (Gut Gernlinden 1), way/614481896 (Islandpferdehof), node/2294758651 (Mühlfeldstraße 45;
+// 45b fehlt in OSM), node/2156386936 (Palsweiser Straße 53), node/10984484154 (Reitschule Lederer).
+const PFERDE_SITES = [
+  { id: 'gut-gernlinden', label: 'Reitanlage Gut Gernlinden', name: 'Pferdesportverein Gut Gernlinden e. V.', address: 'Gut Gernlinden 1, 82216 Gernlinden', lat: 48.2153028, lon: 11.3016135 },
+  { id: 'walleshauser', label: 'Islandpferdehof Walleshauser', name: 'Islandpferdehof Walleshauser', address: 'Pfarrer-Dippel-Straße 1, 82216 Malching', lat: 48.2103097, lon: 11.223754 },
+  { id: 'reitstall-maisach', label: 'Reitstall Maisach', name: 'Reitstall Maisach', address: 'Mühlfeldstraße 45b, 82216 Maisach', lat: 48.2235432, lon: 11.2616731 },
+  { id: 'reil', label: 'Reitstall Reil', name: 'Reitstall Reil', address: 'Palsweiser Straße 53, 82216 Gernlinden', lat: 48.2299884, lon: 11.3220091 },
+  { id: 'lederer', label: 'Reitschule Lederer', name: 'Reitschule Lederer', address: 'Kirchbergstraße 2, 82216 Stefansberg', lat: 48.233208, lon: 11.2218449 },
+];
+const pferde: MapData['abnehmer'] = PFERDE_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const node = rg.nearestNode(x, y);
+  console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
+  return { id: s.id, kind: 'pferdehof' as const, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
+});
+const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz, ...pferde];
 
 // ---------- Kraftwerke ----------
 // Solarparks und Windkraftanlage laut OpenStreetMap (power=plant / power=generator, Overpass-Abfrage Dezember 2026); das Marktstammdatenregister

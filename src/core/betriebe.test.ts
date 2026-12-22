@@ -148,7 +148,7 @@ describe('Verteilung', () => {
     store.buyBetrieb('nord');
     expect(store.state.verteilung).toEqual({});
     store.buyBetrieb('sued');
-    expect(store.state.verteilung).toEqual({ mais: { sued: 100 }, gras: { sued: 100 } });
+    expect(store.state.verteilung).toEqual({ mais: { sued: 100 } });
   });
 
   it('nimmt ein Ziel nichts an, geht alles an die anderen, ohne dass es danach nachholt', () => {
@@ -204,24 +204,67 @@ describe('Verteilung', () => {
   });
 });
 
-describe('Gras', () => {
-  it('kommt beim Mähen ins Lager und wird erst an der Biogasanlage bezahlt', () => {
+describe('Heu', () => {
+  /** Wiese Nr. 1 (1 ha), im Juni von einem eigenen Traktor mit Mähwerk gemäht. */
+  const mown = () => {
     const map = makeTestMap();
     map.fields.push({ ...map.fields[0]!, id: 'g1', kind: 'wiese', name: 'Wiese Nr. 1' });
-    store = new GameStore(createNewGame(map, 'testdorf', 150), map); // Juni: Mähzeit
+    store = new GameStore(createNewGame(map, 'testdorf', 150), map);
     sim = new Simulation(store);
     store.state.fields['g1'] = { ...newFieldState(150), lastCut: 0 };
     expect(store.buyMachine('traktor_maehwerk_klein')).toEqual({ ok: true });
     const mower = store.state.machines.find((m) => m.type === 'traktor_maehwerk_klein')!;
-    store.setVerteilung('gras', {}); // erst mähen, dann liefern
+    store.setVerteilung('heu', {}); // erst trocknen, dann liefern
     expect(store.assignJob(mower.id, 'g1', null)).toEqual({ ok: true });
     runUntil(() => mower.status === 'bereit');
-    expect(store.state.storage.gras).toBe(2.5);
+    return store.state.fields['g1']!;
+  };
+
+  it('trocknet drei Tage auf der Wiese, kommt ins Lager und wird erst beim Pferdehof bezahlt', () => {
+    const fs = mown();
+    expect(fs.heu).toBe(2.5);
+    runDailyTick(store, fs.lastCut + 2);
+    expect(store.state.storage.heu).toBe(0);
+    runDailyTick(store, fs.lastCut + 3);
+    expect(store.state.storage.heu).toBe(2.5);
+    expect(fs.heu).toBe(0);
     expect(store.state.totalRevenue).toBe(0);
-    store.setVerteilung('gras', { gemeinde: 100 });
+    store.setVerteilung('heu', { gemeinde: 100 });
     expect(store.startTransport('m3')).toEqual({ ok: true });
     const money = store.state.money;
     runUntil(() => machine('m3').status === 'bereit');
-    expect(store.state.money - money).toBeCloseTo(375, 6);
+    expect(store.state.money - money).toBeCloseTo(2.5 * 200, 6);
+  });
+
+  it('endet die Pacht beim Trocknen, kommt das Heu trotzdem ins Lager', () => {
+    const fs = mown();
+    fs.endsAt = fs.lastCut + 1;
+    runDailyTick(store, fs.lastCut + 1);
+    expect(fs.owned).toBe(false);
+    expect(store.state.storage.heu).toBe(2.5);
+  });
+
+  it('im eigenen Pferdehof wird das Heu nach und nach bei Reitstunden verfüttert', () => {
+    store.state.money = 1e6;
+    expect(store.buyBetrieb('pferd1')).toEqual({ ok: true });
+    store.state.betriebe['pferd1']!.stock.heu = 0.25;
+    const money = store.state.money;
+    for (let i = 0; i < 3; i++) runDailyTick(store, store.state.day);
+    expect(store.state.money - money).toBeCloseTo(0.25 * 500, 6);
+    expect(ledgerTotals(store.state).reitstunden).toBeCloseTo(0.25 * 500, 6);
+    expect(store.state.betriebe['pferd1']!.stock.heu).toBeCloseTo(0, 6);
+  });
+
+  it('Lieferung in den eigenen Pferdehof bringt erst bei den Reitstunden Geld; ist das Lager voll, nimmt er nichts an', () => {
+    own('pferd1');
+    store.setVerteilung('heu', { pferd1: 100 });
+    store.state.storage.heu = 2.5;
+    expect(store.startTransport('m3')).toEqual({ ok: true });
+    const money = store.state.money;
+    runUntil(() => store.state.betriebe['pferd1']!.stock.heu === 2.5);
+    expect(store.state.money).toBe(money);
+    expect(store.state.betriebe['pferd1']!.stock.heu).toBe(2.5);
+    store.state.betriebe['pferd1']!.stock.heu = 30;
+    expect(nextTarget(store, 'heu', 2.5)).toBeNull();
   });
 });

@@ -49,7 +49,7 @@ describe('Wirtschaftsstatistik', () => {
     expect(t.raps).toBe(1710);
     expect(t.weizen).toBe(5 * 260);
     expect(t.verkauf).toBe(27500);
-    expect(t.gerste + t.mais + t.gras + t.holz).toBe(0);
+    expect(t.gerste + t.mais + t.heu + t.holz).toBe(0);
     expect(sumAll()).toBeCloseTo(store.state.money - 100000, 6);
   });
 

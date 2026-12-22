@@ -101,7 +101,7 @@ describe('Zuordnung', () => {
     expect(store.assignMachine('a1', 'abholzen', 'm1').ok).toBe(false); // Acker kennt kein Abholzen
     expect(store.assignMachine('w1', 'abholzen', null).ok).toBe(false); // Wald gehört dir nicht
     expect(store.setAnbau('w1', 'gerste').ok).toBe(false); // nicht gepachtet
-    expect(store.setAnbau('a1', 'gras' as never).ok).toBe(false); // keine Ackerfrucht
+    expect(store.setAnbau('a1', 'heu' as never).ok).toBe(false); // keine Ackerfrucht
   });
 
   it('Verkauf entfernt die Zuordnung', () => {

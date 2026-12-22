@@ -1,5 +1,5 @@
 import {
-  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, VERARBEITUNG,
+  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, PFERDEHOF, VERARBEITUNG,
   type ActionId, type BuyerKind, type CropId, type HolzProdukt,
 } from '../config/balance';
 import { formatEuro, formatHa, formatKwh } from '../core/format';
@@ -33,6 +33,7 @@ export function stageLabel(def: FieldDef, stage: FieldStage, fs: FieldState | un
     case 'ueberreif': return 'Überreif' + crop;
     case 'fremd': return 'Nicht gepachtet';
     case 'gemaeht': return 'Gemäht';
+    case 'heu': return 'Heu trocknet';
     case 'kahl': return 'Kahlschlag';
     case 'jung': return 'Junger Wald';
   }
@@ -80,7 +81,10 @@ export function betriebInfo(kind: BuyerKind, produkt?: HolzProdukt): string {
     return `Aus 1 t Holz werden je nach Betrieb ${de(brennholz.perT)} t ${brennholz.name} (${formatEuro(brennholz.pricePerT)}/t) oder ${de(moebel.perT)} t ${moebel.name} (${formatEuro(moebel.pricePerT)}/t), die Kunden gleich dort kaufen.`;
   }
   if (kind === 'biogas') {
-    return `Aus 1 t Mais werden ${formatKwh(BIOGAS.kwhPerT.mais!)} Biogas, aus 1 t Gras ${formatKwh(BIOGAS.kwhPerT.gras!)}; eingespeist ins Gasnetz zu ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
+    return `Aus 1 t Mais werden ${formatKwh(BIOGAS.kwhPerT.mais!)} Biogas; eingespeist ins Gasnetz zu ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
+  }
+  if (kind === 'pferdehof') {
+    return `Täglich werden bis zu ${de(PFERDEHOF.perDayT)} t Heu verfüttert (Lager ${PFERDEHOF.capT} t); Reitstunden bringen ${formatEuro(PFERDEHOF.pricePerT)} je t.`;
   }
   if (kind === 'gaststaette') {
     const sale = (['bier', 'brot'] as const).map((g) => `${de(GASTSTAETTE.perDay[g]!)} t ${GOODS[g].name} (${formatEuro(GASTSTAETTE.guestPricePerT[g]!)}/t)`).join(' und ');

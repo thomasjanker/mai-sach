@@ -28,11 +28,11 @@ export const MONTHS_PER_YEAR = 12;
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
 
 /** Waren: Ernten und Holz bringt man zum Abnehmer, Brot und Bier entstehen in Bäckerei und Brauerei; bezahlt wird beim Abnehmer (Festpreis in € je t). */
-export type GoodId = 'mais' | 'gras' | 'gerste' | 'weizen' | 'holz' | 'bier' | 'brot';
-export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette' | 'holzbetrieb';
+export type GoodId = 'mais' | 'heu' | 'gerste' | 'weizen' | 'holz' | 'bier' | 'brot';
+export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette' | 'holzbetrieb' | 'pferdehof';
 export const GOODS: Record<GoodId, { name: string; short: string; buyer: BuyerKind; pricePerT: number; color: string }> = {
   mais: { name: 'Mais', short: 'M', buyer: 'biogas', pricePerT: 200, color: '#f0cd5c' },
-  gras: { name: 'Gras', short: 'Gr', buyer: 'biogas', pricePerT: 150, color: '#8fc45a' },
+  heu: { name: 'Heu', short: 'He', buyer: 'pferdehof', pricePerT: 200, color: '#d3bd5f' },
   gerste: { name: 'Gerste', short: 'G', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
   weizen: { name: 'Weizen', short: 'W', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
   holz: { name: 'Holz', short: 'H', buyer: 'holzbetrieb', pricePerT: 75, color: '#8a5a2b' },
@@ -41,24 +41,25 @@ export const GOODS: Record<GoodId, { name: string; short: string; buyer: BuyerKi
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 /** Waren im Lager am Hof (Holz nur, wenn es unterwegs niemand annimmt). */
-export const RAW_GOOD_IDS: GoodId[] = ['mais', 'gras', 'gerste', 'weizen', 'holz'];
+export const RAW_GOOD_IDS: GoodId[] = ['mais', 'heu', 'gerste', 'weizen', 'holz'];
 /** Waren, die erst in Bäckerei oder Brauerei entstehen. */
 export const PRODUCT_IDS: GoodId[] = ['bier', 'brot'];
 export const isProduct = (g: GoodId): boolean => g === 'bier' || g === 'brot';
 export const isGood = (crop: CropId): crop is CropId & GoodId => crop in GOODS;
 export const BUYERS: Record<BuyerKind, { name: string; plural: string; goods: GoodId[] }> = {
-  biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', goods: ['mais', 'gras'] },
+  biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', goods: ['mais'] },
   brauerei: { name: 'Brauerei', plural: 'Brauereien', goods: ['gerste'] },
   baeckerei: { name: 'Bäckerei', plural: 'Bäckereien', goods: ['weizen'] },
   gaststaette: { name: 'Gaststätte', plural: 'Gaststätten', goods: ['bier', 'brot'] },
   holzbetrieb: { name: 'Holzbetrieb', plural: 'Holzbetriebe', goods: ['holz'] },
+  pferdehof: { name: 'Pferdehof', plural: 'Pferdehöfe', goods: ['heu'] },
 };
 export const BUYER_KINDS = Object.keys(BUYERS) as BuyerKind[];
 
 /** Kaufbare Betriebe: Kaufpreis und Verarbeitung. */
 export type VerarbeiterKind = 'baeckerei' | 'brauerei';
-/** Biogasanlage: Mais und Gras werden zu Biogas (kWh je t), das ins Gasnetz eingespeist und vom Netzbetreiber bezahlt wird. */
-export const BIOGAS = { price: 40000, kwhPerT: { mais: 1000, gras: 600 } as Partial<Record<GoodId, number>>, gasPricePerKwh: 0.3 };
+/** Biogasanlage: Mais wird zu Biogas (kWh je t), das ins Gasnetz eingespeist und vom Netzbetreiber bezahlt wird. */
+export const BIOGAS = { price: 40000, kwhPerT: { mais: 1000 } as Partial<Record<GoodId, number>>, gasPricePerKwh: 0.3 };
 export const VERARBEITUNG: Record<VerarbeiterKind, { price: number; input: GoodId; product: GoodId; productPerT: number }> = {
   baeckerei: { price: 150000, input: 'weizen', product: 'brot', productPerT: 1.3 },
   brauerei: { price: 250000, input: 'gerste', product: 'bier', productPerT: 3 },
@@ -79,15 +80,19 @@ export const HOLZBETRIEB: { price: number; produkte: Record<HolzProdukt, { name:
     moebel: { name: 'Möbel', perT: 0.25, pricePerT: 450 },
   },
 };
+/** Im eigenen Pferdehof wird täglich Heu aus dem Vorrat verfüttert; die Reitstunden bringen je verfütterter Tonne Geld. */
+export const PFERDEHOF = { price: 40000, capT: 30, perDayT: 0.1, pricePerT: 500 };
 export const BETRIEB_PRICE: Record<BuyerKind, number> = {
   biogas: BIOGAS.price,
   baeckerei: VERARBEITUNG.baeckerei.price,
   brauerei: VERARBEITUNG.brauerei.price,
   gaststaette: GASTSTAETTE.price,
   holzbetrieb: HOLZBETRIEB.price,
+  pferdehof: PFERDEHOF.price,
 };
 
-export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5 };
+/** Wiesen: yieldT ist das Heu je ha und Schnitt; es trocknet dryDays Tage auf der Wiese, bevor es ins Lager kommt. */
+export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, dryDays: 3 };
 export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldT: 80 };
 
 export type ActionId = 'saeen' | 'ernten' | 'maehen' | 'abholzen' | 'transport';
@@ -114,7 +119,7 @@ export const MACHINES: Record<
   traktor_maehwerk: { name: 'Großer Traktor mit Mähwerk', price: 38000, actions: ['maehen'], haPerDay: 2.0, roadSpeed: 60, sprite: 'traktor_maehwerk', tank: 80, fuelPerKm: 1.8 },
   harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
   harvester: { name: 'Großer Forst-Harvester', price: 210000, actions: ['abholzen'], haPerDay: 0.4, roadSpeed: 35, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
-  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12, hauls: ['mais', 'gras', 'gerste', 'weizen', 'holz'] },
+  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12, hauls: ['mais', 'heu', 'gerste', 'weizen', 'holz'] },
   laster: { name: 'Laster', price: 90000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 70, sprite: 'laster', tank: 150, fuelPerKm: 2.8, loadT: 10, hauls: ['bier', 'brot'] },
 };
 /** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */

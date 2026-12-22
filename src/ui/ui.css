@@ -58,7 +58,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #attribution { position: absolute; right: 8px; bottom: 6px; font-size: 14px; background: rgba(247, 240, 220, 0.85); padding: 1px 8px; border-radius: 8px; pointer-events: auto; }
 
 #selpanel { position: absolute; top: 60px; right: 8px; width: 300px; max-height: calc(100vh - 156px); overflow-y: auto; padding: 14px 16px; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; display: flex; flex-direction: column; gap: 6px; }
-#selpanel h3 { margin: 0 0 2px; font-size: 22px; }
+#selpanel h3 { margin: 0 0 2px; font-size: 22px; padding-right: 34px; }
+#ui button.selclose { position: absolute; top: 8px; right: 10px; padding: 0 8px; }
 #selpanel .row { display: flex; justify-content: space-between; gap: 8px; }
 #selpanel .buttons { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 

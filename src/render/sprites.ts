@@ -360,6 +360,7 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('baeckerei', makeBakeryIcon());
   scene.textures.addCanvas('gaststaette', makeRestaurantIcon());
   scene.textures.addCanvas('holzbetrieb', makeWoodIcon());
+  scene.textures.addCanvas('pferdehof', makeHorseFarmIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
   scene.textures.addCanvas('solar', makeSolarIcon());
   scene.textures.addCanvas('wind', makeWindIcon());
@@ -446,6 +447,23 @@ function makeBreweryIcon(): HTMLCanvasElement {
   box(rc, 16, 22, 28, 28, '#f2b632', 102, 0.5, 2); // Krug
   for (const x of [23, 30, 37]) rc.line(x, 28, x, 44, { stroke: '#fbe29a', strokeWidth: 2, roughness: 0.4, seed: 103 + x }); // Perlen
   rc.ellipse(30, 21, 32, 11, { fill: '#ffffff', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.6, seed: 110 }); // Schaum
+  return canvas;
+}
+
+/** Kartensymbol des Pferdehofs: Heuballen mit Hufeisen darüber im runden Schild. */
+function makeHorseFarmIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 220 });
+  const shoe = 'M23 30 C17 16 24 9 32 9 C40 9 47 16 41 30';
+  rc.path(shoe, { stroke: INK, strokeWidth: 8, roughness: 0.3, seed: 221 }); // Hufeisen
+  rc.path(shoe, { stroke: '#aab0b7', strokeWidth: 4.5, roughness: 0.3, seed: 222 });
+  box(rc, 14, 34, 36, 18, '#d9bd55', 223, 0.6, 2); // Heuballen
+  for (const x of [24, 40]) rc.line(x, 34, x, 52, { stroke: '#8a5a2b', strokeWidth: 2.2, roughness: 0.3, seed: 224 + x }); // Schnüre
+  for (const [x, y] of [[17, 40], [28, 46], [33, 39], [44, 45]] as const) rc.line(x, y, x + 5, y - 2, { stroke: '#f4e3a0', strokeWidth: 1.5, roughness: 0.6, seed: 300 + x });
   return canvas;
 }
 

@@ -1,10 +1,12 @@
 import { CHAT, GOODS, MP, START_DAY } from '../src/config/balance';
 import { betriebAccepts, processDelivery } from '../src/core/betriebe';
 import { formatEuro } from '../src/core/format';
+import { hofOf } from '../src/core/hof';
 import type { MapData } from '../src/core/mapTypes';
 import { createNewGame } from '../src/core/newGame';
 import { scoreOf } from '../src/core/score';
-import { Simulation } from '../src/core/sim';
+import { Simulation, parkPosition } from '../src/core/sim';
+import { emptyStock } from '../src/core/stock';
 import { GameStore } from '../src/core/store';
 import type { GameState, Result } from '../src/core/types';
 import type { Rival, WorldLink } from '../src/core/world';
@@ -13,7 +15,39 @@ import { ACTION_OPS, type ActionOp, type ChatLine, type LobbyMsg, type LobbyPlay
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
-export interface SavedWorld { version: 7; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[]; chat?: ChatLine[] }
+export interface SavedWorld { version: 7 | 8; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[]; chat?: ChatLine[] }
+
+/**
+ * Speicherstand 7 → 8: Aus Gras wird Heu, das an Pferdehöfe statt an Biogasanlagen geht. Die laufende Runde bleibt erhalten;
+ * Traktoren, die gerade Gras liefern, stehen danach wieder am Hof, die Ladung liegt im Lager.
+ */
+function grasZuHeu(map: MapData, state: GameState): void {
+  type Alt = { gras?: number; heu?: number };
+  const umbenennen = (o: object): void => {
+    const alt = o as Alt;
+    if (alt.gras !== undefined) alt.heu = alt.gras;
+    delete alt.gras;
+  };
+  for (const stock of [state.storage, ...state.machines.map((m) => m.cargo)]) {
+    stock.heu = 0;
+    umbenennen(stock);
+  }
+  Object.values(state.ledger).forEach(umbenennen);
+  delete (state.verteilung as Record<string, unknown>).gras;
+  delete (state.guthaben as Record<string, unknown>).gras;
+  for (const fs of Object.values(state.fields)) fs.heu = 0;
+  const hof = hofOf(map, state.hofId);
+  for (const m of state.machines) {
+    if ((m.job?.good as string | undefined) !== 'gras') continue;
+    state.storage.heu += m.cargo.heu;
+    m.cargo = emptyStock();
+    m.job = null;
+    m.path = [];
+    m.tankStop = null;
+    m.status = 'bereit';
+    [m.x, m.y] = parkPosition(hof, m.parkSlot);
+  }
+}
 
 export interface Player {
   id: string;
@@ -56,7 +90,7 @@ export class World {
   /** Welt aus dem Speicherstand; die Ausfallzeit des Servers zählt nicht als Abwesenheit. */
   static load(map: MapData, data: SavedWorld | null, opts: WorldOptions): World {
     const w = new World(map, opts);
-    if (data?.version !== 7) return w; // ältere Speicherstände werden verworfen
+    if (data?.version !== 7 && data?.version !== 8) return w; // noch ältere Speicherstände werden verworfen
     w.phase = data.phase;
     w.day = data.day;
     w.dayFrac = data.dayFrac;
@@ -64,6 +98,7 @@ export class World {
     w.speed = opts.speed ?? data.speed;
     w.chat = data.chat ?? [];
     for (const sp of data.players) {
+      if (data.version === 7) grasZuHeu(map, sp.state);
       sp.state.speed = w.speed;
       w.players.push({ ...w.makePlayer(sp.id, sp.token, sp.name, sp.state, false, opts.now), ready: sp.ready });
     }
@@ -77,7 +112,7 @@ export class World {
 
   serialize(): SavedWorld {
     return {
-      version: 7,
+      version: 8,
       phase: this.phase,
       day: this.day,
       dayFrac: this.dayFrac,

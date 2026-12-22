@@ -1,11 +1,20 @@
-import { CROPS, DISPO_LIMIT, HARVEST_REMINDER_DAYS, LEASE_YEAR_DAYS, OVERRIPE_AFTER_DAYS } from '../config/balance';
+import { CROPS, DISPO_LIMIT, GRAS, HARVEST_REMINDER_DAYS, LEASE_YEAR_DAYS, OVERRIPE_AFTER_DAYS } from '../config/balance';
 import { dispatchAll } from './auto';
-import { runGuestsDay } from './betriebe';
+import { runCustomersDay } from './betriebe';
 import { runEnergyDay } from './energy';
 import { formatDate } from './clock';
 import { fieldStage, rentPerYear, ripeDay } from './fields';
 import { formatEuro } from './format';
 import type { GameStore } from './store';
+import type { FieldState } from './types';
+
+/** Das Heu einer gemähten Wiese ins Lager am Hof holen. */
+function bringHay(store: GameStore, id: string, fs: FieldState): void {
+  store.state.storage.heu += fs.heu;
+  fs.heu = 0;
+  store.emit('storage');
+  store.emit('fields', { ids: [id], ownership: false });
+}
 
 /** Pacht beenden: Job abbrechen, Zustand zurücksetzen, Eintrag bleibt erhalten. */
 export function endLease(store: GameStore, id: string, text: string): void {
@@ -13,6 +22,7 @@ export function endLease(store: GameStore, id: string, text: string): void {
   if (!fs) return;
   const machine = store.state.machines.find((m) => m.job?.fieldId === id && (m.status === 'anfahrt' || m.status === 'arbeit'));
   if (machine) store.cancelJob(machine.id);
+  if (fs.heu > 0) bringHay(store, id, fs); // schon gemäht: das Heu geht nicht verloren
   fs.owned = false;
   fs.crop = null;
   fs.lockedBy = null;
@@ -50,6 +60,7 @@ export function runDailyTick(store: GameStore, day: number): void {
         continue;
       }
     }
+    if (fs.heu > 0 && day >= fs.lastCut + GRAS.dryDays) bringHay(store, id, fs);
     // 2. Verderb-Erinnerung
     if (def.kind === 'acker' && fs.crop && !fs.reminded && day >= ripeDay(fs) + HARVEST_REMINDER_DAYS) {
       fs.reminded = true;
@@ -83,7 +94,7 @@ export function runDailyTick(store: GameStore, day: number): void {
 
   // 4. Strom: Erzeugung und Verkauf an den Netzbetreiber
   runEnergyDay(store, day);
-  runGuestsDay(store);
+  runCustomersDay(store);
 
   // 5. Konto
   if (st.money < 0 && !st.overdrawnWarned) {

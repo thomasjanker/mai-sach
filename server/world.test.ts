@@ -491,3 +491,39 @@ describe('Chat', () => {
     expect(w2.chat).toEqual([]);
   });
 });
+
+describe('Speicherstand mit Gras (Version 7)', () => {
+  it('wird auf Heu umgestellt, die laufende Runde geht weiter', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    start(w);
+    const data = JSON.parse(JSON.stringify(w.serialize()));
+    data.version = 7;
+    const s = data.players[0].state;
+    const alt = (gras: number) => ({ mais: 0, gras, gerste: 0, weizen: 0, holz: 0, bier: 0, brot: 0 });
+    s.storage = { ...alt(4), mais: 1 };
+    for (const m of s.machines) m.cargo = alt(0);
+    const trailer = s.machines.find((m: { id: string }) => m.id === 'm3');
+    Object.assign(trailer, {
+      cargo: alt(12), status: 'anfahrt', x: 100, path: [1, 1, 0],
+      job: { action: 'transport', fieldId: '', crop: null, reserved: 12, workTotal: 0, workDone: 0, target: 'nord', good: 'gras' },
+    });
+    s.verteilung = { gras: { nord: 100 }, mais: { nord: 100 } };
+    s.guthaben = { gras: { nord: 3 } };
+    s.ledger = { 1: { gras: 300 } };
+    for (const fs of Object.values(s.fields) as { heu?: number }[]) delete fs.heu;
+
+    const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
+    const st = w2.byId(a.id)!.state;
+    expect(w2.phase).toBe('laeuft');
+    expect(st.storage).toEqual({ mais: 1, heu: 16, gerste: 0, weizen: 0, holz: 0, bier: 0, brot: 0 });
+    expect(st.verteilung).toEqual({ mais: { nord: 100 } });
+    expect(st.guthaben).toEqual({});
+    expect(st.ledger).toEqual({ 1: { heu: 300 } });
+    const t = st.machines.find((m) => m.id === 'm3')!;
+    expect(t).toMatchObject({ status: 'bereit', job: null, path: [], cargo: { heu: 0 } });
+    expect(Math.hypot(t.x, t.y)).toBeLessThan(100);
+    expect(Object.values(st.fields).every((fs) => fs.heu === 0)).toBe(true);
+    expect(w2.serialize().version).toBe(8);
+  });
+});

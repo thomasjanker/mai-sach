@@ -64,7 +64,7 @@ export function fieldColor(def: FieldDef, stage: FieldStage, fs: FieldState | un
     }
   }
   if (def.kind === 'wiese') {
-    return stage === 'reif' ? '#62b830' : stage === 'gemaeht' ? '#b5dc7d' : FIELD_BASE.wiese;
+    return stage === 'reif' ? '#62b830' : stage === 'heu' ? '#d9c877' : stage === 'gemaeht' ? '#b5dc7d' : FIELD_BASE.wiese;
   }
   return stage === 'jung' ? '#7fbf5c' : stage === 'kahl' ? '#b59b72' : FIELD_BASE.wald;
 }

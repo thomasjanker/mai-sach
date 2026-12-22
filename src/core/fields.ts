@@ -27,6 +27,7 @@ export function yieldFactor(fs: FieldState, day: number): number {
 }
 
 export function wieseStage(fs: FieldState, day: number): FieldStage {
+  if (fs.heu > 0) return 'heu';
   const since = day - fs.lastCut;
   if (since < 30) return 'gemaeht';
   if (since >= GRAS.regrowDays && GRAS.mowMonths.includes(monthOf(day))) return 'reif';
@@ -50,7 +51,7 @@ export function fieldStage(def: FieldDef, fs: FieldState | undefined, day: numbe
 export function newFieldState(day: number): FieldState {
   return {
     owned: true, leasedAt: day, endsAt: null, reminded: false,
-    crop: null, sownAt: 0, lastCut: -9999, clearedAt: null, lockedBy: null, assigned: {}, anbau: null, autoWarnDay: -9999,
+    crop: null, sownAt: 0, lastCut: -9999, heu: 0, clearedAt: null, lockedBy: null, assigned: {}, anbau: null, autoWarnDay: -9999,
   };
 }
 

@@ -1,5 +1,5 @@
 import {
-  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, SELL_FACTOR, VERARBEITUNG,
+  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, PFERDEHOF, SELL_FACTOR, VERARBEITUNG,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
@@ -32,7 +32,10 @@ function betriebWelcome(b: Abnehmer): string {
     return `Das Holz, das dort ankommt, wird zu ${p.name} (${p.perT.toLocaleString('de-DE')} t je t Holz) und gleich an Kunden verkauft: ${formatEuro(p.pricePerT)} je t. Der Harvester liefert direkt aus dem Wald, wenn deine Verteilung das vorsieht.`;
   }
   if (kind === 'biogas') {
-    return `Mais und Gras, die du dort ablieferst, werden zu Biogas (${BIOGAS.kwhPerT.mais} kWh je t Mais, ${BIOGAS.kwhPerT.gras} kWh je t Gras), das ins Gasnetz eingespeist wird: ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
+    return `Mais, den du dort ablieferst, wird zu Biogas (${BIOGAS.kwhPerT.mais} kWh je t), das ins Gasnetz eingespeist wird: ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
+  }
+  if (kind === 'pferdehof') {
+    return `Der Traktor mit Anhänger bringt Heu dorthin, wenn deine Verteilung das vorsieht. Täglich werden bis zu ${PFERDEHOF.perDayT.toLocaleString('de-DE')} t aus dem Vorrat verfüttert (Lager: ${PFERDEHOF.capT} t), und die Reitstunden bringen ${formatEuro(PFERDEHOF.pricePerT)} je verfütterter Tonne.`;
   }
   if (kind === 'gaststaette') {
     return `Bring Brot und Bier mit dem Laster dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;

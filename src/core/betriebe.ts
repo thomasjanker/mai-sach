@@ -1,6 +1,6 @@
-// Kaufbare Betriebe: Annahme, Verarbeitung, Lager und Gäste.
+// Kaufbare Betriebe: Annahme, Verarbeitung, Lager und Kundschaft.
 import {
-  BIOGAS, GASTSTAETTE, GOODS, HOLZBETRIEB, PRODUCT_IDS, VERARBEITUNG, isProduct,
+  BIOGAS, GASTSTAETTE, GOODS, HOLZBETRIEB, PFERDEHOF, PRODUCT_IDS, VERARBEITUNG, isProduct,
   type BuyerKind, type GoodId,
 } from '../config/balance';
 import { formatEuro } from './format';
@@ -11,6 +11,9 @@ import type { BetriebState, GameState, Result } from './types';
 const n = (v: number): string => Math.round(v).toLocaleString('de-DE');
 const de1 = (v: number): string => v.toFixed(1).replace('.', ',');
 
+/** Betriebe mit eigenem Vorrat nehmen nur bis zu dieser Menge je Ware an. */
+const capT: Partial<Record<BuyerKind, number>> = { gaststaette: GASTSTAETTE.capT, pferdehof: PFERDEHOF.capT };
+
 /**
  * Nimmt der Betrieb eines Spielers diese Ware an? `rival` ist gesetzt, wenn ein Mitspieler liefert:
  * Ladung in t und Konto des Besitzers, der sie bezahlen muss.
@@ -19,7 +22,7 @@ export function betriebAccepts(b: Abnehmer, bs: Pick<BetriebState, 'open' | 'sto
   if (rival && !bs.open) return { ok: false, reason: 'nimmt keine Lieferungen von Mitspielern an' };
   if (rival && rival.money < rival.tonnes * GOODS[good].pricePerT) return { ok: false, reason: 'kann die Lieferung nicht bezahlen' };
   // Geprüft wird vor der Fahrt: eine Ladung darf die Lagergrenze überschreiten.
-  if (b.kind === 'gaststaette' && (bs.stock[good] ?? 0) >= GASTSTAETTE.capT) return { ok: false, reason: `Lager für ${GOODS[good].name} ist voll` };
+  if ((bs.stock[good] ?? 0) >= (capT[b.kind] ?? Infinity)) return { ok: false, reason: `Lager für ${GOODS[good].name} ist voll` };
   return { ok: true };
 }
 
@@ -57,7 +60,7 @@ export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: 
     store.record('holzprodukte', income);
     store.emit('money');
     text = `${de1(menge)} t ${produkt.name} verkauft: +${formatEuro(income)}.`;
-  } else if (b.kind === 'gaststaette') {
+  } else if (b.kind === 'gaststaette' || b.kind === 'pferdehof') {
     stock[good] = (stock[good] ?? 0) + t;
     text = `Vorrat jetzt ${de1(stock[good]!)} t ${GOODS[good].name}.`;
   } else {
@@ -92,24 +95,34 @@ export function available(store: GameStore, good: GoodId): number {
   return src ? store.state.betriebe[src.id]!.stock[good]! : 0;
 }
 
-/** Tageswechsel: In den eigenen Gaststätten kaufen die Gäste aus dem Vorrat. */
-export function runGuestsDay(store: GameStore): void {
+/** Tageswechsel: In den eigenen Gaststätten kaufen die Gäste aus dem Vorrat, in den eigenen Pferdehöfen wird bei den Reitstunden Heu verfüttert. */
+export function runCustomersDay(store: GameStore): void {
   const st = store.state;
-  let total = 0;
+  let guests = 0;
+  let riding = 0;
   for (const [id, bs] of Object.entries(st.betriebe)) {
-    if (store.abnehmerById(id)?.kind !== 'gaststaette') continue;
-    for (const g of PRODUCT_IDS) {
-      const have = bs.stock[g] ?? 0;
-      const sold = Math.min(have, GASTSTAETTE.perDay[g]!);
-      if (sold <= 0) continue;
-      bs.stock[g] = have - sold;
-      total += sold * GASTSTAETTE.guestPricePerT[g]!;
+    const kind = store.abnehmerById(id)?.kind;
+    if (kind === 'gaststaette') {
+      for (const g of PRODUCT_IDS) {
+        const have = bs.stock[g] ?? 0;
+        const sold = Math.min(have, GASTSTAETTE.perDay[g]!);
+        if (sold <= 0) continue;
+        bs.stock[g] = have - sold;
+        guests += sold * GASTSTAETTE.guestPricePerT[g]!;
+      }
+    } else if (kind === 'pferdehof') {
+      const have = bs.stock.heu ?? 0;
+      const eaten = Math.min(have, PFERDEHOF.perDayT);
+      if (eaten <= 0) continue;
+      bs.stock.heu = have - eaten;
+      riding += eaten * PFERDEHOF.pricePerT;
     }
   }
-  if (total <= 0) return;
-  st.money += total;
-  st.totalRevenue += total;
-  store.record('gaeste', total);
+  if (guests + riding <= 0) return;
+  st.money += guests + riding;
+  st.totalRevenue += guests + riding;
+  if (guests > 0) store.record('gaeste', guests);
+  if (riding > 0) store.record('reitstunden', riding);
   store.emit('money');
   store.emit('storage');
 }

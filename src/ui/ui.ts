@@ -1,5 +1,5 @@
 import {
-  BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
+  BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PFERDEHOF, PRODUCT_IDS,
   RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
 } from '../config/balance';
 import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
@@ -369,6 +369,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const s = store.selection;
     if (!s) { sel.style.display = 'none'; return; }
     sel.style.display = 'flex';
+    const close = button('✕', () => store.select(null), { class: 'selclose', title: 'Schließen' });
+    close.setAttribute('aria-label', 'Schließen');
+    sel.appendChild(close);
     if (s.type === 'machine') {
       const m = store.state.machines.find((x) => x.id === s.id);
       if (!m) { sel.style.display = 'none'; return; }
@@ -420,6 +423,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
           sel.appendChild(row(`${GOODS[v.product].name}-Lager`, `${formatHa(own.stock[v.product] ?? 0)} t`));
         } else if (b.kind === 'gaststaette') {
           for (const g of PRODUCT_IDS) sel.appendChild(row(`${GOODS[g].name}-Vorrat`, `${formatHa(own.stock[g] ?? 0)} von ${GASTSTAETTE.capT} t`));
+        } else if (b.kind === 'pferdehof') {
+          sel.appendChild(row('Heu-Vorrat', `${formatHa(own.stock.heu ?? 0)} von ${PFERDEHOF.capT} t`));
         }
         sel.appendChild(el('label', { class: 'setting' },
           el('input', {

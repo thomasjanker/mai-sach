@@ -347,10 +347,9 @@ function finishJob(store: GameStore, m: MachineState): void {
       return; // Transporte enden beim Abnehmer, nicht auf einem Feld
     case 'maehen': {
       const tonnes = def.areaHa * GRAS.yieldT;
-      st.storage.gras += tonnes;
       fs.lastCut = st.day;
-      store.emit('storage');
-      text = `${name} hat ${def.name} gemäht: ${de1(tonnes)} t Gras kommen ins Lager am Hof`;
+      fs.heu = tonnes; // kommt nach dem Trocknen ins Lager
+      text = `${name} hat ${def.name} gemäht: ${de1(tonnes)} t Heu trocknen dort ${GRAS.dryDays} Tage`;
       break;
     }
     case 'abholzen': {

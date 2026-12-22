@@ -1,9 +1,10 @@
 import {
-  BETRIEB_PRICE, BIOGAS, CROPS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, MACHINES, SELL_FACTOR, VERARBEITUNG,
+  BETRIEB_PRICE, BIOGAS, CROPS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, SELL_FACTOR, VERARBEITUNG,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
-import { available, deliveryAccepted, ownsVerarbeiter } from './betriebe';
+import { ownsVerarbeiter } from './betriebe';
+import { GEMEINDE, type Anteile } from './verteilung';
 import { formatDate, yearOf } from './clock';
 import { plantPrice } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
@@ -17,7 +18,7 @@ import { abortJob, createMachine, startJob, startTransport } from './sim';
 import type { FieldState, GameState, MachineState, MailMessage, Result } from './types';
 import { NO_RIVALS, type WorldLink } from './world';
 
-export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'seeds' | 'storage' | 'energy' | 'rivals' | 'notice';
+export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'seeds' | 'storage' | 'energy' | 'rivals' | 'verteilung' | 'notice';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
 /** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
 export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk'; id: string } | null;
@@ -161,7 +162,7 @@ export class GameStore {
     const used = new Set(this.state.machines.map((m) => m.parkSlot));
     let slot = 0;
     while (used.has(slot)) slot++;
-    const m = createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof, this.map.abnehmer);
+    const m = createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof);
     this.state.machines.push(m);
     return m;
   }
@@ -191,12 +192,15 @@ export class GameStore {
     this.state.money -= price;
     this.record('betriebe', -price);
     this.state.betriebe[id] = { stock: {}, open: true };
+    this.state.verteilungOffen.push(id);
+    this.world.betriebGekauft(id);
     if (b.kind === 'baeckerei' || b.kind === 'brauerei') this.addMachine('laster');
     this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b.kind)}`);
     this.emit('money');
     this.emit('machines');
     this.emit('storage');
     this.emit('selection');
+    this.emit('verteilung');
     return { ok: true };
   }
 
@@ -271,30 +275,24 @@ export class GameStore {
     return this.map.kraftwerke.find((k) => k.id === id);
   }
 
-  /**
-   * Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn.
-   * Eigene Betriebe gehen vor, solange sie annehmen (bei Gaststätten: solange dort Platz ist).
-   */
-  nextDeliveryTarget(m: MachineState, good: GoodId): Abnehmer | null {
-    const kind = GOODS[good].buyer;
-    const load = Math.min(MACHINES[m.type].loadT ?? 0, available(this, good));
-    const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id) && deliveryAccepted(this, b, good, load));
-    if (!chosen.length) return null;
-    const own = chosen.filter((b) => this.state.betriebe[b.id]);
-    const pool = own.length ? own : chosen;
-    const last = pool.findIndex((b) => b.id === m.lastDelivery[kind]);
-    return pool[(last + 1) % pool.length]!;
+  /** Verteilung einer Ware festlegen: ganze Prozente je Ziel, zusammen 100 (oder nichts: dann wird die Ware nicht geliefert). */
+  setVerteilung(good: GoodId, shares: Anteile): Result {
+    if (!GOOD_IDS.includes(good) || typeof shares !== 'object' || !shares) return { ok: false, reason: 'Unbekannte Ware' };
+    const entries = Object.entries(shares).filter(([, pct]) => pct !== 0);
+    if (entries.some(([key]) => key !== GEMEINDE && this.abnehmerById(key)?.kind !== GOODS[good].buyer)) return { ok: false, reason: 'Unbekanntes Ziel' };
+    if (entries.some(([, pct]) => !Number.isInteger(pct) || pct < 0 || pct > 100)) return { ok: false, reason: 'Anteile sind ganze Prozente von 0 bis 100' };
+    const sum = entries.reduce((a, [, pct]) => a + pct, 0);
+    if (sum !== 0 && sum !== 100) return { ok: false, reason: `Die Anteile für ${GOODS[good].name} müssen zusammen 100 % ergeben` };
+    this.state.verteilung[good] = Object.fromEntries(entries);
+    delete this.state.guthaben[good];
+    this.emit('verteilung'); // wirkt ab der nächsten Abfahrt
+    return { ok: true };
   }
 
-  /** Festlegen, welche Abnehmer ein Transporter beliefert (mindestens einer). */
-  setDeliverTargets(machineId: string, ids: string[]): Result {
-    const m = this.state.machines.find((x) => x.id === machineId);
-    if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
-    if (!MACHINES[m.type].actions.includes('transport')) return { ok: false, reason: 'Diese Maschine kann nichts transportieren' };
-    const valid = this.map.abnehmer.map((b) => b.id).filter((id) => ids.includes(id));
-    if (!valid.length) return { ok: false, reason: 'Mindestens ein Abnehmer muss ausgewählt sein' };
-    m.deliverTo = valid;
-    this.emit('machines');
+  /** Die Verteilung zu diesen neu gekauften Betrieben wurde gezeigt. */
+  verteilungGesehen(ids: string[]): Result {
+    this.state.verteilungOffen = this.state.verteilungOffen.filter((id) => !ids.includes(id));
+    this.emit('verteilung');
     return { ok: true };
   }
 

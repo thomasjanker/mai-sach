@@ -81,7 +81,7 @@ describe('Biogasanlage', () => {
   });
 
   it('ohne Mais keine Fahrt, nur Anhänger-Traktoren liefern', () => {
-    expect(store.startTransport('m3')).toEqual({ ok: false, reason: 'Nichts im Lager, das ein ausgewählter Abnehmer abnimmt' });
+    expect(store.startTransport('m3')).toEqual({ ok: false, reason: 'Nichts im Lager, das laut Verteilung gerade jemand abnimmt' });
     store.state.storage.mais = 5;
     expect(store.startTransport('m1').ok).toBe(false);
   });
@@ -110,21 +110,10 @@ describe('Biogasanlage', () => {
     return targets;
   };
 
-  it('mehrere ausgewählte Anlagen werden abwechselnd beliefert', () => {
-    expect(store.setDeliverTargets('m3', ['nord', 'sued'])).toEqual({ ok: true });
+  it('die unverkauften Anlagen werden abwechselnd beliefert', () => {
     store.state.storage.mais = 40; // Fuhren zu 12, 12, 12 und 4 t
     expect(deliveryTargets()).toEqual(['nord', 'sued', 'nord', 'sued']);
     expect(store.state.mail.some((m) => m.text.includes('bei Biogasanlage Süd abgeliefert'))).toBe(true);
-  });
-
-  it('nur eine ausgewählte Anlage wird immer beliefert, mindestens eine muss bleiben', () => {
-    expect(store.setDeliverTargets('m3', ['sued'])).toEqual({ ok: true });
-    store.state.storage.mais = 30;
-    expect(deliveryTargets()).toEqual(['sued', 'sued', 'sued']);
-    expect(store.setDeliverTargets('m3', []).ok).toBe(false);
-    expect(store.setDeliverTargets('m3', ['gibt-es-nicht']).ok).toBe(false);
-    expect(machine('m3').deliverTo).toEqual(['sued']);
-    expect(store.setDeliverTargets('m1', ['nord']).ok).toBe(false); // Sämaschine liefert nicht
   });
 
   it('Gerste geht zur Brauerei und Weizen zu den Bäckereien, bezahlt wird erst dort', () => {
@@ -137,23 +126,13 @@ describe('Biogasanlage', () => {
     expect(store.state.mail.some((m) => m.text.includes('5,0 t Gerste bei Brauerei Test abgeliefert'))).toBe(true);
   });
 
-  it('ohne ausgewählten Abnehmer bleibt die Ware im Lager', () => {
-    expect(store.setDeliverTargets('m3', ['nord', 'sued'])).toEqual({ ok: true });
+  it('bei 0 % bleibt die Ware im Lager', () => {
+    expect(store.setVerteilung('gerste', {})).toEqual({ ok: true });
     store.state.storage.gerste = 20;
     expect(store.startTransport('m3').ok).toBe(false);
     runDailyTick(store, store.state.day);
     expect(machine('m3').status).toBe('bereit');
     expect(store.state.storage.gerste).toBe(20);
-  });
-
-  it('Abbruch zählt nicht als Lieferung', () => {
-    store.state.storage.mais = 1.5;
-    store.startTransport('m3');
-    store.cancelJob('m3');
-    runUntil(() => machine('m3').status === 'bereit');
-    expect(machine('m3').lastDelivery).toEqual({});
-    store.startTransport('m3');
-    expect(machine('m3').job!.target).toBe('nord');
   });
 
   it('Auto-Lieferung fährt von selbst, sobald genug Mais im Lager liegt', () => {
@@ -189,6 +168,7 @@ describe('eigene Brauerei', () => {
     store.state.machines = store.state.machines.filter((m) => m.type !== 'laster'); // sonst holt er das Bier gleich ab
     const money = store.state.money;
     store.state.storage.gerste = 6;
+    expect(store.setVerteilung('gerste', { brau: 100 })).toEqual({ ok: true });
     runDailyTick(store, store.state.day); // die Automatik schickt den Traktor mit Anhänger los
     expect(machine('m3').job?.target).toBe('brau');
     runUntil(() => machine('m3').status === 'bereit' && store.state.storage.gerste === 0, 400000);
@@ -212,7 +192,7 @@ describe('eigene Brauerei', () => {
     expect(loadedOnTheWay).toBe(true); // danach beladen weiter zur Gaststätte
     expect(store.state.money - money).toBeCloseTo(20 * GOODS.bier.pricePerT, 6);
     expect(ledgerTotals(store.state).bier).toBeCloseTo(20 * GOODS.bier.pricePerT, 6);
-    expect(truck().lastDelivery.gaststaette).toBe('gast2'); // erste Fuhre gast1, zweite gast2
+    expect(store.state.gemeindeZuletzt.gaststaette).toBe('gast2'); // erste Fuhre gast1, zweite gast2
     expect(store.state.mail.some((m) => m.text.includes('10,0 t Bier bei Gaststätte Eins abgeliefert'))).toBe(true);
   });
 

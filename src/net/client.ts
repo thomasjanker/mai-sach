@@ -124,6 +124,7 @@ export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connect
       energie: sig(s.energie),
       storage: sig(s.storage) + sig(s.betriebe),
       seeds: sig(s.seeds),
+      verteilung: sig(s.verteilung) + sig(s.verteilungOffen),
       mail: `${s.nextMailId}/${store.unreadCount()}`,
       rivalFields: rivalFieldIds(),
     };
@@ -148,6 +149,7 @@ export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connect
     if (sig(s.energie) !== before.energie) store.emit('energy');
     if (sig(s.storage) + sig(s.betriebe) !== before.storage) store.emit('storage');
     if (sig(s.seeds) !== before.seeds) store.emit('seeds');
+    if (sig(s.verteilung) + sig(s.verteilungOffen) !== before.verteilung) store.emit('verteilung');
     if (`${s.nextMailId}/${store.unreadCount()}` !== before.mail) store.emit('mail');
     store.emit('money');
     store.emit('machines');

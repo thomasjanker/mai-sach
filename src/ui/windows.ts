@@ -18,6 +18,7 @@ import { append, button, el } from './dom';
 import { planYears } from '../core/plan';
 import { helpContent } from './help';
 import { usageView } from './usage';
+import { verteilungForm } from './verteilung';
 import { ACTION_LABEL, KIND_LABEL, betriebInfo, cargoText, fuelText, machineLabel, machineStatus, stageLabel } from './labels';
 
 export interface WindowContent {
@@ -25,7 +26,7 @@ export interface WindowContent {
   body: HTMLElement;
   dispose?: () => void;
 }
-export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'auswertung' | 'post' | 'einstellungen' | 'anleitung' | 'strom' | 'kraftwerke';
+export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'auswertung' | 'post' | 'einstellungen' | 'anleitung' | 'strom' | 'kraftwerke' | 'verteilung';
 
 export interface Ctx {
   store: GameStore;
@@ -313,9 +314,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
   let shownIds = '';
   const fuelLine = (m: (typeof store.state.machines)[number]): string => {
     const cargo = stockTotal(m.cargo) > 0 ? ` · Ladung: ${cargoText(m.cargo)}` : '';
-    const targets = BUYER_KINDS.filter((k) => BUYERS[k].goods.some((g) => MACHINES[m.type].hauls?.includes(g))).map((k) => ({ k, n: store.map.abnehmer.filter((b) => b.kind === k && m.deliverTo.includes(b.id)).length }))
-      .filter((t) => t.n > 0).map((t) => `${t.n} ${t.n === 1 ? BUYERS[t.k].name : BUYERS[t.k].plural}`).join(', ');
-    return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ` · liefert automatisch an ${targets}` : ''}`;
+    return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ' · liefert nach deiner Verteilung' : ''}`;
   };
   const statusEls = new Map<string, HTMLElement>();
   const fuelEls = new Map<string, HTMLElement>();
@@ -516,10 +515,29 @@ export function storageWindow(ctx: Ctx): WindowContent {
     betriebe,
     ...BUYER_KINDS.flatMap(buyerSection),
     el('p', { class: 'muted' }, trailers
-      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie von selbst zu den Abnehmern, die du im Auswahlfeld des Traktors angekreuzt hast: eigene Betriebe zuerst, sonst je Art abwechselnd.`
+      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie nach deiner Verteilung zu den Abnehmern.`
       : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'));
   refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
+}
+
+// ---------------- Verteilung ----------------
+/** Je Ware festlegen, welcher Anteil wohin geliefert wird. */
+export function verteilungWindow(ctx: Ctx): WindowContent {
+  const { store } = ctx;
+  const body = el('div');
+  /** Nur neu zeichnen, wenn sich Besitz oder Einstellung ändern: sonst gingen Eingaben verloren. */
+  const sig = (): string => JSON.stringify([store.state.verteilung, Object.keys(store.state.betriebe), store.world.rivals().map((r) => [r.name, r.betriebe.map((b) => b.id)])]);
+  let shown = '';
+  const render = () => {
+    shown = sig();
+    body.replaceChildren(
+      el('p', { class: 'muted' }, 'Je Ware: welcher Anteil wohin geht. Die Einstellung gilt für alle deine Fahrzeuge und ab der nächsten Abfahrt. Nimmt ein Ziel gerade nichts an, geht die Ladung an die anderen.'),
+      verteilungForm(store, GOOD_IDS, () => { ctx.api.playSfx('confirm'); render(); }));
+  };
+  const onChange = () => { if (sig() !== shown) render(); };
+  render();
+  return { title: 'Verteilung', body, dispose: subs(store, [['verteilung', onChange], ['rivals', onChange]]) };
 }
 
 // ---------------- Statistik ----------------

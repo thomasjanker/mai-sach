@@ -13,7 +13,7 @@ import { ACTION_OPS, type ActionOp, type LobbyMsg, type LobbyPlayer, type Rankin
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
-export interface SavedWorld { version: 4; phase: Phase; day: number; dayFrac: number; nextPlayerId: number; players: SavedPlayer[] }
+export interface SavedWorld { version: 5; phase: Phase; day: number; dayFrac: number; nextPlayerId: number; players: SavedPlayer[] }
 
 export interface Player {
   id: string;
@@ -51,7 +51,7 @@ export class World {
   /** Welt aus dem Speicherstand; die Ausfallzeit des Servers zählt nicht als Abwesenheit. */
   static load(map: MapData, data: SavedWorld | null, opts: WorldOptions): World {
     const w = new World(map, opts);
-    if (data?.version !== 4) return w; // ältere Speicherstände werden verworfen
+    if (data?.version !== 5) return w; // ältere Speicherstände werden verworfen
     w.phase = data.phase;
     w.day = data.day;
     w.dayFrac = data.dayFrac;
@@ -70,7 +70,7 @@ export class World {
 
   serialize(): SavedWorld {
     return {
-      version: 4,
+      version: 5,
       phase: this.phase,
       day: this.day,
       dayFrac: this.dayFrac,
@@ -244,6 +244,9 @@ export class World {
         return { ok: true, paid, owner: owner.name };
       },
       kraftwerkOwner: (kid) => find((p) => p.state.energie.plants.includes(kid)),
+      betriebGekauft: (aid) => {
+        for (const p of this.players) if (p.id !== id) p.state.verteilungOffen.push(aid);
+      },
     };
   }
 

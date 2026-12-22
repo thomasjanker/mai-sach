@@ -5,6 +5,7 @@ import {
 import { dispatchMachine } from './auto';
 import { available, processDelivery, productSource } from './betriebe';
 import { runDailyTick } from './daily';
+import { bookTrip, nextTarget } from './verteilung';
 import { checkAction, harvestTonnes, revenueFor, yieldFactor } from './fields';
 import { formatEuro } from './format';
 import { getLanes } from './lanes';
@@ -23,11 +24,11 @@ export function parkPosition(hof: { x: number; y: number }, slot: number): [numb
 }
 
 /** Neue Maschine, vollgetankt und leer, auf ihrem Parkplatz am Hof. */
-export function createMachine(type: MachineTypeId, id: string, slot: number, hof: { x: number; y: number }, abnehmer: Abnehmer[]): MachineState {
+export function createMachine(type: MachineTypeId, id: string, slot: number, hof: { x: number; y: number }): MachineState {
   const [x, y] = parkPosition(hof, slot);
   return {
     id, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot, usage: emptyUsage(),
-    cargo: emptyStock(), cargoFrom: null, deliverTo: abnehmer.map((b) => b.id), lastDelivery: {}, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
+    cargo: emptyStock(), cargoFrom: null, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
   };
 }
 
@@ -150,7 +151,7 @@ export function chooseGood(store: GameStore, m: MachineState, minT: number): Goo
   let most = 0;
   for (const g of MACHINES[m.type].hauls ?? []) {
     const have = available(store, g);
-    if (have < minT || have <= most || !store.nextDeliveryTarget(m, g)) continue;
+    if (have < minT || have <= most || !nextTarget(store, g, Math.min(MACHINES[m.type].loadT ?? 0, have))) continue;
     best = g;
     most = have;
   }
@@ -158,7 +159,7 @@ export function chooseGood(store: GameStore, m: MachineState, minT: number): Goo
 }
 
 /**
- * Ware zum nächsten Abnehmer fahren.
+ * Ware nach der Verteilung des Spielers zum nächsten Abnehmer fahren.
  * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Laster fährt erst dorthin und lädt, dann weiter zum Abnehmer.
  */
 export function startTransport(store: GameStore, machineId: string): Result {
@@ -169,8 +170,10 @@ export function startTransport(store: GameStore, machineId: string): Result {
   if (!spec.actions.includes('transport')) return { ok: false, reason: 'Diese Maschine kann nichts transportieren' };
   if (m.status !== 'bereit') return { ok: false, reason: 'Maschine ist unterwegs' };
   const good = chooseGood(store, m, 0.05);
-  if (!good) return { ok: false, reason: 'Nichts im Lager, das ein ausgewählter Abnehmer abnimmt' };
-  const target = store.nextDeliveryTarget(m, good)!;
+  if (!good) return { ok: false, reason: 'Nichts im Lager, das laut Verteilung gerade jemand abnimmt' };
+  const load = Math.min(spec.loadT ?? 0, available(store, good));
+  const ziel = nextTarget(store, good, load)!;
+  const target = ziel.b;
   const source = isProduct(good) ? productSource(store, good) : null;
   const first = source ?? target;
   const g = store.graph;
@@ -179,7 +182,7 @@ export function startTransport(store: GameStore, machineId: string): Result {
   if (!road) return { ok: false, reason: `Kein Weg zu ${first.label} gefunden` };
   if (source && !g.findPath(source.node, target.node)) return { ok: false, reason: `Kein Weg von ${source.label} zu ${target.label} gefunden` };
   const stock = source ? st.betriebe[source.id]!.stock : null;
-  const load = Math.min(spec.loadT ?? 0, stock ? stock[good]! : st.storage[good]);
+  bookTrip(store, good, ziel, load);
   if (stock) stock[good]! -= load;
   else st.storage[good] -= load;
   m.cargo = source ? emptyStock() : { ...emptyStock(), [good]: load }; // aus dem Betrieb erst nach dem Abholen
@@ -215,7 +218,6 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
   const t = m.cargo[good];
   const name = MACHINES[m.type].name;
   const tText = `${de1(t)} t ${GOODS[good].name}`;
-  m.lastDelivery[target.kind] = target.id;
   let text: string;
   let delivered = true;
   const pay = (revenue: number): void => {

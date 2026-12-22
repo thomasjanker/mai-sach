@@ -6,6 +6,7 @@ import { createNewGame } from './newGame';
 import { Simulation } from './sim';
 import { GameStore } from './store';
 import { makeTestMap } from './testMap';
+import { bookTrip, nextTarget } from './verteilung';
 
 let store: GameStore;
 let sim: Simulation;
@@ -26,13 +27,12 @@ function runUntil(cond: () => boolean, maxSteps = 40000) {
   expect(cond()).toBe(true);
 }
 
-/** Eigene Bäckerei samt Laster, der nur gast1 beliefert. */
+/** Eigene Bäckerei samt Laster. */
 const bakeryWithTruck = () => {
   own('back1');
   store.state.money = 1e6;
   expect(store.buyMachine('laster')).toEqual({ ok: true });
   const truck = store.state.machines.find((m) => m.type === 'laster')!;
-  store.setDeliverTargets(truck.id, ['gast1']);
   store.state.betriebe['back1']!.stock.brot = 13;
   return truck;
 };
@@ -41,7 +41,7 @@ describe('eigene Betriebe', () => {
   it('Weizen in die eigene Bäckerei: kein Erlös, keine Stromkosten, Brot entsteht', () => {
     own('back1');
     store.state.storage.weizen = 10;
-    store.setDeliverTargets('m3', ['back1']);
+    expect(store.setVerteilung('weizen', { back1: 100 })).toEqual({ ok: true });
     const money = store.state.money;
     expect(store.startTransport('m3')).toEqual({ ok: true });
     runUntil(() => machine('m3').status === 'bereit');
@@ -64,7 +64,7 @@ describe('eigene Betriebe', () => {
     store.startTransport(truck.id);
     runUntil(() => !truck.job!.pickup);
     expect(truck.cargo.brot).toBe(10);
-    truck.deliverTo = []; // sonst holt die Automatik die Ladung gleich wieder
+    store.setVerteilung('brot', {}); // sonst holt die Automatik die Ladung gleich wieder
     expect(store.cancelJob(truck.id).ok).toBe(true);
     runUntil(() => truck.status === 'bereit');
     expect(store.state.betriebe['back1']!.stock.brot).toBeCloseTo(13, 6);
@@ -82,39 +82,6 @@ describe('eigene Betriebe', () => {
     expect(ledgerTotals(store.state).gaeste).toBeCloseTo(0.1 * 600, 6);
   });
 
-  it('eine volle Gaststätte wird nicht mehr beliefert', () => {
-    own('gast1');
-    store.state.betriebe['gast1']!.stock.brot = 10;
-    store.setDeliverTargets('m3', ['gast1', 'gast2']);
-    expect(store.nextDeliveryTarget(machine('m3'), 'brot')!.id).toBe('gast2');
-    store.setDeliverTargets('m3', ['gast1']);
-    expect(store.nextDeliveryTarget(machine('m3'), 'brot')).toBeNull();
-    expect(store.nextDeliveryTarget(machine('m3'), 'bier')!.id).toBe('gast1');
-  });
-
-  it('der Laster beliefert die eigene Gaststätte zuerst, solange dort Platz ist', () => {
-    own('gast2');
-    store.setDeliverTargets('m3', ['gast1', 'gast2']);
-    const next = () => store.nextDeliveryTarget(machine('m3'), 'brot')!.id;
-    expect(next()).toBe('gast2');
-    machine('m3').lastDelivery.gaststaette = 'gast2';
-    expect(next()).toBe('gast2');
-    store.state.betriebe['gast2']!.stock.brot = 10;
-    expect(next()).toBe('gast1');
-    store.setDeliverTargets('m3', ['gast1']); // abgewählt bleibt abgewählt
-    store.state.betriebe['gast2']!.stock.brot = 0;
-    expect(next()).toBe('gast1');
-  });
-
-  it('Weizen geht nur noch an die eigene Bäckerei, solange sie ausgewählt ist', () => {
-    own('back2');
-    store.setDeliverTargets('m3', ['back1', 'back2']);
-    machine('m3').lastDelivery.baeckerei = 'back2';
-    expect(store.nextDeliveryTarget(machine('m3'), 'weizen')!.id).toBe('back2');
-    store.setDeliverTargets('m3', ['back1']);
-    expect(store.nextDeliveryTarget(machine('m3'), 'weizen')!.id).toBe('back1');
-  });
-
   it.each(['back1', 'brau'])('zum Kauf von %s gehört ein Laster', (id) => {
     store.state.money = 1e6;
     expect(store.buyBetrieb(id)).toEqual({ ok: true });
@@ -124,7 +91,7 @@ describe('eigene Betriebe', () => {
   it('eigene Biogasanlage: das Gas geht ins Gasnetz und wird sofort bezahlt', () => {
     own('nord');
     store.state.storage.mais = 10;
-    store.setDeliverTargets('m3', ['nord']);
+    store.setVerteilung('mais', { nord: 100 });
     const money = store.state.money;
     store.startTransport('m3');
     runUntil(() => machine('m3').status === 'bereit');
@@ -132,6 +99,66 @@ describe('eigene Betriebe', () => {
     expect(ledgerTotals(store.state).biogas).toBeCloseTo(3000, 6);
     expect(ledgerTotals(store.state).mais).toBe(0);
     expect(store.state.mail[0]!.text).toContain('10.000 kWh Biogas ins Gasnetz eingespeist');
+  });
+});
+
+describe('Verteilung', () => {
+  /** So viele Fahrten nacheinander planen; liefert die Ziele. */
+  const trips = (good: 'weizen' | 'brot', n: number, tonnes = 12): string[] =>
+    Array.from({ length: n }, () => {
+      const z = nextTarget(store, good, tonnes)!;
+      bookTrip(store, good, z, tonnes);
+      return z.b.id;
+    });
+
+  it('Anteile werden über die Fahrten eingehalten; „Gemeinde“ geht reihum an die unverkauften Betriebe', () => {
+    own('back1');
+    store.setVerteilung('weizen', { back1: 70, gemeinde: 30 });
+    const t = trips('weizen', 20);
+    expect(t.filter((id) => id === 'back1')).toHaveLength(14);
+    expect(t.filter((id) => id === 'back2')).toHaveLength(6);
+  });
+
+  it('ein Kauf ändert die Verteilung nicht: der neue Betrieb steht auf 0 %', () => {
+    store.state.money = 1e6;
+    expect(store.buyBetrieb('back1')).toEqual({ ok: true });
+    expect(store.state.verteilung).toEqual({});
+    expect(store.state.verteilungOffen).toEqual(['back1']);
+    expect(trips('weizen', 3)).toEqual(['back2', 'back2', 'back2']);
+    store.verteilungGesehen(['back1']);
+    expect(store.state.verteilungOffen).toEqual([]);
+  });
+
+  it('nimmt ein Ziel nichts an, geht alles an die anderen, ohne dass es danach nachholt', () => {
+    own('gast1');
+    store.setVerteilung('brot', { gast1: 50, gemeinde: 50 });
+    store.state.betriebe['gast1']!.stock.brot = 10; // voll
+    expect(trips('brot', 6, 10)).toEqual(['gast2', 'gast2', 'gast2', 'gast2', 'gast2', 'gast2']);
+    store.state.betriebe['gast1']!.stock.brot = 0;
+    expect(trips('brot', 4, 10)).toEqual(['gast1', 'gast2', 'gast1', 'gast2']);
+  });
+
+  it('nimmt keines an, bleibt die Ware liegen', () => {
+    own('gast1');
+    store.setVerteilung('brot', { gast1: 100 });
+    store.state.betriebe['gast1']!.stock.brot = 10;
+    expect(nextTarget(store, 'brot', 10)).toBeNull();
+  });
+
+  it('ein Anteil an einem wieder freien Betrieb zählt zur Gemeinde', () => {
+    own('back1');
+    store.setVerteilung('weizen', { back1: 100 });
+    delete store.state.betriebe['back1'];
+    expect(trips('weizen', 2)).toEqual(['back1', 'back2']); // beide unverkauft, reihum
+  });
+
+  it('nur ganze Prozente, zusammen 100 oder nichts, und nur passende Ziele', () => {
+    expect(store.setVerteilung('weizen', { gemeinde: 90 }).ok).toBe(false);
+    expect(store.setVerteilung('weizen', { gemeinde: 99.5, back1: 0.5 }).ok).toBe(false);
+    expect(store.setVerteilung('weizen', { gemeinde: 150, back1: -50 }).ok).toBe(false);
+    expect(store.setVerteilung('weizen', { nord: 100 }).ok).toBe(false);
+    expect(store.setVerteilung('weizen', { gemeinde: 100, back1: 0 })).toEqual({ ok: true });
+    expect(store.state.verteilung.weizen).toEqual({ gemeinde: 100 });
   });
 });
 
@@ -144,12 +171,12 @@ describe('Gras', () => {
     store.state.fields['g1'] = { ...newFieldState(150), lastCut: 0 };
     expect(store.buyMachine('traktor_maehwerk_klein')).toEqual({ ok: true });
     const mower = store.state.machines.find((m) => m.type === 'traktor_maehwerk_klein')!;
-    machine('m3').deliverTo = []; // erst mähen, dann liefern
+    store.setVerteilung('gras', {}); // erst mähen, dann liefern
     expect(store.assignJob(mower.id, 'g1', null)).toEqual({ ok: true });
     runUntil(() => mower.status === 'bereit');
     expect(store.state.storage.gras).toBe(2.5);
     expect(store.state.totalRevenue).toBe(0);
-    store.setDeliverTargets('m3', ['sued']);
+    store.setVerteilung('gras', { gemeinde: 100 });
     expect(store.startTransport('m3')).toEqual({ ok: true });
     const money = store.state.money;
     runUntil(() => machine('m3').status === 'bereit');

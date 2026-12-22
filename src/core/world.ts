@@ -41,6 +41,8 @@ export interface WorldLink {
   /** Lieferung an den Betrieb eines Mitspielers: er zahlt den Festpreis und verarbeitet die Ware. null = gehört keinem Mitspieler. Nur auf dem Server wirksam. */
   deliver(abnehmerId: string, good: GoodId, tonnes: number): DeliveryOutcome | null;
   kraftwerkOwner(id: string): Rival | null;
+  /** Ein Betrieb wurde gekauft: Die Mitspieler bekommen ihre Verteilung gezeigt. Nur auf dem Server wirksam. */
+  betriebGekauft(abnehmerId: string): void;
 }
 
 export const NO_RIVALS: WorldLink = {
@@ -48,6 +50,7 @@ export const NO_RIVALS: WorldLink = {
   fieldOwner: () => null,
   betriebOwner: () => null,
   deliver: () => null,
+  betriebGekauft: () => {},
   kraftwerkOwner: () => null,
 };
 
@@ -74,5 +77,6 @@ export class RivalIndex implements WorldLink {
   betriebOwner(abnehmerId: string): Rival | null { return this.byBetrieb.get(abnehmerId) ?? null; }
   // Der Client rechnet keine Simulation: Lieferungen laufen nur auf dem Server.
   deliver(): null { return null; }
+  betriebGekauft(): void {}
   kraftwerkOwner(id: string): Rival | null { return this.byPlant.get(id) ?? null; }
 }

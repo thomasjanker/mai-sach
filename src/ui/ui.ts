@@ -1,8 +1,8 @@
 import {
-  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
+  BETRIEB_PRICE, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
   RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, type ActionId, type CropId,
 } from '../config/balance';
-import { deliveryAccepted, ownsVerarbeiter } from '../core/betriebe';
+import { ownsVerarbeiter } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
@@ -22,8 +22,10 @@ import { planPie } from './pie';
 import { usageMini, usageView } from './usage';
 import {
   auswertungWindow, fieldOverviewWindow, fleetWindow, helpWindow, kraftwerkeWindow, stromWindow, machineShopWindow, statsWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
-  type Ctx, type WindowContent, type WindowId,
+  verteilungWindow, type Ctx, type WindowContent, type WindowId,
 } from './windows';
+import { verteilungForm } from './verteilung';
+import { isOwned } from '../core/verteilung';
 
 export function createUI(store: GameStore, api: GameApi, root: HTMLElement, session: { name: string; leave(): void; endAll(): void }): void {
   root.replaceChildren();
@@ -45,7 +47,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const was = win?.id;
     closeWindow();
     if (was === id) return;
-    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, statistik: statsWindow, auswertung: auswertungWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow, strom: stromWindow, kraftwerke: kraftwerkeWindow }[id](ctx);
+    const content = { saatgut: seedWindow, maschinen: machineShopWindow, fuhrpark: fleetWindow, lager: storageWindow, felder: fieldOverviewWindow, rathaus: townHallWindow, statistik: statsWindow, auswertung: auswertungWindow, post: mailWindow, einstellungen: settingsWindow, anleitung: helpWindow, strom: stromWindow, kraftwerke: kraftwerkeWindow, verteilung: verteilungWindow }[id](ctx);
     const w = el('div', { class: 'window' },
       el('div', { class: 'head' }, el('h2', {}, content.title), button('✕', () => closeWindow())),
       el('div', { class: 'body' }, content.body));
@@ -153,6 +155,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         button('Felder', () => openWindow('felder')),
         button('Fuhrpark', () => openWindow('fuhrpark')),
         button('Rathaus', () => openWindow('rathaus')),
+        button('Verteilung', () => openWindow('verteilung')),
       ],
     },
     energie: { title: 'Energieverwaltung', items: [powerBtn, button('Kraftwerke', () => openWindow('kraftwerke'))] },
@@ -445,29 +448,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         ? `${spec.name} liefert ${hauls.map((g) => GOODS[g].name).join(', ').replace(/, ([^,]*)$/, ' und $1')} von selbst.`
         : 'Klicke auf eines deiner Felder, um die Maschine dem Feld dauerhaft zuzuordnen.'));
       if (hauler) {
-        sel.appendChild(el('div', { class: 'targets' },
-          el('div', { class: 'muted' }, 'Beliefert (eigene Betriebe zuerst, sonst je Art abwechselnd):'),
-          ...BUYER_KINDS.filter((kind) => BUYERS[kind].goods.some((g) => hauls.includes(g))).flatMap((kind) => {
-            const carried = BUYERS[kind].goods.filter((g) => hauls.includes(g));
-            return [
-              el('div', { class: 'muted kind' }, `${BUYERS[kind].plural} (${carried.map((g) => GOODS[g].name).join(', ')})`),
-              ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) => {
-                const holder = store.world.betriebOwner(b.id);
-                const owner = store.state.betriebe[b.id] ? ' (deine)' : holder ? ` (${holder.name})` : '';
-                const refused = carried.every((g) => !deliveryAccepted(store, b, g, spec.loadT ?? 0)) ? ' – nimmt nichts an' : '';
-                return el('label', { class: 'setting' },
-                  el('input', {
-                    type: 'checkbox', checked: m.deliverTo.includes(b.id),
-                    onchange: (e: Event) => {
-                      const on = (e.target as HTMLInputElement).checked;
-                      const r = store.setDeliverTargets(m.id, on ? [...m.deliverTo, b.id] : m.deliverTo.filter((x) => x !== b.id));
-                      api.playSfx(r.ok ? 'confirm' : 'error');
-                      renderSelection();
-                    },
-                  }), b.label + owner + refused);
-              }),
-            ];
-          })));
+        sel.append(el('div', { class: 'muted' }, 'Wohin er liefert, bestimmt deine Verteilung.'),
+          el('div', { class: 'buttons' }, button('Verteilung', () => openWindow('verteilung'))));
       }
       const btns = el('div', { class: 'buttons' });
       if (m.status === 'anfahrt' || m.status === 'arbeit')
@@ -523,9 +505,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         sel.appendChild(msg);
       }
       sel.appendChild(el('div', { class: 'muted' }, b.kind !== 'gaststaette'
-        ? `Traktoren mit Anhänger bringen ${BUYERS[b.kind].goods.map((g) => GOODS[g].name).join(' und ')} aus dem Lager von selbst hierher, wenn du ${b.label} im Auswahlfeld des Traktors als Ziel wählst.`
+        ? `Traktoren mit Anhänger bringen ${BUYERS[b.kind].goods.map((g) => GOODS[g].name).join(' und ')} aus dem Lager hierher, so viel wie deine Verteilung vorsieht.`
         : ownsVerarbeiter(store.state, store.map)
-          ? 'Der Laster bringt Brot und Bier aus deinen Betrieben hierher, wenn du die Gaststätte im Auswahlfeld des Lasters als Ziel wählst.'
+          ? 'Der Laster bringt Brot und Bier aus deinen Betrieben hierher, so viel wie deine Verteilung vorsieht.'
           : 'Brot und Bier gibt es erst mit einer eigenen Bäckerei oder Brauerei.'));
     } else if (s.type === 'kraftwerk') {
       const k = store.kraftwerkById(s.id);
@@ -713,9 +695,41 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     renderSelection();
   });
 
+  // ---------- Popup: neu gekaufte Betriebe ----------
+  let dialog: { el: HTMLElement; ids: string[] } | null = null;
+  function closeDialog(): boolean {
+    if (!dialog) return false;
+    const { el: node, ids } = dialog;
+    node.remove();
+    dialog = null;
+    store.verteilungGesehen(ids); // meldet 'verteilung': ein weiterer Kauf öffnet sich gleich danach
+    return true;
+  }
+  const showDialog = () => {
+    const ids = [...store.state.verteilungOffen];
+    if (dialog || !ids.length) return;
+    const bought = ids.filter((id) => isOwned(store, id)).map((id) => store.abnehmerById(id)!);
+    if (!bought.length) { store.verteilungGesehen(ids); return; } // schon wieder frei
+    const goods = [...new Set(bought.flatMap((b) => BUYERS[b.kind].goods))];
+    const node = el('div', { class: 'dialog-back' }, el('div', { class: 'panel dialog' },
+      el('h2', {}, 'Verteilung anpassen'),
+      ...bought.map((b) => {
+        const holder = store.world.betriebOwner(b.id);
+        return el('p', {}, holder ? `${holder.name} hat ${b.label} gekauft.` : `${b.label} gehört jetzt dir.`);
+      }),
+      el('div', { class: 'muted' }, 'Ein neu gekaufter Betrieb steht auf 0 %, bis du ihn einstellst.'),
+      verteilungForm(store, goods, () => closeDialog(), [button('Nicht ändern', () => closeDialog())])));
+    dialog = { el: node, ids };
+    root.appendChild(node);
+    api.playSfx('select');
+  };
+  store.on('verteilung', showDialog);
+  showDialog();
+
   // ---------- Esc ----------
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (closeDialog()) return;
     if (closePopup()) return;
     if (closeWindow()) return;
     if (store.selection) { store.select(null); return; }

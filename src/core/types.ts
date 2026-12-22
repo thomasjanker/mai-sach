@@ -70,8 +70,6 @@ export interface MachineState {
   usage: Usage; // Auslastung der letzten Tage
   cargo: Stock; // Ladung des Anhängers in t (eine Sorte)
   cargoFrom: string | null; // eigener Betrieb, aus dem die geladene Ware stammt
-  deliverTo: string[]; // Abnehmer, die dieser Transporter beliefert; je Art abwechselnd
-  lastDelivery: Partial<Record<BuyerKind, string>>; // je Art der zuletzt belieferte Abnehmer
   fuel: number; // Liter im Tank
   tankStop: TankStop | null;
   tankLeft: number; // verbleibende Tankzeit in Sekunden
@@ -119,6 +117,11 @@ export interface GameState {
   seeds: Record<CropId, number>;
   storage: Stock; // Lager am Hof in t: nur Ernten; Brot und Bier lagern in den Betrieben
   betriebe: Record<string, BetriebState>; // eigene Betriebe (Schlüssel: Abnehmer)
+  /** Je Ware: Prozent je Ziel (gekaufter Betrieb oder „gemeinde“); nicht eingestellt = alles an die Gemeinde. */
+  verteilung: Partial<Record<GoodId, Record<string, number>>>;
+  guthaben: Partial<Record<GoodId, Record<string, number>>>; // je Ziel noch zustehende Tonnen (negativ: Vorsprung)
+  gemeindeZuletzt: Partial<Record<BuyerKind, string>>; // je Art der zuletzt belieferte unverkaufte Abnehmer
+  verteilungOffen: string[]; // neu gekaufte Betriebe, zu denen die Verteilung noch nicht gezeigt wurde
   energie: EnergieState;
   fields: Record<string, FieldState>; // jemals gepachtete Felder
   machines: MachineState[];

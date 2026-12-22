@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BETRIEB_PRICE, MP, START_DAY } from '../src/config/balance';
 import { ledgerTotals } from '../src/core/ledger';
+import { nextTarget } from '../src/core/verteilung';
 import type { MapData } from '../src/core/mapTypes';
 import { makeTestMap } from '../src/core/testMap';
 import { World } from './world';
@@ -264,12 +265,12 @@ describe('Geschäfte zwischen Mitspielern', () => {
   it('Weizen in die Bäckerei der Mitspielerin: sie bezahlt und bekommt das Brot', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
-    a.state.machines.find((m) => m.type === 'laster')!.deliverTo = []; // das Brot bleibt zum Nachzählen liegen
+    w.act(a.id, 2, 'setVerteilung', ['brot', {}]); // das Brot bleibt zum Nachzählen liegen
     start(w);
     const annaBefore = a.state.money;
     const berndBefore = b.state.money;
     b.state.storage.weizen = 6;
-    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1']]);
+    w.act(b.id, 1, 'setVerteilung', ['weizen', { back1: 100 }]);
     expect(w.act(b.id, 2, 'startTransport', ['m3'])).toEqual({ ok: true });
     driveHome(w, b);
     expect(b.state.money - berndBefore).toBeCloseTo(1560, 6);
@@ -280,12 +281,27 @@ describe('Geschäfte zwischen Mitspielern', () => {
     expect(a.state.mail[0]!.text).toMatch(/^Bernd hat 6,0 t Weizen an deine Bäckerei Eins geliefert/);
   });
 
+  it('ein Kauf wird allen Mitspielern zur Verteilung vorgelegt, ohne sie zu ändern', () => {
+    const { w, a, b } = two();
+    w.act(a.id, 1, 'buyBetrieb', ['brau']);
+    expect(a.state.verteilungOffen).toEqual(['brau']);
+    expect(b.state.verteilungOffen).toEqual(['brau']);
+    expect(b.state.verteilung).toEqual({});
+    // Ohne Brauerei in Gemeindehand bleibt die Gerste liegen, bis Bernd sie zuteilt
+    expect(nextTarget(b.store, 'gerste', 6)).toBeNull();
+    w.act(b.id, 1, 'verteilungGesehen', [['brau']]);
+    w.act(b.id, 2, 'setVerteilung', ['gerste', { brau: 100 }]);
+    expect(b.state.verteilungOffen).toEqual([]);
+    expect(nextTarget(b.store, 'gerste', 6)!.b.id).toBe('brau');
+    expect(a.state.verteilungOffen).toEqual(['brau']);
+  });
+
   it('wer die Ladung nicht bezahlen kann, wird nicht beliefert', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
     b.state.storage.weizen = 6; // kostet 1.560 €
-    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1', 'back2']]);
-    const next = () => b.store.nextDeliveryTarget(b.state.machines.find((m) => m.id === 'm3')!, 'weizen')!.id;
+    w.act(b.id, 1, 'setVerteilung', ['weizen', { back1: 50, gemeinde: 50 }]);
+    const next = () => nextTarget(b.store, 'weizen', 6)!.b.id;
     a.state.money = 1559;
     expect(next()).toBe('back2');
     a.state.money = 1560;
@@ -296,7 +312,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
     start(w);
-    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1']]);
+    w.act(b.id, 1, 'setVerteilung', ['weizen', { back1: 100 }]);
     b.state.storage.weizen = 1.5; // 390 €; zu wenig für die Automatik
     expect(w.act(b.id, 2, 'startTransport', ['m3'])).toEqual({ ok: true });
     a.state.money = 100;
@@ -315,8 +331,8 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
     w.act(a.id, 2, 'setBetriebOpen', ['back1', false]);
-    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1', 'back2']]);
-    expect(b.store.nextDeliveryTarget(b.state.machines.find((m) => m.id === 'm3')!, 'weizen')!.id).toBe('back2');
+    w.act(b.id, 1, 'setVerteilung', ['weizen', { back1: 50, gemeinde: 50 }]);
+    expect(nextTarget(b.store, 'weizen', 6)!.b.id).toBe('back2');
   });
 
   it('während der Fahrt abgeschaltet: die Ladung kommt zurück, niemand zahlt', () => {
@@ -326,7 +342,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const annaBefore = a.state.money;
     const berndBefore = b.state.money;
     b.state.storage.weizen = 1.5; // zu wenig für die Automatik
-    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1']]);
+    w.act(b.id, 1, 'setVerteilung', ['weizen', { back1: 100 }]);
     w.act(b.id, 2, 'startTransport', ['m3']);
     w.act(a.id, 2, 'setBetriebOpen', ['back1', false]);
     driveHome(w, b);
@@ -342,7 +358,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
     start(w);
     const annaBefore = a.state.money;
     b.state.storage.mais = 10;
-    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['nord']]);
+    w.act(b.id, 1, 'setVerteilung', ['mais', { nord: 100 }]);
     w.act(b.id, 2, 'startTransport', ['m3']);
     driveHome(w, b);
     expect(a.state.money - annaBefore).toBeCloseTo(10 * 1000 * 0.3 - 10 * 200, 6);

@@ -21,7 +21,8 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 - **Säen und ernten:** Saatgut kaufen, zur Aussaatzeit säen, bis zur Erntereife warten und rechtzeitig ernten. Überreife Frucht bringt weniger Ertrag. Wiesen werden gemäht, Wald wird abgeholzt.
 - **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
 - **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für Äcker legst du in einem Kuchendiagramm nach Monaten fest, was gesät wird (Fruchtwechsel). Ein geplanter Monat belegt das Feld gleich bis zur Ernte. Optional gilt der Plan über drei Jahre (Fruchtfolge), jedes Jahr mit eigenem Anbau, reihum wiederholt.
-- **Lager und Abnehmer:** Mais, Gras, Gerste und Weizen bringen beim Ernten und Mähen kein Geld, sie kommen ins Lager am Hof. Bezahlt wird erst beim Abnehmer, zu festen Preisen je Tonne: Mais (200 €) und Gras (150 €) an einer Biogasanlage, Gerste (240 €) in der Brauerei Maisach, Weizen (260 €) in einer Bäckerei. Raps (450 € je t) und Holz (60 € je fm) werden gleich beim Ernten verkauft. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Welche Abnehmer er beliefert, stellst du ein: Eigene Betriebe gehen vor, sonst fährt er bei mehreren einer Art abwechselnd.
+- **Lager und Abnehmer:** Mais, Gras, Gerste und Weizen bringen beim Ernten und Mähen kein Geld, sie kommen ins Lager am Hof. Bezahlt wird erst beim Abnehmer, zu festen Preisen je Tonne: Mais (200 €) und Gras (150 €) an einer Biogasanlage, Gerste (240 €) in der Brauerei Maisach, Weizen (260 €) in einer Bäckerei. Raps (450 € je t) und Holz (60 € je fm) werden gleich beim Ernten verkauft. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Wohin er liefert, bestimmt deine Verteilung.
+- **Verteilung:** Je Ware legst du in Prozent fest, wohin sie geht: je gekauftem Betrieb (eigene und fremde) eine Zeile und eine für die Gemeinde (alle unverkauften, reihum). Sie gilt für alle deine Fahrzeuge und wird nie automatisch geändert; nach jedem Kauf, auch durch Mitspieler, öffnet sie sich zum Anpassen. Nimmt ein Ziel nichts an, geht die Ladung an die anderen.
 - **Eigene Betriebe:** Biogasanlagen (40.000 €), Bäckereien (150.000 €, Laster inklusive), die Brauerei (250.000 €, Laster inklusive) und Gaststätten (40.000 €) lassen sich kaufen, im Rathaus unter „Betriebe“ oder auf der Karte. Im eigenen Betrieb bringt die Lieferung kein Geld, sondern wird verarbeitet; Geld gibt es erst, wenn das Produkt verkauft ist. Gehört ein Betrieb einem Mitspieler, bezahlt er deine Lieferung; die Annahme kann er abschalten, und reicht sein Guthaben nicht, nimmt der Betrieb nichts an. An Betrieben ohne Besitzer zahlt die Gemeinde.
 
   | Kette | Verarbeitung | Verkauf |
@@ -30,7 +31,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
   | Weizen → Bäckerei → Gaststätte | 1 t Weizen → 1,3 t Brot | Gaststätte 400 €/t, Gäste der eigenen 800 €/t (bis 0,08 t je Tag) |
   | Gerste → Brauerei → Gaststätte | 1 t Gerste → 3 t Bier | Gaststätte 300 €/t, Gäste der eigenen 600 €/t (bis 0,1 t je Tag) |
 
-  Brot und Bier holt der Laster von selbst im eigenen Betrieb ab und bringt sie zu den Gaststätten, eigene zuerst, solange dort Platz ist.
+  Brot und Bier holt der Laster von selbst im eigenen Betrieb ab und bringt sie zu den Gaststätten.
 - **Menüs:** Links oben liegen Symbole für Bauernhofverwaltung, Energieverwaltung, Statistik, Auswertung und Postfach, unten links eines für die kleine Karte. Bauernhof-, Energie- und Kartenmenü klappen erst beim Klick auf.
 - **Energie:** Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, Solar liefert im Sommer, Wind im Winter; zum Start gehört dir keines. Ihr Strom wird jeden Tag an den Netzbetreiber verkauft (30 ct je kWh). Bäckereien, Brauerei und Biogasanlagen brauchen keinen Strom.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt die Ernten am Hof und die Vorräte in deinen Betrieben.
@@ -53,7 +54,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 | Betrieb ansehen oder kaufen | Biogasanlage, Brauerei, Bäckerei oder Gaststätte auf der Karte anklicken |
 | Kraftwerk ansehen oder kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken |
 | Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
-| Lieferziele des Anhängers | Traktor anklicken, rechts die Anlagen abhaken (eigene zuerst, sonst abwechselnd) |
+| Verteilung der Waren | Bauernhofverwaltung → „Verteilung“ |
 | Spieler vergleichen | Pokal-Symbol („Auswertung“) links |
 | Fenster, Auswahl schließen | Esc |
 

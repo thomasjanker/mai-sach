@@ -40,14 +40,18 @@ export function createNewGame(
     totalRevenue: 0,
     ledger: {},
     betriebe: {},
+    verteilung: {},
+    guthaben: {},
+    gemeindeZuletzt: {},
+    verteilungOffen: [],
     energie: newEnergie(),
     overdrawnWarned: false,
     seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0 },
     fields,
     machines: [
-      createMachine('traktor_saat_klein', 'm1', 0, hof, map.abnehmer),
-      createMachine('maehdrescher_klein', 'm2', 1, hof, map.abnehmer),
-      createMachine('traktor_anhaenger', 'm3', 2, hof, map.abnehmer), // gratis zum Start
+      createMachine('traktor_saat_klein', 'm1', 0, hof),
+      createMachine('maehdrescher_klein', 'm2', 1, hof),
+      createMachine('traktor_anhaenger', 'm3', 2, hof), // gratis zum Start
     ],
     storage: emptyStock(),
     nextMachineId: 4,

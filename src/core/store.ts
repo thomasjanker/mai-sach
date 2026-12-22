@@ -1,5 +1,5 @@
 import {
-  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, PFERDEHOF, SELL_FACTOR, VERARBEITUNG,
+  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, PFERDEHOF, SELL_FACTOR, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
@@ -8,7 +8,7 @@ import { GEMEINDE, anteile, buyersOf, type Anteile } from './verteilung';
 import { formatDate } from './clock';
 import { plantPrice } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
-import { formatEuro } from './format';
+import { formatEuro, formatEuroL } from './format';
 import { hofOf } from './hof';
 import { recordLedger, type LedgerKey } from './ledger';
 import type { Abnehmer, FieldDef, HofDef, Kraftwerk, MapData } from './mapTypes';
@@ -20,7 +20,7 @@ import { NO_RIVALS, type WorldLink } from './world';
 export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'seeds' | 'storage' | 'energy' | 'rivals' | 'verteilung' | 'notice';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
 /** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
-export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk'; id: string } | null;
+export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk' | 'tankstelle'; id: string } | null;
 
 type Listener = (payload?: any) => void;
 
@@ -252,6 +252,33 @@ export class GameStore {
     this.emit('money');
     this.emit('energy');
     this.emit('selection');
+    return { ok: true };
+  }
+
+  /** Eine Tankstelle kaufen: Dort tankt man zum Einkaufspreis und verdient an allen anderen, die dort tanken. */
+  buyTankstelle(id: string): Result {
+    const s = this.map.stations.find((x) => x.id === id);
+    if (!s) return { ok: false, reason: 'Tankstelle nicht gefunden' };
+    if (this.state.tankstellen.includes(id)) return { ok: false, reason: 'Die Tankstelle gehört dir schon' };
+    const holder = this.world.tankstelleOwner(id);
+    if (holder) return { ok: false, reason: `Die Tankstelle gehört ${holder.name}` };
+    const price = TANKSTELLE.price;
+    if (this.state.money < price) return { ok: false, reason: 'Nicht genug Geld' };
+    this.state.money -= price;
+    this.record('betriebe', -price);
+    this.state.tankstellen.push(id);
+    this.addMail(`Die Tankstelle ${s.name} gehört jetzt dir (−${formatEuro(price)}). Deine Fahrzeuge tanken dort für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter; an Mitspielern und an Autofahrern aus dem Ort verdienst du ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter. In der Verteilung legst du fest, wo deine Fahrzeuge tanken.`);
+    this.emit('money');
+    this.emit('selection');
+    this.emit('verteilung');
+    return { ok: true };
+  }
+
+  /** Wo die eigenen Fahrzeuge tanken (null: an der nächsten Tankstelle). Wirkt ab dem nächsten leeren Tank. */
+  setTankwahl(id: string | null): Result {
+    if (id !== null && !this.map.stations.some((s) => s.id === id)) return { ok: false, reason: 'Unbekannte Tankstelle' };
+    this.state.tankwahl = id;
+    this.emit('verteilung');
     return { ok: true };
   }
 

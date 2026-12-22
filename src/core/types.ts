@@ -123,6 +123,8 @@ export interface GameState {
   gemeindeZuletzt: Partial<Record<BuyerKind, string>>; // je Art der zuletzt belieferte unverkaufte Abnehmer
   verteilungOffen: string[]; // neu gekaufte Betriebe, zu denen die Verteilung noch nicht gezeigt wurde
   energie: EnergieState;
+  tankstellen: string[]; // eigene Tankstellen (Kennungen aus der Karte)
+  tankwahl: string | null; // hier tanken die eigenen Fahrzeuge; null: an der nächsten
   fields: Record<string, FieldState>; // jemals gepachtete Felder
   machines: MachineState[];
   nextMachineId: number;

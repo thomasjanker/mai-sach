@@ -41,7 +41,7 @@ async function main(): Promise<void> {
     ui.append(box);
     return;
   }
-  createChat(conn, document.getElementById('ui')!, prefs); // vor dem „hello“, damit der bisherige Chat ankommt
+  const chat = createChat(conn, document.getElementById('ui')!, prefs); // vor dem „hello“, damit der bisherige Chat ankommt
 
   // Lobby und Spielstand können vor dem Start eintreffen: sofort mitschreiben
   let lobby: LobbyMsg | null = null;
@@ -77,7 +77,7 @@ async function main(): Promise<void> {
   let notice: string | null = null;
   let first: StateMsg | null = null;
   while (!first) {
-    const choice = await showStartScreen(ui, map, () => lobby!, onLobby, { name: prefs.name, notice });
+    const choice = await showStartScreen(ui, map, () => lobby!, onLobby, { name: prefs.name, notice }, chat);
     ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
     if (choice.kind === 'neu') {
       conn.send({ t: 'join', name: choice.name, hofId: choice.hofId });

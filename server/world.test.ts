@@ -330,6 +330,20 @@ describe('Geschäfte zwischen Mitspielern', () => {
     return h;
   };
 
+  it('Tankstelle der Mitspielerin: Bernd zahlt den Spritpreis, sie verdient die Spanne', () => {
+    const { w, a, b } = two();
+    w.act(a.id, 1, 'buyTankstelle', ['station1']);
+    expect(w.act(b.id, 1, 'buyTankstelle', ['station1'])).toEqual({ ok: false, reason: 'Die Tankstelle gehört Anna' });
+    start(w);
+    const t = trailer(b) as unknown as { fuel: number; status: string };
+    t.fuel = 0;
+    b.state.storage.mais = 5;
+    w.act(b.id, 2, 'startTransport', ['m3']);
+    driveHome(w, b);
+    expect(-ledgerTotals(b.state).kraftstoff).toBeCloseTo(100 * 1.8, 6);
+    expect(ledgerTotals(a.state).tankstelle).toBeGreaterThanOrEqual(100 * 0.6);
+  });
+
   it('Holz ins Holzwerk der Mitspielerin: sie bezahlt und verkauft das Brennholz gleich', () => {
     const { w, a, b } = two();
     const h = wood(w, a, b);
@@ -476,7 +490,10 @@ describe('Chat', () => {
     expect(w.say(a.id, ' \n ', 2000)).toBeNull();
     expect(w.say(a.id, 42, 2000)).toBeNull();
     expect(w.say('p99', 'hallo', 2000)).toBeNull();
-    expect(w.chat).toHaveLength(2);
+    expect(w.sayGuest('g-1', '  Zaungast ', 'hallo', 3000)).toEqual({ zeit: 3000, from: 'g-1', name: 'Zaungast', text: 'hallo', gast: true });
+    expect(w.sayGuest('g-1', '   ', 'hallo', 3000)).toBeNull();
+    expect(w.sayGuest('g-1', undefined, 'hallo', 3000)).toBeNull();
+    expect(w.chat).toHaveLength(3);
   });
 
   it('behält die letzten Nachrichten über das Speichern, bis die Runde endet', () => {
@@ -512,6 +529,8 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     s.guthaben = { gras: { nord: 3 } };
     s.ledger = { 1: { gras: 300 } };
     for (const fs of Object.values(s.fields) as { heu?: number }[]) delete fs.heu;
+    delete s.tankstellen;
+    delete s.tankwahl;
 
     const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
     const st = w2.byId(a.id)!.state;
@@ -524,6 +543,7 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     expect(t).toMatchObject({ status: 'bereit', job: null, path: [], cargo: { heu: 0 } });
     expect(Math.hypot(t.x, t.y)).toBeLessThan(100);
     expect(Object.values(st.fields).every((fs) => fs.heu === 0)).toBe(true);
+    expect([st.tankstellen, st.tankwahl]).toEqual([[], null]);
     expect(w2.serialize().version).toBe(8);
   });
 });

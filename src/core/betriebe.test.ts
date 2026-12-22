@@ -268,3 +268,45 @@ describe('Heu', () => {
     expect(nextTarget(store, 'heu', 2.5)).toBeNull();
   });
 });
+
+describe('Tankstellen', () => {
+  /** Zweite Tankstelle am Hof, näher als die Teststation. */
+  const twoStations = () => {
+    const map = makeTestMap();
+    map.stations.push({ id: 'station2', name: 'Hofstation', address: 'Hof 1', x: 0, y: 20, node: 0 });
+    store = new GameStore(createNewGame(map), map);
+    sim = new Simulation(store);
+  };
+  /** Traktor mit leerem Tank losschicken; liefert, wo er tankt. */
+  const refuel = () => {
+    const m = machine('m3');
+    m.fuel = 0;
+    store.state.storage.mais = 5;
+    expect(store.startTransport('m3')).toEqual({ ok: true });
+    runUntil(() => m.status === 'tankt');
+    const index = m.tankStop!.station;
+    const money = store.state.money;
+    runUntil(() => m.status !== 'tankt');
+    return { station: store.map.stations[index]!.id, cost: money - store.state.money };
+  };
+
+  it('getankt wird an der nächsten oder an der gewählten Tankstelle', () => {
+    twoStations();
+    expect(refuel().station).toBe('station2');
+    runUntil(() => machine('m3').status === 'bereit');
+    expect(store.setTankwahl('station1')).toEqual({ ok: true });
+    expect(refuel().station).toBe('station1');
+    expect(store.setTankwahl('gibtsnicht')).toEqual({ ok: false, reason: 'Unbekannte Tankstelle' });
+  });
+
+  it('die eigene verkauft zum Einkaufspreis und bringt jeden Tag Geld von Autofahrern', () => {
+    store.state.money = 1e5;
+    expect(store.buyTankstelle('station1')).toEqual({ ok: true });
+    expect(store.state.money).toBe(2e4);
+    expect(store.buyTankstelle('station1')).toEqual({ ok: false, reason: 'Die Tankstelle gehört dir schon' });
+    expect(refuel().cost).toBeCloseTo(100 * 1.2, 6);
+    const money = store.state.money;
+    runDailyTick(store, store.state.day);
+    expect(store.state.money - money).toBeCloseTo(120 * 0.6, 6);
+  });
+});

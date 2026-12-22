@@ -516,6 +516,7 @@ for (const f of features) {
   const x = px(f.geometry.coordinates[0]), y = py(f.geometry.coordinates[1]);
   const street = p['addr:street'] ? `${p['addr:street']} ${p['addr:housenumber'] ?? ''}`.trim() + `, ${p['addr:postcode'] ?? ''} ${p['addr:city'] ?? ''}`.replace(/^, $/, '') : '';
   stations.push({
+    id: String(f.id),
     name: p.brand ?? p.name ?? 'Tankstelle',
     address: STATION_ADDRESS_FALLBACK[String(f.id)] ?? street.trim(),
     x: r1(x), y: r1(y), node: rg.nearestNode(x, y),

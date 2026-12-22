@@ -28,6 +28,7 @@ export interface Rival {
   fields: string[];
   betriebe: RivalBetrieb[];
   plants: string[];
+  tankstellen: string[];
   /** Konto; ein Betrieb nimmt nur an, was sein Besitzer bezahlen kann. */
   money: number;
   score: Score;
@@ -41,6 +42,9 @@ export interface WorldLink {
   /** Lieferung an den Betrieb eines Mitspielers: er zahlt den Festpreis und verarbeitet die Ware. null = gehört keinem Mitspieler. Nur auf dem Server wirksam. */
   deliver(abnehmerId: string, good: GoodId, tonnes: number): DeliveryOutcome | null;
   kraftwerkOwner(id: string): Rival | null;
+  tankstelleOwner(id: string): Rival | null;
+  /** Man hat an dieser Tankstelle getankt: Gehört sie einem Mitspieler, verdient er daran. Nur auf dem Server wirksam. */
+  getankt(stationId: string, liters: number): void;
   /** Ein Betrieb wurde gekauft: Die Mitspieler bekommen ihre Verteilung gezeigt. Nur auf dem Server wirksam. */
   betriebGekauft(abnehmerId: string): void;
 }
@@ -52,6 +56,8 @@ export const NO_RIVALS: WorldLink = {
   deliver: () => null,
   betriebGekauft: () => {},
   kraftwerkOwner: () => null,
+  tankstelleOwner: () => null,
+  getankt: () => {},
 };
 
 /** Mitspieler auf dem Client, mit Nachschlagetabellen für Felder, Kraftwerke und Betriebe. */
@@ -60,16 +66,19 @@ export class RivalIndex implements WorldLink {
   private byField = new Map<string, Rival>();
   private byPlant = new Map<string, Rival>();
   private byBetrieb = new Map<string, Rival>();
+  private byStation = new Map<string, Rival>();
 
   set(list: Rival[]): void {
     this.list = list;
     this.byField.clear();
     this.byPlant.clear();
     this.byBetrieb.clear();
+    this.byStation.clear();
     for (const r of list) {
       for (const f of r.fields) this.byField.set(f, r);
       for (const p of r.plants) this.byPlant.set(p, r);
       for (const b of r.betriebe) this.byBetrieb.set(b.id, r);
+      for (const s of r.tankstellen) this.byStation.set(s, r);
     }
   }
   rivals(): readonly Rival[] { return this.list; }
@@ -78,5 +87,7 @@ export class RivalIndex implements WorldLink {
   // Der Client rechnet keine Simulation: Lieferungen laufen nur auf dem Server.
   deliver(): null { return null; }
   betriebGekauft(): void {}
+  getankt(): void {}
   kraftwerkOwner(id: string): Rival | null { return this.byPlant.get(id) ?? null; }
+  tankstelleOwner(id: string): Rival | null { return this.byStation.get(id) ?? null; }
 }

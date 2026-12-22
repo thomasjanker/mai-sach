@@ -1,4 +1,4 @@
-import { CHAT, GOODS, MP, START_DAY } from '../src/config/balance';
+import { CHAT, FUEL_PRICE_PER_L, GOODS, MP, START_DAY, TANKSTELLE } from '../src/config/balance';
 import { betriebAccepts, processDelivery } from '../src/core/betriebe';
 import { formatEuro } from '../src/core/format';
 import { hofOf } from '../src/core/hof';
@@ -67,6 +67,9 @@ export interface WorldOptions { speed?: number; now: number; maxPlayers?: number
 
 export type JoinResult = { ok: true; player: Player } | { ok: false; reason: string };
 
+/** Eingabe als eine Zeile Text, höchstens `max` Zeichen. */
+const oneLine = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
 const lobbyPlayer = (p: Player): LobbyPlayer => ({ name: p.name, hofId: p.state.hofId, ready: p.ready, online: p.connected });
 
 export class World {
@@ -99,6 +102,8 @@ export class World {
     w.chat = data.chat ?? [];
     for (const sp of data.players) {
       if (data.version === 7) grasZuHeu(map, sp.state);
+      sp.state.tankstellen ??= []; // Spielstände von vor den Tankstellen
+      sp.state.tankwahl ??= null;
       sp.state.speed = w.speed;
       w.players.push({ ...w.makePlayer(sp.id, sp.token, sp.name, sp.state, false, opts.now), ready: sp.ready });
     }
@@ -143,10 +148,19 @@ export class World {
   /** Chat-Nachricht eines Spielers aufnehmen: nur Text, eine Zeile; null, wenn nichts übrig bleibt. */
   say(id: string, text: unknown, now: number): ChatLine | null {
     const p = this.byId(id);
-    if (!p || typeof text !== 'string') return null;
-    const clean = text.replace(/\s+/g, ' ').trim().slice(0, CHAT.maxLength);
+    return p ? this.addChat(id, p.name, text, now) : null;
+  }
+
+  /** Nachricht von jemandem, der (noch) nicht mitspielt: Er nennt sich selbst und ist als Gast gekennzeichnet. */
+  sayGuest(id: string, name: unknown, text: unknown, now: number): ChatLine | null {
+    const clean = oneLine(name, 20);
+    return clean ? this.addChat(id, clean, text, now, true) : null;
+  }
+
+  private addChat(from: string, name: string, text: unknown, now: number, gast?: true): ChatLine | null {
+    const clean = oneLine(text, CHAT.maxLength);
     if (!clean) return null;
-    const line = { zeit: Math.max(now, (this.chat.at(-1)?.zeit ?? 0) + 1), from: id, name: p.name, text: clean };
+    const line: ChatLine = { zeit: Math.max(now, (this.chat.at(-1)?.zeit ?? 0) + 1), from, name, text: clean, ...(gast ? { gast } : {}) };
     this.chat.push(line);
     if (this.chat.length > CHAT.keep) this.chat.shift();
     return line;
@@ -275,6 +289,7 @@ export class World {
       fields: Object.entries(p.state.fields).filter(([, fs]) => fs.owned).map(([fid]) => fid),
       betriebe: Object.entries(p.state.betriebe).map(([bid, bs]) => ({ id: bid, open: bs.open, stock: bs.stock })),
       plants: p.state.energie.plants,
+      tankstellen: p.state.tankstellen,
       score: scoreOf(p.store),
     };
   }
@@ -311,6 +326,16 @@ export class World {
         return { ok: true, paid, owner: owner.name };
       },
       kraftwerkOwner: (kid) => find((p) => p.state.energie.plants.includes(kid)),
+      tankstelleOwner: (sid) => find((p) => p.state.tankstellen.includes(sid)),
+      getankt: (sid, liters) => {
+        const owner = other((p) => p.state.tankstellen.includes(sid));
+        if (!owner) return;
+        const gain = liters * (FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL);
+        owner.state.money += gain;
+        owner.state.totalRevenue += gain;
+        owner.store.record('tankstelle', gain);
+        owner.store.emit('money');
+      },
       betriebGekauft: (aid) => {
         for (const p of this.players) if (p.id !== id) p.state.verteilungOffen.push(aid);
       },

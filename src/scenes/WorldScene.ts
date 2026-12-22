@@ -178,12 +178,32 @@ export class WorldScene extends Phaser.Scene {
     const input = this.input;
     input.mouse?.disableContextMenu();
     let down: { x: number; y: number; sx: number; sy: number; moved: boolean } | null = null;
+    // Zwei Finger (iPad): Abstand zoomt, die Mitte verschiebt. Ohne zweiten Zeiger kennt Phaser nur einen Finger.
+    input.addPointer(1);
+    let pinch: { d: number; x: number; y: number } | null = null;
+    const fingers = (): typeof pinch => {
+      const a = input.pointer1, b = input.pointer2;
+      return a.isDown && b.isDown ? { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
+    };
+    const release = () => (pinch = null);
 
     input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (p.button !== 0) return;
-      down = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false };
+      pinch = fingers();
+      // der zweite Finger macht aus dem Ziehen ein Zoomen: weder verschieben noch klicken
+      down = pinch ? null : { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false };
     });
     input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (pinch) {
+        const now = fingers();
+        if (now && pinch.d > 0) {
+          cam.scrollX -= (now.x - pinch.x) / cam.zoom;
+          cam.scrollY -= (now.y - pinch.y) / cam.zoom;
+          this.zoomAt(now.x, now.y, now.d / pinch.d);
+        }
+        pinch = now;
+        return;
+      }
       if (down && p.isDown) {
         const dx = p.x - down.x, dy = p.y - down.y;
         if (!down.moved && Math.hypot(dx, dy) >= 5) down.moved = true;
@@ -197,11 +217,13 @@ export class WorldScene extends Phaser.Scene {
       this.hoverId = this.fieldAt(wx, wy)?.id ?? null;
     });
     input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      release();
       if (p.button !== 0 || !down) return;
       const wasClick = !down.moved;
       down = null;
       if (wasClick) this.handleClick(p);
     });
+    input.on('pointerupoutside', release);
     input.on('gameout', () => (this.hoverId = null));
     input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
       this.zoomAt(p.x, p.y, Math.exp(-Phaser.Math.Clamp(dy, -150, 150) * WHEEL_ZOOM_PER_PX));
@@ -250,6 +272,12 @@ export class WorldScene extends Phaser.Scene {
     const plant = store.map.kraftwerke.find((k) => Math.hypot(k.x - wx, k.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
     if (plant) {
       store.select({ type: 'kraftwerk', id: plant.id });
+      this.audio.sfx('select');
+      return;
+    }
+    const station = store.map.stations.find((s) => Math.hypot(s.x - wx, s.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
+    if (station) {
+      store.select({ type: 'tankstelle', id: station.id });
       this.audio.sfx('select');
       return;
     }

@@ -22,6 +22,7 @@ export interface FieldDef {
 
 /** Tankstelle: Maschinen mit leerem Tank fahren automatisch zur nächsten. */
 export interface Station {
+  id: string;
   name: string;
   address: string;
   x: number;

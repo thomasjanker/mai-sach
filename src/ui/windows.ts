@@ -1,12 +1,12 @@
 import {
   BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS,
-  RAW_GOOD_IDS, type ActionId, type BuyerKind, type CropId, type MachineTypeId,
+  FUEL_PRICE_PER_L, RAW_GOOD_IDS, TANKSTELLE, type ActionId, type BuyerKind, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
 import { formatDate, formatMonths, monthName, yearOf } from '../core/clock';
 import { EXPENSE_KEYS, INCOME_KEYS, LEDGER_LABEL, ledgerTotals, type LedgerKey } from '../core/ledger';
 import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
-import { formatEuro, formatHa, formatKwh } from '../core/format';
+import { formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { stockTotal } from '../core/stock';
 import type { FieldKind } from '../core/mapTypes';
@@ -14,6 +14,7 @@ import { scoreOf } from '../core/score';
 import type { GameStore } from '../core/store';
 import type { GameApi } from '../game';
 import { getSpriteCanvas } from '../render/sprites';
+import { QUELLEN } from './credits';
 import { append, button, el } from './dom';
 import { helpContent } from './help';
 import { usageView } from './usage';
@@ -147,9 +148,10 @@ export function townHallWindow(ctx: Ctx): WindowContent {
   };
 
   /** Besitz und Bezahlbarkeit je Betrieb: nur bei Änderung neu zeichnen (nicht bei jeder Übertragung). */
-  const betriebSig = (): string => store.map.abnehmer
-    .map((b) => (store.state.betriebe[b.id] ? 'x' : store.world.betriebOwner(b.id)?.id ?? (store.state.money >= BETRIEB_PRICE[b.kind] ? '+' : '-')))
-    .join();
+  const betriebSig = (): string => [
+    ...store.map.abnehmer.map((b) => (store.state.betriebe[b.id] ? 'x' : store.world.betriebOwner(b.id)?.id ?? (store.state.money >= BETRIEB_PRICE[b.kind] ? '+' : '-'))),
+    ...store.map.stations.map((s) => (store.state.tankstellen.includes(s.id) ? 'x' : store.world.tankstelleOwner(s.id)?.id ?? (store.state.money >= TANKSTELLE.price ? '+' : '-'))),
+  ].join();
   let shownBetriebe = '';
   const onBetriebe = () => {
     if (tab === 'betriebe' && betriebSig() !== shownBetriebe) render();
@@ -180,6 +182,24 @@ export function townHallWindow(ctx: Ctx): WindowContent {
       if (locked) content.appendChild(el('p', { class: 'muted' }, `${locked}.`));
       content.appendChild(el('table', {}, tb));
     }
+    const price = TANKSTELLE.price;
+    const poor = store.state.money < price;
+    const tb = el('tbody');
+    for (const s of store.map.stations) {
+      const own = store.state.tankstellen.includes(s.id);
+      const holder = own ? null : store.world.tankstelleOwner(s.id);
+      tb.appendChild(el('tr', {},
+        el('td', {}, el('div', {}, `Tankstelle ${s.name}`), el('div', { class: 'muted' }, s.address)),
+        el('td', {}, own ? el('span', { class: 'good' }, 'Gehört dir') : holder ? `Gehört ${holder.name}` : `Frei · ${formatEuro(price)}`),
+        el('td', {}, el('div', { class: 'btnrow' },
+          button('Zeigen', () => { ctx.closeWindow(); api.centerOn(s.x, s.y, 1.8); store.select({ type: 'tankstelle', id: s.id }); }),
+          own || holder ? null : button('Kaufen', () => {
+            if (!confirm(`Tankstelle ${s.name} für ${formatEuro(price)} kaufen?`)) return;
+            feedback(ctx, msg, store.buyTankstelle(s.id));
+            render();
+          }, { disabled: poor, title: poor ? 'Nicht genug Geld' : '' })))));
+    }
+    content.append(el('h3', {}, 'Tankstellen'), el('p', { class: 'muted' }, `Der Besitzer tankt dort für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter und verdient an Mitspielern und Autofahrern ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter.`), el('table', {}, tb));
   };
 
   const render = () => {
@@ -299,14 +319,7 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       if (confirm('Spiel für alle beenden? Die Runde endet sofort für alle Spieler.')
         && confirm('Wirklich? Alle Höfe, Felder, Maschinen und Betriebe werden gelöscht, und alle sehen, dass du beendet hast.')) ctx.endAll();
     })),
-    el('div', { class: 'credits' },
-      el('div', {}, 'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (https://www.openstreetmap.org/copyright). Straßennamen und Grundstücksformen stammen aus OpenStreetMap.'),
-      el('div', {}, 'Musik: „Soft Piano Emotional 1“ von Tozan (CC0); „First Light Particles“ von Yoiyami (CC0).'),
-      el('div', {}, 'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).'),
-      el('div', {}, 'Klick- und Benachrichtigungstöne: Kenney „Interface Sounds“ (CC0).'),
-      el('div', {}, 'Wappen der Gemeinde Maisach: Datei „DEU Maisach COA.svg“ von Gliwi auf Wikimedia Commons (gemeinfrei). Inoffizielles Fanprojekt, nicht von der Gemeinde Maisach herausgegeben.'),
-      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien, Gaststätten, Holzbetriebe, Pferdehöfe und Kraftwerke: OpenStreetMap-Mitwirkende (ODbL).'),
-      el('div', {}, 'Schrift: Patrick Hand (OFL).')));
+    el('div', { class: 'credits' }, ...QUELLEN.map((q) => el('div', {}, q))));
   append(body, []);
   return { title: 'Einstellungen', body };
 }
@@ -385,13 +398,13 @@ export function fleetWindow(ctx: Ctx): WindowContent {
     }
     for (const s of store.map.stations) {
       stationList.appendChild(el('div', { class: 'fleetfield' },
-        el('span', {}, `${s.name} – ${s.address}`),
+        el('span', {}, `${s.name} – ${s.address}${store.state.tankstellen.includes(s.id) ? ' (deine)' : ''}`),
         el('div', { class: 'btnrow' }, button('Zeigen', () => { ctx.closeWindow(); api.centerOn(s.x, s.y, 1.8); }))));
     }
     content.appendChild(el('div', { class: 'fleetrow stations' },
       el('div', { class: 'fleetinfo' },
         el('b', {}, 'Tankstellen in Maisach'),
-        el('div', { class: 'muted' }, 'Ist der Tank leer, fährt die Maschine selbst zur nächsten Tankstelle, tankt voll und macht dort weiter.'),
+        el('div', { class: 'muted' }, 'Ist der Tank leer, fährt die Maschine selbst zur Tankstelle, tankt voll und macht dort weiter. Welche, stellst du in der Verteilung ein (sonst die nächste).'),
         stationList)));
   };
   render();
@@ -537,11 +550,29 @@ export function verteilungWindow(ctx: Ctx): WindowContent {
   const { store } = ctx;
   const body = el('div');
   /** Nur neu zeichnen, wenn sich Besitz oder Einstellung ändern: sonst gingen Eingaben verloren. */
-  const sig = (): string => JSON.stringify([store.state.verteilung, Object.keys(store.state.betriebe), store.world.rivals().map((r) => [r.name, r.betriebe.map((b) => b.id)])]);
+  const sig = (): string => JSON.stringify([store.state.verteilung, Object.keys(store.state.betriebe), store.state.tankstellen, store.world.rivals().map((r) => [r.name, r.betriebe.map((b) => b.id), r.tankstellen])]);
   let shown = '';
+  /** Wo die eigenen Fahrzeuge tanken; wirkt sofort, ohne „Speichern“. */
+  const tanken = (): HTMLElement => {
+    const select = el('select', { 'aria-label': 'Tankstelle für deine Fahrzeuge', onchange: (e: Event) => {
+      const r = store.setTankwahl((e.target as HTMLSelectElement).value || null);
+      ctx.api.playSfx(r.ok ? 'confirm' : 'error');
+    } },
+    el('option', { value: '' }, 'Nächste Tankstelle'),
+    ...store.map.stations.map((s) => {
+      const own = store.state.tankstellen.includes(s.id);
+      const owner = own ? 'deine' : store.world.tankstelleOwner(s.id)?.name;
+      return el('option', { value: s.id }, `${s.name}, ${s.address.split(',')[0]} · ${formatEuroL(own ? TANKSTELLE.einkaufPerL : FUEL_PRICE_PER_L)}${owner ? ` (${owner})` : ''}`);
+    }));
+    select.value = store.state.tankwahl ?? '';
+    return el('div', { class: 'tankwahl' }, el('h3', {}, 'Tanken'), el('label', {}, 'Deine Fahrzeuge tanken: ', select),
+      el('p', { class: 'muted' }, 'Gilt sofort, ab dem nächsten leeren Tank.'));
+  };
   const render = () => {
     shown = sig();
     body.replaceChildren(
+      tanken(),
+      el('h3', {}, 'Waren'),
       el('p', { class: 'muted' }, 'Je Ware: welcher Anteil wohin geht. Die Einstellung gilt für alle deine Fahrzeuge und ab der nächsten Abfahrt. Nimmt ein Ziel gerade nichts an, geht die Ladung an die anderen.'),
       verteilungForm(store, GOOD_IDS, () => { ctx.api.playSfx('confirm'); render(); }));
   };

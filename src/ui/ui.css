@@ -1,6 +1,7 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
+/* Zwei Finger zoomen die Karte, nicht die Seite; Listen dürfen weiter mit dem Finger rollen. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; touch-action: pan-x pan-y; }
 #game { position: fixed; inset: 0; }
-#game canvas { display: block; }
+#game canvas { display: block; touch-action: none; }
 #ui {
   position: fixed; inset: 0; pointer-events: none; z-index: 10;
   font-family: "Patrick Hand", "Comic Sans MS", cursive; font-size: 18px; color: #4a3b28; user-select: none;
@@ -121,18 +122,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 
 /* Startbildschirm */
 #start {
-  position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: center; overflow-y: auto;
+  /* margin: auto an der Karte statt align-items: so bleibt auch eine hohe Karte bis oben erreichbar */
+  position: absolute; inset: 0; pointer-events: auto; display: flex; justify-content: center; overflow-y: auto; padding: 24px 0;
   background:
     radial-gradient(ellipse at 50% 40%, rgba(255, 250, 230, 0.9), rgba(239, 230, 207, 0) 70%),
     repeating-linear-gradient(100deg, #cfdc9a 0 38px, #d9e3a8 38px 76px, #e6dcae 76px 112px, #c7d690 112px 150px);
 }
-#start .card { width: 460px; max-width: 94vw; margin: 24px; padding: 26px 30px 24px; text-align: center; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
+#start .card { width: 460px; max-width: 94vw; margin: auto 24px; padding: 26px 30px 24px; text-align: center; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
 #start .crest-big { display: block; height: 128px; width: auto; margin: 0 auto 8px; filter: drop-shadow(2px 3px 0 rgba(74, 59, 40, 0.25)); }
 #start h1 { margin: 0; font-size: 56px; line-height: 1; }
 #start .sub { margin: 6px 0 22px; color: #8a7d68; }
 #start .menu { display: flex; flex-direction: column; gap: 12px; }
 #start .author { margin-top: 18px; font-size: 15px; color: #8a7d68; }
 #start .author a { color: #4a3b28; }
+#start .about { margin-top: 16px; padding-top: 6px; border-top: 2px dashed #b9a98a; text-align: left; font-size: 14px; line-height: 1.3; color: #6a5d48; overflow-wrap: anywhere; }
+#start .about h3 { margin: 8px 0 2px; font-size: 18px; color: #4a3b28; }
+#start .about ul { margin: 0 0 6px; padding-left: 18px; }
+#start .about a { color: #4a3b28; }
 #start .menu button { font-size: 24px; padding: 8px 14px; }
 #start .menu .detail { display: block; font-size: 15px; color: #8a7d68; margin-top: 2px; }
 #start .menu button.primary { background: #e0cf9c; }
@@ -234,6 +240,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 .window .row { display: flex; justify-content: space-between; gap: 8px; }
 
 /* Verteilung */
+.tankwahl h3 { margin: 0 0 4px; font-size: 20px; }
+.tankwahl select { max-width: 100%; }
 .verteilung h3 { margin: 10px 0 2px; font-size: 20px; }
 .verteilung label.anteil { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .verteilung label.anteil span { flex: 1; min-width: 0; }
@@ -254,7 +262,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #chatbox .meta { font-size: 13px; color: #8a7d68; }
 #chatbox .line.own .meta { color: #2f5fa8; }
 #chatbox form { display: flex; gap: 6px; }
-#chatbox input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #fffaf0; border: 2px solid #4a3b28; border-radius: 8px; padding: 3px 6px; user-select: text; }
+/* Auf der Startseite steht der Chat offen neben der Karte, auf schmalen Bildschirmen darunter. */
+#start .startrow { margin: auto; display: flex; justify-content: center; align-items: flex-start; gap: 16px; padding: 0 12px; max-width: 100%; }
+#start .startrow .card { margin: 0; max-width: 100%; }
+#start .startcard { min-width: 0; }
+#start .startchat { flex: none; width: 320px; }
+#chatbox.dock { position: static; width: 100%; height: 460px; max-width: none; max-height: calc(100vh - 48px); }
+#chatbox.dock .head button { display: none; }
+@media (max-width: 799px) {
+  #start .startrow { flex-direction: column; align-items: center; }
+  #start .startchat { width: min(460px, 100%); }
+  #chatbox.dock { height: 360px; }
+}
+#chatbox input { min-width: 0; font: inherit; color: inherit; background: #fffaf0; border: 2px solid #4a3b28; border-radius: 8px; padding: 3px 6px; user-select: text; }
+#chatbox form input { flex: 1; }
 
 /* ---------- Mehrspieler ---------- */
 #ui .notice { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); padding: 8px 20px; z-index: 200; color: #b8322a; font-size: 20px; }

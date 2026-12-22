@@ -39,26 +39,27 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 - **Energie:** Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, Solar liefert im Sommer, Wind im Winter; zum Start gehört dir keines. Ihr Strom wird jeden Tag an den Netzbetreiber verkauft (30 ct je kWh). Bäckereien, Brauerei und Biogasanlagen brauchen keinen Strom.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt die Ernten am Hof und die Vorräte in deinen Betrieben.
 - **Saatgut:** Der Vorrat steht in der Bauernhofverwaltung. Der Knopf „Saatgut“ und das Scheunen-Symbol blinken, wenn ein Feld bestellt werden soll und das Saatgut nicht reicht.
-- **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
-- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Reitstunden, Biogas, Strom) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Kraftwerke) je Spieljahr.
-- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Jedes Feld, jeder Betrieb und jedes Kraftwerk gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken und Betrieben sowie Wert der Lager und des Saatguts).
-- **Chat:** Das Symbol unten rechts öffnet den Textchat mit allen Mitspielern, im Warteraum und im Spiel; bei neuen Nachrichten blinkt es. Die letzten 100 Nachrichten bleiben bis zum Ende der Runde erhalten, auch nach Neuladen oder Serverneustart.
+- **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zu einer der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter. In der Verteilung legst du fest, ob das die nächste oder immer eine bestimmte ist.
+- **Tankstellen:** Jede lässt sich für 80.000 € kaufen. Der Besitzer tankt dort für 1,20 € je Liter und verdient an jedem Liter von Mitspielern und Autofahrern aus dem Ort (120 l je Tag) 60 ct.
+- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Reitstunden, Biogas, Strom, Tankstellen) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Kraftwerke) je Spieljahr.
+- **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken, Betrieben und Tankstellen sowie Wert der Lager und des Saatguts).
+- **Chat:** Das Symbol unten rechts öffnet den Textchat mit allen Mitspielern, im Warteraum und im Spiel; bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann unter einem selbst gewählten Namen auch mitschreiben, wer noch nicht mitspielt (als „Gast“ gekennzeichnet). Die letzten 100 Nachrichten bleiben bis zum Ende der Runde erhalten, auch nach Neuladen oder Serverneustart.
 - **Runde beenden:** Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ (zweifach bestätigt) die Runde beenden. Alle sehen, wer das war, und die Schlusswertung; danach beginnt eine neue Runde im Warteraum.
 - **Zeit:** Im Warteraum wählt ihr 4×, 6× oder 8× (1 Spieltag = 2,5, 1,7 oder 1,3 Sekunden); jeder kann das ändern, die letzte Wahl gilt. Keine Pause. Ist kein Spieler verbunden, steht die Welt still.
-- **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe und Kraftwerke werden frei, und wer zurückkommt, fängt neu an. Wer nur kurz getrennt ist, setzt nach dem Wiederverbinden im eigenen Hof fort. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
+- **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe, Kraftwerke und Tankstellen werden frei, und wer zurückkommt, fängt neu an. Wer nur kurz getrennt ist, setzt nach dem Wiederverbinden im eigenen Hof fort. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
 
 ## Steuerung
 
 | Aktion | Bedienung |
 | --- | --- |
 | Karte verschieben | Ziehen mit linker Maustaste, Pfeiltasten oder W A S D |
-| Zoomen | Mausrad, `+` / `−` oder die Knöpfe an der kleinen Karte |
+| Zoomen | Mausrad, `+` / `−` oder die Knöpfe an der kleinen Karte; auf dem iPad mit zwei Fingern |
 | Kleine Karte | Karten-Symbol unten links |
 | Maschine einem Feld zuordnen | Maschine anklicken, dann ein eigenes Feld anklicken, „Dauerhaft zuordnen“ |
 | Betrieb ansehen oder kaufen | Biogasanlage, Pferdehof, Brauerei, Bäckerei, Gaststätte oder Holzbetrieb auf der Karte anklicken |
 | Kraftwerk ansehen oder kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken |
 | Automatik, Fruchtwahl, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
-| Verteilung der Waren | Verwaltung → „Verteilung“ |
+| Verteilung der Waren, Tankstelle wählen | Verwaltung → „Verteilung“ |
 | Spieler vergleichen | Pokal-Symbol („Auswertung“) links |
 | Chat | Sprechblasen-Symbol unten rechts; Senden mit Enter |
 | Fenster, Auswahl schließen | Esc |

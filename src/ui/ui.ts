@@ -1,13 +1,13 @@
 import {
   BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PFERDEHOF, PRODUCT_IDS,
-  RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
+  FUEL_PRICE_PER_L, RAW_GOOD_IDS, SELL_FACTOR, TANKSTELLE, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
 } from '../config/balance';
 import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
 import { actionsForKind, checkAction, fieldStage, leaseYearEnd, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
-import { formatEuro, formatHa, formatKwh } from '../core/format';
+import { formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { seedShortages } from '../core/auto';
 import type { GameStore } from '../core/store';
@@ -458,6 +458,30 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         : ownsVerarbeiter(store.state, store.map)
           ? 'Der Laster bringt Brot und Bier aus deinen Betrieben hierher, so viel wie deine Verteilung vorsieht.'
           : 'Brot und Bier gibt es erst mit einer eigenen Bäckerei oder Brauerei.'));
+    } else if (s.type === 'tankstelle') {
+      const t = store.map.stations.find((x) => x.id === s.id);
+      if (!t) { sel.style.display = 'none'; return; }
+      const own = store.state.tankstellen.includes(t.id);
+      const holder = own ? null : store.world.tankstelleOwner(t.id);
+      const row = (label: string, value: string) => el('div', { class: 'row' }, el('span', {}, label), el('span', {}, value));
+      sel.append(el('h3', {}, `Tankstelle ${t.name}`), el('div', { class: 'muted' }, t.address),
+        own ? el('div', { class: 'good' }, 'Gehört dir.') : el('div', {}, holder ? `Gehört ${holder.name}.` : 'Gehört niemandem.'),
+        row(own ? 'Dein Spritpreis' : 'Spritpreis', `${formatEuroL(own ? TANKSTELLE.einkaufPerL : FUEL_PRICE_PER_L)}/l`),
+        el('div', { class: 'muted' }, `Der Besitzer tankt für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter. An Mitspielern und Autofahrern aus dem Ort verdient er ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter.`),
+        el('div', { class: 'muted' }, 'Wo deine Fahrzeuge tanken, stellst du in der Verteilung ein.'));
+      if (!own && !holder) {
+        const price = TANKSTELLE.price;
+        const msg = el('div', { class: 'err' });
+        const buy = button(`Tankstelle kaufen (${formatEuro(price)})`, () => {
+          if (!confirm(`Tankstelle ${t.name} für ${formatEuro(price)} kaufen?`)) return;
+          const r = store.buyTankstelle(t.id);
+          api.playSfx(r.ok ? 'confirm' : 'error');
+          if (!r.ok) msg.textContent = r.reason;
+        });
+        buyShown = { button: buy, price, locked: null };
+        refreshBuy();
+        sel.append(el('div', { class: 'buttons' }, buy), msg);
+      }
     } else if (s.type === 'kraftwerk') {
       const k = store.kraftwerkById(s.id);
       if (!k) { sel.style.display = 'none'; return; }
@@ -629,6 +653,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   const holderSig = (): string => {
     const s = store.selection;
     if (s?.type === 'kraftwerk') return store.world.kraftwerkOwner(s.id)?.id ?? '';
+    if (s?.type === 'tankstelle') return store.world.tankstelleOwner(s.id)?.id ?? '';
     if (s?.type === 'abnehmer') {
       const holder = store.world.betriebOwner(s.id);
       return `${holder?.id ?? ''}:${holder?.betriebe.find((b) => b.id === s.id)?.open ?? ''}`;

@@ -1,6 +1,6 @@
 // Kaufbare Betriebe: Annahme, Verarbeitung, Lager und Kundschaft.
 import {
-  BIOGAS, GASTSTAETTE, GOODS, HOLZBETRIEB, PFERDEHOF, PRODUCT_IDS, VERARBEITUNG, isProduct,
+  BIOGAS, FUEL_PRICE_PER_L, GASTSTAETTE, GOODS, HOLZBETRIEB, PFERDEHOF, PRODUCT_IDS, TANKSTELLE, VERARBEITUNG, isProduct,
   type BuyerKind, type GoodId,
 } from '../config/balance';
 import { formatEuro } from './format';
@@ -95,7 +95,7 @@ export function available(store: GameStore, good: GoodId): number {
   return src ? store.state.betriebe[src.id]!.stock[good]! : 0;
 }
 
-/** Tageswechsel: In den eigenen Gaststätten kaufen die Gäste aus dem Vorrat, in den eigenen Pferdehöfen wird bei den Reitstunden Heu verfüttert. */
+/** Tageswechsel: Gäste in den eigenen Gaststätten, Reitstunden mit Heu in den eigenen Pferdehöfen, Autofahrer an den eigenen Tankstellen. */
 export function runCustomersDay(store: GameStore): void {
   const st = store.state;
   let guests = 0;
@@ -118,11 +118,14 @@ export function runCustomersDay(store: GameStore): void {
       riding += eaten * PFERDEHOF.pricePerT;
     }
   }
-  if (guests + riding <= 0) return;
-  st.money += guests + riding;
-  st.totalRevenue += guests + riding;
+  const fuel = st.tankstellen.length * TANKSTELLE.kundenLPerDay * (FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL);
+  const total = guests + riding + fuel;
+  if (total <= 0) return;
+  st.money += total;
+  st.totalRevenue += total;
   if (guests > 0) store.record('gaeste', guests);
   if (riding > 0) store.record('reitstunden', riding);
+  if (fuel > 0) store.record('tankstelle', fuel);
   store.emit('money');
   store.emit('storage');
 }

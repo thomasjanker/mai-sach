@@ -1,8 +1,8 @@
 import {
-  BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, DISPO_LIMIT, ENERGIE,
+  BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, DISPO_LIMIT, ENERGIE, FUEL_PRICE_PER_L, TANKSTELLE,
   GASTSTAETTE, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, PFERDEHOF, RENT_PER_HA_YEAR, SELL_FACTOR,
 } from '../config/balance';
-import { formatEuro } from '../core/format';
+import { formatEuro, formatEuroL } from '../core/format';
 import { el, svgNode } from './dom';
 import { betriebInfo } from './labels';
 
@@ -43,9 +43,9 @@ function chainDiagram(): SVGSVGElement {
   const priced = (g: keyof typeof GOODS): string => `${GOODS[g].name} ${formatEuro(GOODS[g].pricePerT)}/t`;
 
   box(250, 20, 580, 60, 'Acker');
-  box(40, 180, 120, 60, 'Wiese');
-  box(10, 330, 190, 60, 'Pferdehof', formatEuro(BETRIEB_PRICE.pferdehof));
-  box(10, 440, 190, 50, 'Reitschüler');
+  box(10, 20, 180, 60, 'Wiese');
+  box(10, 180, 180, 60, 'Pferdehof', formatEuro(BETRIEB_PRICE.pferdehof));
+  box(10, 330, 180, 60, 'Reitschüler');
   box(250, 180, 170, 60, 'Biogasanlage', formatEuro(BETRIEB_PRICE.biogas));
   box(470, 180, 150, 60, 'Bäckerei', formatEuro(BETRIEB_PRICE.baeckerei));
   box(680, 180, 150, 60, 'Brauerei', formatEuro(BETRIEB_PRICE.brauerei));
@@ -61,8 +61,8 @@ function chainDiagram(): SVGSVGElement {
   arrow(280, 80, 280, 178, priced('mais'), 274, 135, 'end');
   arrow(545, 80, 545, 178, priced('weizen'), 551, 135);
   arrow(755, 80, 755, 178, priced('gerste'), 761, 135);
-  arrow(100, 240, 100, 328, priced('heu'), 106, 290);
-  arrow(100, 390, 100, 438, `Reiten ${formatEuro(PFERDEHOF.pricePerT)}/t Heu`, 106, 419);
+  arrow(100, 80, 100, 178, priced('heu'), 94, 135, 'end');
+  arrow(100, 240, 100, 328, `Reiten ${formatEuro(PFERDEHOF.pricePerT)}/t Heu`, 106, 290);
   arrow(545, 240, 545, 328, priced('brot'), 551, 290);
   arrow(755, 240, 755, 328, priced('bier'), 761, 290);
   arrow(650, 390, 650, 438, `Bier ${formatEuro(GASTSTAETTE.guestPricePerT.bier!)}/t · Brot ${formatEuro(GASTSTAETTE.guestPricePerT.brot!)}/t`, 656, 419);
@@ -110,7 +110,7 @@ export function helpContent(): HTMLElement {
     section('Steuerung',
       list(
         'Karte verschieben: mit gedrückter linker Maustaste ziehen oder mit den Pfeiltasten bzw. W, A, S, D.',
-        'Zoomen: Mausrad, die Tasten + und − oder die Knöpfe an der kleinen Karte.',
+        'Zoomen: Mausrad, die Tasten + und − oder die Knöpfe an der kleinen Karte, auf dem iPad mit zwei Fingern.',
         'Das Karten-Symbol unten links klappt die kleine Karte auf und zu. Sie zeigt die ganze Gemeinde: Ein Klick darauf springt dorthin, „Hof“ zentriert deinen Hof.',
         'Links oben liegen die Symbole für Verwaltung (Säulenhaus), Bauernhofverwaltung (Scheune), Energieverwaltung (Blitz), Statistik, Auswertung und Postfach. Ein Klick auf Säulenhaus, Scheune oder Blitz klappt das Menü auf, ein zweiter wieder zu.',
         'Die Zeit läuft für alle gleich schnell und lässt sich nicht anhalten. Wie schnell (4×, 6× oder 8×), stellt ihr im Warteraum ein. Ist kein Spieler verbunden, steht die Welt still.',
@@ -178,18 +178,19 @@ export function helpContent(): HTMLElement {
         `Der erzeugte Strom wird jeden Tag an den Netzbetreiber verkauft: ${ct(ENERGIE.feedInPricePerKwh)} je kWh. Deine Betriebe brauchen keinen Strom.`,
       )),
     section('Tanken',
-      p('Jede Maschine hat einen Tank, der beim Fahren und noch stärker bei der Feldarbeit leer wird. Den Füllstand siehst du im Auswahlfeld und im Fuhrpark. Ist der Tank leer, fährt die Maschine von selbst zur nächsten Tankstelle in Maisach, tankt voll und setzt ihre Arbeit an der Stelle fort, wo sie aufgehört hat. Der Kraftstoff kostet Geld. Die Tankstellen sind auf der Karte eingezeichnet und im Fuhrpark aufgelistet.')),
+      p(`Jede Maschine hat einen Tank, der beim Fahren und noch stärker bei der Feldarbeit leer wird. Den Füllstand siehst du im Auswahlfeld und im Fuhrpark. Ist der Tank leer, fährt die Maschine von selbst zur Tankstelle, tankt voll und setzt ihre Arbeit an der Stelle fort, wo sie aufgehört hat. In der Verteilung stellst du unter „Tanken“ ein, wo: an der nächsten oder immer an einer bestimmten. Der Liter kostet ${formatEuroL(FUEL_PRICE_PER_L)}. Die Tankstellen sind auf der Karte eingezeichnet und im Fuhrpark aufgelistet.`),
+      p(`Tankstellen kannst du kaufen (${formatEuro(TANKSTELLE.price)}, im Rathaus unter „Betriebe“ oder mit einem Klick auf die Tankstelle). An deiner eigenen tankst du für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter. An jedem Liter, den Mitspieler oder Autofahrer aus dem Ort dort tanken, verdienst du ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)}.`)),
     section('Geld',
       p(`Du startest mit etwas Kapital. Das Konto darf bis ${formatEuro(-DISPO_LIMIT)} ins Minus (Dispo). Saatgut lässt sich dann noch kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Ist das Konto zu weit überzogen, wird die Pacht gekündigt.`),
-      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Biogas, Brennholz und Möbeln, Strom und Maschinenverkauf, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
+      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Biogas, Brennholz und Möbeln, Strom, Tankstellen und Maschinenverkauf, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
     section('Mehrspieler und Auswertung',
       list(
         'Nach der Anmeldung landest du im Warteraum. Dort stehen alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben. Während eine Runde läuft, kann niemand neu dazukommen.',
-        'Jeder Spieler hat einen eigenen Hof, eigene Felder und eigene Maschinen. Jedes Feld, jeder Betrieb und jedes Kraftwerk gehört immer nur einem Spieler; was ein Mitspieler besitzt, kannst du nicht pachten oder kaufen.',
+        'Jeder Spieler hat einen eigenen Hof, eigene Felder und eigene Maschinen. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler; was ein Mitspieler besitzt, kannst du nicht pachten oder kaufen.',
         'Die Maschinen deiner Mitspieler siehst du blass auf der Karte, ihre Felder sind rot. Alles wird laufend abgeglichen.',
-        `Das Sprechblasen-Symbol unten rechts öffnet den Chat mit allen Mitspielern, im Warteraum und im Spiel. Bei neuen Nachrichten blinkt es. Eine Nachricht hat höchstens ${CHAT.maxLength} Zeichen; die letzten ${CHAT.keep} bleiben bis zum Ende der Runde erhalten.`,
-        'Im Fenster „Auswertung“ vergleichst du alle Spieler nach Vermögen (Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Lager und Saatgut).',
-        'Wer die Verbindung verliert, kann mit demselben Browser zurückkehren. Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe und Kraftwerke werden wieder frei. Über „Spiel verlassen“ in den Einstellungen gibst du alles sofort frei.',
+        `Das Sprechblasen-Symbol unten rechts öffnet den Chat mit allen Mitspielern, im Warteraum und im Spiel. Bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann auch schreiben, wer noch nicht mitspielt (als „Gast“ gekennzeichnet). Eine Nachricht hat höchstens ${CHAT.maxLength} Zeichen; die letzten ${CHAT.keep} bleiben bis zum Ende der Runde erhalten.`,
+        'Im Fenster „Auswertung“ vergleichst du alle Spieler nach Vermögen (Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Tankstellen, Lager und Saatgut).',
+        'Wer die Verbindung verliert, kann mit demselben Browser zurückkehren. Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe, Kraftwerke und Tankstellen werden wieder frei. Über „Spiel verlassen“ in den Einstellungen gibst du alles sofort frei.',
         'Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ die Runde beenden (mit zweifacher Rückfrage). Alle sehen, wer beendet hat, und die Schlusswertung. Danach beginnt eine neue Runde im Warteraum.',
       )),
     section('Speichern',

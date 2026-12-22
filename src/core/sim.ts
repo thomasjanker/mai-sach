@@ -1,6 +1,6 @@
 import {
   CROPS, DAY_SECONDS, FUEL_PRICE_PER_L, FUEL_WORK_FACTOR, GOODS, GOOD_IDS, GRAS, MACHINES,
-  REFUEL_SECONDS, WALD, isGood, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
+  REFUEL_SECONDS, TANKSTELLE, WALD, isGood, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchMachine } from './auto';
 import { available, processDelivery, productSource } from './betriebe';
@@ -15,6 +15,7 @@ import { addUsage, emptyUsage, rollUsage } from './usage';
 import type { Abnehmer } from './mapTypes';
 import type { GameStore } from './store';
 import type { MachineState, Result } from './types';
+import type { Station } from './mapTypes';
 
 const de1 = (v: number): string => v.toFixed(1).replace('.', ',');
 
@@ -48,24 +49,26 @@ const pathLength = (road: number[]): number => {
   return len;
 };
 
-/** Nächste erreichbare Tankstelle (kürzester Weg über die Straßen) von (x, y) aus. */
-function nearestStation(store: GameStore, x: number, y: number): { index: number; road: number[] } | null {
+/** Die in der Verteilung gewählte Tankstelle, sonst die nächste erreichbare (kürzester Weg über die Straßen) von (x, y) aus. */
+function findStation(store: GameStore, x: number, y: number): { index: number; road: number[] } | null {
   const g = store.graph;
   const a = g.nearestNode(x, y);
   if (a < 0) return null;
   let best: { index: number; road: number[]; len: number } | null = null;
-  store.map.stations.forEach((s, index) => {
+  for (let index = 0; index < store.map.stations.length; index++) {
+    const s = store.map.stations[index]!;
     const road = g.findPath(a, s.node);
-    if (!road) return;
+    if (!road) continue;
+    if (s.id === store.state.tankwahl) return { index, road };
     const len = pathLength(road) + Math.hypot(road[0]! - x, road[1]! - y);
     if (!best || len < best.len) best = { index, road, len };
-  });
+  }
   return best;
 }
 
-/** Tank ist leer: Fahrt/Arbeit merken und zur nächsten Tankstelle fahren (die Notreserve verbraucht nichts). */
+/** Tank ist leer: Fahrt/Arbeit merken und zur Tankstelle fahren (die Notreserve verbraucht nichts). */
 function beginTankStop(store: GameStore, m: MachineState): void {
-  const found = nearestStation(store, m.x, m.y);
+  const found = findStation(store, m.x, m.y);
   if (!found) {
     // keine Tankstelle erreichbar: Notbetankung vor Ort, damit die Maschine nicht festsitzt
     m.fuel = MACHINES[m.type].tank;
@@ -81,22 +84,24 @@ function beginTankStop(store: GameStore, m: MachineState): void {
   store.emit('machines');
 }
 
-/** Volltanken und bezahlen. */
-function refill(store: GameStore, m: MachineState, stationName: string): void {
+/** Volltanken und bezahlen: an der eigenen Tankstelle zum Einkaufspreis, sonst verdient ihr Besitzer mit. */
+function refill(store: GameStore, m: MachineState, station: Station): void {
   const spec = MACHINES[m.type];
   const liters = Math.max(0, spec.tank - m.fuel);
-  const cost = liters * FUEL_PRICE_PER_L;
+  const own = store.state.tankstellen.includes(station.id);
+  const cost = liters * (own ? TANKSTELLE.einkaufPerL : FUEL_PRICE_PER_L);
   store.state.money -= cost;
   store.record('kraftstoff', -cost);
+  if (!own) store.world.getankt(station.id, liters);
   m.fuel = spec.tank;
   m.tankLeft = 0;
-  store.addMail(`${spec.name} hat bei ${stationName} getankt: ${Math.round(liters)} l, −${formatEuro(cost)}`);
+  store.addMail(`${spec.name} hat bei ${station.name} getankt: ${Math.round(liters)} l, −${formatEuro(cost)}`);
   store.emit('money');
 }
 
 function finishRefuel(store: GameStore, m: MachineState): void {
   const stop = m.tankStop!;
-  refill(store, m, store.map.stations[stop.station]!.name);
+  refill(store, m, store.map.stations[stop.station]!);
   m.tankStop = null;
   // zurück an die Stelle, an der der Tank leer wurde, und von dort wie geplant weiter
   m.path = [...roadTriples(store, m.x, m.y, store.graph.nearestNode(stop.x, stop.y)), stop.x, stop.y, 0, ...stop.path];
@@ -303,7 +308,7 @@ export function abortJob(store: GameStore, machineId: string): Result {
   const fs = st.fields[job.fieldId];
   if (fs) fs.lockedBy = null;
   m.job = null;
-  if (m.status === 'tankt') refill(store, m, store.map.stations[m.tankStop!.station]!.name);
+  if (m.status === 'tankt') refill(store, m, store.map.stations[m.tankStop!.station]!);
   m.tankStop = null;
   startReturn(store, m);
   return { ok: true };

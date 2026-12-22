@@ -3,7 +3,7 @@ import type { Rival } from '../core/world';
 
 /** Aktionen, die ein Client am Server auslösen darf (Namen von GameStore-Methoden). */
 export const ACTION_OPS = [
-  'leaseField', 'cancelLease', 'revokeCancellation', 'buySeed', 'buyMachine', 'buyBetrieb', 'setBetriebOpen', 'buyKraftwerk',
+  'leaseField', 'cancelLease', 'revokeCancellation', 'buySeed', 'buyMachine', 'buyBetrieb', 'setBetriebOpen', 'buyKraftwerk', 'buyTankstelle', 'setTankwahl',
   'sellMachine', 'setVerteilung', 'verteilungGesehen', 'assignJob', 'startTransport', 'cancelJob', 'assignMachine',
   'setAnbau', 'markMailRead',
 ] as const;
@@ -13,7 +13,7 @@ export interface LobbyPlayer { name: string; hofId: string; ready: boolean; onli
 /** Zeile der Schlusswertung. */
 export interface RankingRow { name: string; hof: string; vermoegen: number }
 /** Eine Chat-Nachricht; `zeit` (Server-Uhr in ms) steigt streng an, `from` ist die Kennung des Absenders. */
-export interface ChatLine { zeit: number; from: string; name: string; text: string }
+export interface ChatLine { zeit: number; from: string; name: string; text: string; gast?: boolean }
 
 export type ClientMsg =
   | { t: 'hello'; token: string | null }
@@ -21,7 +21,8 @@ export type ClientMsg =
   | { t: 'act'; seq: number; op: ActionOp; args: unknown[] }
   | { t: 'ready'; ready: boolean }
   | { t: 'speed'; speed: number }
-  | { t: 'chat'; text: string }
+  /** name: nur von Gästen, die noch nicht mitspielen. */
+  | { t: 'chat'; text: string; name?: string }
   | { t: 'endAll' }
   | { t: 'leave' };
 

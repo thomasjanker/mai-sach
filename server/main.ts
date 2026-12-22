@@ -70,7 +70,8 @@ const http = createServer((req, res) => {
 });
 
 // ---------- WebSocket ----------
-interface Sock { ws: WebSocket; greeted: boolean; playerId: string | null; token: string | null }
+/** guestId: Absenderkennung im Chat, solange man noch nicht mitspielt. */
+interface Sock { ws: WebSocket; greeted: boolean; playerId: string | null; token: string | null; guestId: string }
 const socks = new Set<Sock>();
 const wss = new WebSocketServer({ server: http, path: '/ws', perMessageDeflate: true });
 
@@ -83,7 +84,7 @@ const broadcastLobby = (): void => {
 };
 
 wss.on('connection', (ws) => {
-  const sock: Sock = { ws, greeted: false, playerId: null, token: null };
+  const sock: Sock = { ws, greeted: false, playerId: null, token: null, guestId: `g-${crypto.randomUUID()}` };
   socks.add(sock);
 
   ws.on('message', (raw) => {
@@ -110,8 +111,8 @@ wss.on('connection', (ws) => {
           }
           sock.playerId = p.id;
           world.setConnected(p.id, true, Date.now());
-          send(sock, { t: 'chatlog', you: p.id, lines: world.chat });
         }
+        send(sock, { t: 'chatlog', you: sock.playerId ?? sock.guestId, lines: world.chat });
         broadcastLobby();
         break;
       }
@@ -149,9 +150,11 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'chat': {
-        if (!sock.playerId) return;
-        const line = world.say(sock.playerId, msg.text, Date.now());
-        if (line) for (const s of socks) if (s.playerId) send(s, { t: 'chat', line });
+        if (!sock.greeted) return;
+        const line = sock.playerId
+          ? world.say(sock.playerId, msg.text, Date.now())
+          : world.sayGuest(sock.guestId, msg.name, msg.text, Date.now());
+        if (line) for (const s of socks) if (s.greeted) send(s, { t: 'chat', line });
         break;
       }
       case 'endAll': {

@@ -126,6 +126,8 @@ export const MACHINES: Record<
 export const FUEL_WORK_FACTOR = 2;
 export const FUEL_PRICE_PER_L = 1.8;
 export const REFUEL_SECONDS = 3;
+/** Tankstellen: Der Besitzer tankt dort zum Einkaufspreis; an jedem anderen Liter (Mitspieler, Autofahrer aus dem Ort) verdient er die Spanne zum Spritpreis. */
+export const TANKSTELLE = { price: 80000, einkaufPerL: 1.2, kundenLPerDay: 120 };
 
 export const MACHINE_IDS = Object.keys(MACHINES) as MachineTypeId[];
 

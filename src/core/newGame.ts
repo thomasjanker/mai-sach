@@ -45,6 +45,8 @@ export function createNewGame(
     gemeindeZuletzt: {},
     verteilungOffen: [],
     energie: newEnergie(),
+    tankstellen: [],
+    tankwahl: null,
     overdrawnWarned: false,
     seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0 },
     fields,

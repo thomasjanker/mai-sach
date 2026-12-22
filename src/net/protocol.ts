@@ -18,16 +18,18 @@ export type ClientMsg =
   | { t: 'join'; name: string; hofId: string }
   | { t: 'act'; seq: number; op: ActionOp; args: unknown[] }
   | { t: 'ready'; ready: boolean }
+  | { t: 'speed'; speed: number }
   | { t: 'endAll' }
   | { t: 'leave' };
 
-export interface LobbyMsg { t: 'lobby'; phase: 'warten' | 'laeuft'; players: LobbyPlayer[]; full: boolean; resume: LobbyPlayer | null; expired: boolean }
+export interface LobbyMsg { t: 'lobby'; phase: 'warten' | 'laeuft'; players: LobbyPlayer[]; speed: number; full: boolean; resume: LobbyPlayer | null; expired: boolean }
 
 export type ServerMsg =
   | LobbyMsg
   | { t: 'joined'; token: string; playerId: string }
   | { t: 'error'; reason: string }
-  | { t: 'state'; ack: number; you: GameState; rivals: Rival[] }
+  /** zeit: simulierte Echtzeit in ms; wege: seit der letzten Nachricht gefahrene Punkte (ms, x, y, workDone) je Maschine. */
+  | { t: 'state'; ack: number; zeit: number; wege: Record<string, number[]>; you: GameState; rivals: Rival[] }
   | { t: 'res'; seq: number; result: Result }
   | { t: 'kicked'; reason: string }
   | { t: 'ended'; by: string; ranking: RankingRow[] };

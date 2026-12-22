@@ -12,7 +12,8 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST = join(ROOT, 'dist');
 const PORT = Number(process.env.PORT ?? 8080);
 const DATA_DIR = resolve(process.env.DATA_DIR ?? join(ROOT, 'data/server'));
-const SPEED = Number(process.env.SPEED ?? MP.speed);
+/** Nur gesetzt, wenn die Umgebung eine Geschwindigkeit vorgibt; sonst gilt die Wahl im Warteraum. */
+const SPEED = process.env.SPEED ? Number(process.env.SPEED) : undefined;
 const WORLD_FILE = join(DATA_DIR, 'world.json');
 
 const MIME: Record<string, string> = {
@@ -31,7 +32,7 @@ const MIME: Record<string, string> = {
 
 const map = JSON.parse(readFileSync(join(ROOT, 'public/map/maisach.json'), 'utf8')) as MapData;
 const saved = existsSync(WORLD_FILE) ? (JSON.parse(readFileSync(WORLD_FILE, 'utf8')) as SavedWorld) : null;
-if (saved && saved.version !== 6) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
+if (saved && saved.version !== 7) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
 const world = World.load(map, saved, { speed: SPEED, now: Date.now() });
 
 function saveWorld(): void {
@@ -140,6 +141,11 @@ wss.on('connection', (ws) => {
         broadcastLobby();
         break;
       }
+      case 'speed': {
+        if (!sock.playerId) return;
+        if (world.setSpeed(sock.playerId, Number(msg.speed))) broadcastLobby();
+        break;
+      }
       case 'endAll': {
         const r = sock.playerId ? world.endAll(sock.playerId) : null;
         if (!r) return;
@@ -192,6 +198,7 @@ setInterval(() => {
 setInterval(() => {
   if (world.phase !== 'laeuft') return;
   for (const s of socks) if (s.playerId) s.ws.send(world.snapshotJson(s.playerId));
+  world.wegeVersendet();
 }, MP.snapshotMs);
 
 setInterval(() => {

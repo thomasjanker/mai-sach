@@ -13,7 +13,7 @@ import { ACTION_OPS, type ActionOp, type LobbyMsg, type LobbyPlayer, type Rankin
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
-export interface SavedWorld { version: 6; phase: Phase; day: number; dayFrac: number; nextPlayerId: number; players: SavedPlayer[] }
+export interface SavedWorld { version: 7; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[] }
 
 export interface Player {
   id: string;
@@ -28,7 +28,8 @@ export interface Player {
   lastSeq: number;
 }
 
-export interface WorldOptions { speed: number; now: number; maxPlayers?: number }
+/** speed: Startwert; hat Vorrang vor dem gespeicherten. */
+export interface WorldOptions { speed?: number; now: number; maxPlayers?: number }
 
 export type JoinResult = { ok: true; player: Player } | { ok: false; reason: string };
 
@@ -39,25 +40,28 @@ export class World {
   day = START_DAY;
   dayFrac = 0;
   nextPlayerId = 1;
-  readonly speed: number;
+  speed: number;
+  private readonly startSpeed: number;
   readonly maxPlayers: number;
   private players: Player[] = [];
 
   constructor(readonly map: MapData, opts: Pick<WorldOptions, 'speed' | 'maxPlayers'>) {
-    this.speed = opts.speed;
+    this.startSpeed = opts.speed ?? MP.speed;
+    this.speed = this.startSpeed;
     this.maxPlayers = opts.maxPlayers ?? MP.maxPlayers;
   }
 
   /** Welt aus dem Speicherstand; die Ausfallzeit des Servers zählt nicht als Abwesenheit. */
   static load(map: MapData, data: SavedWorld | null, opts: WorldOptions): World {
     const w = new World(map, opts);
-    if (data?.version !== 6) return w; // ältere Speicherstände werden verworfen
+    if (data?.version !== 7) return w; // ältere Speicherstände werden verworfen
     w.phase = data.phase;
     w.day = data.day;
     w.dayFrac = data.dayFrac;
     w.nextPlayerId = data.nextPlayerId;
+    w.speed = opts.speed ?? data.speed;
     for (const sp of data.players) {
-      sp.state.speed = opts.speed;
+      sp.state.speed = w.speed;
       w.players.push({ ...w.makePlayer(sp.id, sp.token, sp.name, sp.state, false, opts.now), ready: sp.ready });
     }
     return w;
@@ -70,10 +74,11 @@ export class World {
 
   serialize(): SavedWorld {
     return {
-      version: 6,
+      version: 7,
       phase: this.phase,
       day: this.day,
       dayFrac: this.dayFrac,
+      speed: this.speed,
       nextPlayerId: this.nextPlayerId,
       players: this.players.map((p) => ({ id: p.id, token: p.token, name: p.name, lastSeen: p.lastSeen, ready: p.ready, state: p.state })),
     };
@@ -89,6 +94,7 @@ export class World {
       t: 'lobby',
       phase: this.phase,
       players: this.players.map(lobbyPlayer),
+      speed: this.speed,
       full: this.players.length >= this.maxPlayers,
       resume: me ? lobbyPlayer(me) : null,
       expired: token !== null && !me,
@@ -126,6 +132,14 @@ export class World {
 
   anyConnected(): boolean { return this.players.some((p) => p.connected); }
 
+  /** Geschwindigkeit der nächsten Runde; wählt im Warteraum jeder, die letzte Wahl gilt. */
+  setSpeed(id: string, speed: number): boolean {
+    if (!this.byId(id) || this.phase !== 'warten' || !(MP.speeds as readonly number[]).includes(speed)) return false;
+    this.speed = speed;
+    for (const p of this.players) p.state.speed = speed;
+    return true;
+  }
+
   /** „Start“ drücken oder zurücknehmen; true, wenn damit die Runde beginnt. */
   setReady(id: string, ready: boolean): boolean {
     const p = this.byId(id);
@@ -152,6 +166,7 @@ export class World {
     this.phase = 'warten';
     this.day = START_DAY;
     this.dayFrac = 0;
+    this.speed = this.startSpeed;
   }
 
   /** Die laufende Runde für alle beenden; liefert, wer es war, und die Schlusswertung. */
@@ -238,7 +253,7 @@ export class World {
         owner.state.money -= paid;
         owner.store.record('wareneinkauf', -paid);
         const tText = `${t.toFixed(1).replace('.', ',')} t ${GOODS[good].name}`;
-        const text = `${self.name} hat ${tText} an deine ${b.label} geliefert: −${formatEuro(paid)}. ${processDelivery(owner.store, b, good, t)}`;
+        const text = `${self.name} hat ${tText} an deinen Betrieb ${b.label} geliefert: −${formatEuro(paid)}. ${processDelivery(owner.store, b, good, t)}`;
         owner.store.addMail(text);
         owner.store.emit('money');
         return { ok: true, paid, owner: owner.name };
@@ -253,9 +268,19 @@ export class World {
   snapshotJson(id: string): string {
     const p = this.byId(id);
     if (!p) return JSON.stringify({ t: 'error', reason: 'Unbekannter Spieler' });
+    // Wege: eigene Maschinen unter ihrer Kennung, fremde unter „Spieler/Maschine“
+    const wege: Record<string, number[]> = {};
+    for (const q of this.players) {
+      for (const [mid, weg] of q.sim.wege) wege[q.id === id ? mid : `${q.id}/${mid}`] = weg;
+    }
     return JSON.stringify(
-      { t: 'state', ack: p.lastSeq, you: p.state, rivals: this.rivalsOf(id) },
+      { t: 'state', ack: p.lastSeq, zeit: Math.round(p.sim.clock * 1000), wege, you: p.state, rivals: this.rivalsOf(id) },
       (k, v) => (k === 'path' ? [] : v),
     );
+  }
+
+  /** Nach dem Versand an alle: die gesammelten Wege sind verschickt. */
+  wegeVersendet(): void {
+    for (const p of this.players) p.sim.wege.clear();
   }
 }

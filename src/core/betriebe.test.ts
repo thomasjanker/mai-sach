@@ -6,7 +6,7 @@ import { createNewGame } from './newGame';
 import { Simulation } from './sim';
 import { GameStore } from './store';
 import { makeTestMap } from './testMap';
-import { bookTrip, nextTarget } from './verteilung';
+import { blockierteWaren, bookTrip, nextTarget, nurEigene } from './verteilung';
 
 let store: GameStore;
 let sim: Simulation;
@@ -100,6 +100,14 @@ describe('eigene Betriebe', () => {
     expect(ledgerTotals(store.state).mais).toBe(0);
     expect(store.state.mail[0]!.text).toContain('10.000 kWh Biogas ins Gasnetz eingespeist');
   });
+
+  it.each(['back1', 'brau'])('Gaststätten gibt es erst mit %s', (verarbeiter) => {
+    store.state.money = 1e6;
+    expect(store.buyBetrieb('gast1')).toEqual({ ok: false, reason: 'Gaststätten gibt es erst mit einer eigenen Bäckerei oder Brauerei' });
+    expect(store.state.money).toBe(1e6);
+    expect(store.buyBetrieb(verarbeiter)).toEqual({ ok: true });
+    expect(store.buyBetrieb('gast1')).toEqual({ ok: true });
+  });
 });
 
 describe('Verteilung', () => {
@@ -173,6 +181,26 @@ describe('Verteilung', () => {
     expect(store.setVerteilung('weizen', { nord: 100 }).ok).toBe(false);
     expect(store.setVerteilung('weizen', { gemeinde: 100, back1: 0 })).toEqual({ ok: true });
     expect(store.state.verteilung.weizen).toEqual({ gemeinde: 100 });
+  });
+
+  it('die Vorbelegung verteilt gleichmäßig auf die eigenen Abnehmer der Ware', () => {
+    expect(nurEigene(store, 'weizen')).toBeNull();
+    own('back1');
+    expect(nurEigene(store, 'weizen')).toEqual({ back1: 100 });
+    own('gast1', 'gast2');
+    expect(nurEigene(store, 'brot')).toEqual({ gast1: 50, gast2: 50 });
+    store.map.abnehmer.push({ ...store.map.abnehmer.find((b) => b.id === 'gast2')!, id: 'gast3' });
+    own('gast3');
+    expect(nurEigene(store, 'brot')).toEqual({ gast1: 34, gast2: 33, gast3: 33 });
+  });
+
+  it('volle eigene Gaststätte ist keine Sackgasse: das Brot wartet', () => {
+    own('back1', 'gast1');
+    store.state.betriebe['back1']!.stock.brot = 10;
+    store.state.betriebe['gast1']!.stock.brot = 10; // voll
+    store.setVerteilung('brot', { gast1: 100 });
+    expect(nextTarget(store, 'brot', 10)).toBeNull();
+    expect(blockierteWaren(store)).toEqual([]);
   });
 });
 

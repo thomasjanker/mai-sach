@@ -135,6 +135,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #start .menu button { font-size: 24px; padding: 8px 14px; }
 #start .menu .detail { display: block; font-size: 15px; color: #8a7d68; margin-top: 2px; }
 #start .menu button.primary { background: #e0cf9c; }
+#start .speedrow { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 14px; }
+#start .speedinfo { margin: 6px 0 16px; }
 #start .confirm { margin-top: 14px; padding: 10px 12px; border: 2px dashed #b8322a; border-radius: 12px; }
 #start .confirm .buttons { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
 #start .hofcard { width: 900px; max-width: 96vw; text-align: left; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
@@ -241,7 +243,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #ui button.primary { background: #e0cf9c; }
 
 /* ---------- Mehrspieler ---------- */
-#topbar .rival { font-size: 18px; color: #6b5c44; }
 #ui .notice { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); padding: 8px 20px; z-index: 200; color: #b8322a; font-size: 20px; }
 #netstate { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; pointer-events: auto; }
 #netstate .card { padding: 22px 30px; display: flex; flex-direction: column; align-items: center; gap: 14px; font-size: 22px; text-align: center; max-width: 90vw; }

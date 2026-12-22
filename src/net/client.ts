@@ -1,3 +1,4 @@
+import type { Fahrten } from '../core/fahrten';
 import type { FieldsEvent, GameStore } from '../core/store';
 import type { GameState } from '../core/types';
 import type { RivalIndex } from '../core/world';
@@ -91,7 +92,7 @@ const sig = (v: unknown): string => JSON.stringify(v);
  * Hängt den Store an den Server: Aktionen laufen zuerst lokal (sofortige Rückmeldung) und gehen dann an den Server,
  * der Spielstand kommt vom Server zurück und ersetzt den lokalen.
  */
-export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connection, prefs: Prefs): void {
+export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connection, prefs: Prefs, fahrten: Fahrten): void {
   let sentSeq = 0;
   const target = store as unknown as Record<string, (...a: unknown[]) => { ok: boolean; reason?: string } | void>;
   for (const op of ACTION_OPS) {
@@ -110,6 +111,7 @@ export function attachRemote(store: GameStore, rivals: RivalIndex, conn: Connect
   const rivalFieldIds = () => new Set(rivals.rivals().flatMap((r) => r.fields));
 
   conn.on('state', (msg) => {
+    fahrten.receive(msg); // vor dem ack-Vergleich: sonst stünden die Fahrzeuge nach jeder eigenen Aktion
     const s = store.state;
     if (msg.ack < sentSeq) {
       // Eigene Aktionen sind noch unterwegs: lokalen Stand behalten, nur die Mitspieler übernehmen

@@ -359,6 +359,7 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('brauerei', makeBreweryIcon());
   scene.textures.addCanvas('baeckerei', makeBakeryIcon());
   scene.textures.addCanvas('gaststaette', makeRestaurantIcon());
+  scene.textures.addCanvas('holzbetrieb', makeWoodIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
   scene.textures.addCanvas('solar', makeSolarIcon());
   scene.textures.addCanvas('wind', makeWindIcon());
@@ -445,6 +446,25 @@ function makeBreweryIcon(): HTMLCanvasElement {
   box(rc, 16, 22, 28, 28, '#f2b632', 102, 0.5, 2); // Krug
   for (const x of [23, 30, 37]) rc.line(x, 28, x, 44, { stroke: '#fbe29a', strokeWidth: 2, roughness: 0.4, seed: 103 + x }); // Perlen
   rc.ellipse(30, 21, 32, 11, { fill: '#ffffff', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.6, seed: 110 }); // Schaum
+  return canvas;
+}
+
+/** Kartensymbol des Holzbetriebs: drei gestapelte Stämme (Stirnseiten mit Jahresringen) und eine Axt im runden Schild. */
+function makeWoodIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 200 });
+  rc.line(37, 33, 48, 12, { stroke: INK, strokeWidth: 5.5, roughness: 0.3, seed: 201 }); // Axtstiel
+  rc.line(37, 33, 48, 12, { stroke: '#c98a45', strokeWidth: 3, roughness: 0.3, seed: 202 });
+  rc.polygon([[45, 9], [56, 13], [54, 24], [44, 17]], { fill: '#b9bec4', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.4, seed: 203 }); // Blatt
+  for (const [x, y, seed] of [[21, 43, 204], [41, 43, 207], [31, 28, 210]] as const) {
+    rc.circle(x, y, 19, { fill: '#8a5a2b', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.5, seed });
+    rc.circle(x, y, 13, { fill: '#d9ab6a', fillStyle: 'solid', stroke: 'none', roughness: 0.3, seed: seed + 1 });
+    rc.circle(x, y, 6, { stroke: '#6b4721', strokeWidth: 1, roughness: 0.3, seed: seed + 2 }); // Jahresring
+  }
   return canvas;
 }
 

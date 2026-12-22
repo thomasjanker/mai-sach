@@ -1,6 +1,6 @@
 import {
   BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CROPS, DISPO_LIMIT, ENERGIE,
-  GASTSTAETTE, GOODS, GOOD_IDS, RENT_PER_HA_YEAR, SELL_FACTOR, WALD,
+  GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, RENT_PER_HA_YEAR, SELL_FACTOR,
 } from '../config/balance';
 import { formatEuro } from '../core/format';
 import { el, svgNode } from './dom';
@@ -19,7 +19,7 @@ const ct = (euro: number): string => `${(euro * 100).toFixed(0)} ct`;
 
 /** Schaubild der Warenketten mit Preisen; alle Werte aus der Konfiguration. */
 function chainDiagram(): SVGSVGElement {
-  const svg = svgNode('svg', { viewBox: '0 0 1040 500', class: 'chains', role: 'img', 'aria-label': 'Schaubild der Warenketten mit Preisen' });
+  const svg = svgNode('svg', { viewBox: '0 0 1240 500', class: 'chains', role: 'img', 'aria-label': 'Schaubild der Warenketten mit Preisen' });
   const marker = svgNode('marker', { id: 'chain-arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
   marker.appendChild(svgNode('path', { d: 'M0 0L10 5L0 10Z', fill: '#4a3b28' }));
   const defs = svgNode('defs', {});
@@ -52,6 +52,9 @@ function chainDiagram(): SVGSVGElement {
   box(890, 330, 130, 60, 'Stromnetz');
   box(250, 330, 170, 60, 'Gasnetz');
   box(470, 440, 360, 50, 'Gäste');
+  box(1060, 20, 160, 60, 'Wald');
+  box(1060, 180, 160, 60, 'Holzbetrieb', formatEuro(BETRIEB_PRICE.holzbetrieb));
+  box(1060, 330, 160, 60, 'Kunden');
 
   arrow(280, 80, 280, 178, priced('mais'), 274, 135, 'end');
   arrow(545, 80, 545, 178, priced('weizen'), 551, 135);
@@ -63,6 +66,10 @@ function chainDiagram(): SVGSVGElement {
   const perKwh = (euro: number): string => `${euro.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €/kWh`;
   arrow(955, 240, 955, 328, perKwh(ENERGIE.feedInPricePerKwh), 949, 290, 'end');
   arrow(335, 240, 335, 328, perKwh(BIOGAS.gasPricePerKwh), 341, 290);
+  const { brennholz, moebel } = HOLZBETRIEB.produkte;
+  arrow(1140, 80, 1140, 178, priced('holz'), 1134, 135, 'end');
+  arrow(1140, 240, 1140, 328, `${brennholz.name} ${formatEuro(brennholz.pricePerT)}/t`, 1134, 278, 'end');
+  text(1134, 300, `${moebel.name} ${formatEuro(moebel.pricePerT)}/t`, 16, '#4a3b28', 'end');
   return svg;
 }
 
@@ -74,6 +81,7 @@ function chainSection(): HTMLElement {
       'Mais und Gras → Biogasanlage → Biogas ins Gasnetz.',
       'Weizen → Bäckerei → Brot → Gaststätte → Gäste.',
       'Gerste → Brauerei → Bier → Gaststätte → Gäste.',
+      'Holz → Holzbetrieb → Brennholz oder Möbel → Kunden. Der Harvester liefert direkt.',
       'Solarfelder und Windkraft → Strom an den Netzbetreiber.',
       'Lieferst du an einen Betrieb, der dir nicht gehört, wirst du gleich bezahlt: vom Mitspieler, dem er gehört, sonst von der Gemeinde. Lieferst du in deinen eigenen Betrieb, verdienst du erst, wenn das Produkt verkauft ist. Jeder Besitzer kann die Annahme von Mitspielern abschalten.',
       'Alle Preise sind fest.',
@@ -81,7 +89,6 @@ function chainSection(): HTMLElement {
     table(['Ware', 'Abnehmer', 'Preis je t'], [
       ...goods,
       ['Raps', 'beim Ernten verkauft', formatEuro(CROPS.raps.pricePerT!)],
-      ['Holz', 'beim Abholzen verkauft', `${formatEuro(WALD.pricePerFm)} je fm`],
     ]),
     table(['Betrieb', 'Kaufpreis', 'Verarbeitung'], [
       ...BUYER_KINDS.map((k) => [BUYERS[k].name, formatEuro(BETRIEB_PRICE[k]), betriebInfo(k)]),
@@ -101,12 +108,12 @@ export function helpContent(): HTMLElement {
         'Karte verschieben: mit gedrückter linker Maustaste ziehen oder mit den Pfeiltasten bzw. W, A, S, D.',
         'Zoomen: Mausrad, die Tasten + und − oder die Knöpfe an der kleinen Karte.',
         'Das Karten-Symbol unten links klappt die kleine Karte auf und zu. Sie zeigt die ganze Gemeinde: Ein Klick darauf springt dorthin, „Hof“ zentriert deinen Hof.',
-        'Links oben liegen die Symbole für Bauernhofverwaltung (Scheune), Energieverwaltung (Blitz), Statistik, Auswertung und Postfach. Ein Klick auf Scheune oder Blitz klappt das Menü auf, ein zweiter wieder zu.',
-        'Die Zeit läuft für alle gleich schnell (4×, ein Tag dauert zweieinhalb Sekunden) und lässt sich nicht anhalten. Ist kein Spieler verbunden, steht die Welt still.',
+        'Links oben liegen die Symbole für Bauernhofverwaltung (Scheune), Verwaltung (Säulenhaus), Energieverwaltung (Blitz), Statistik, Auswertung und Postfach. Ein Klick auf Scheune, Säulenhaus oder Blitz klappt das Menü auf, ein zweiter wieder zu.',
+        'Die Zeit läuft für alle gleich schnell und lässt sich nicht anhalten. Wie schnell (4×, 6× oder 8×), stellt ihr im Warteraum ein. Ist kein Spieler verbunden, steht die Welt still.',
         'Esc schließt Fenster, Menüs und die Auswahl.',
       )),
     section('Felder pachten',
-      p(`Öffne das Rathaus (Knopf in der Bauernhofverwaltung oder Klick auf das Rathaus-Symbol an der Schulstraße in Maisach). Dort siehst du alle freien Felder, nach Pacht aufsteigend sortiert (das günstigste zuerst). Mit „Zeigen“ springt die Karte hin, „Pachten“ bucht die erste Jahrespacht ab (Acker ${formatEuro(RENT_PER_HA_YEAR.acker)}, Wiese ${formatEuro(RENT_PER_HA_YEAR.wiese)}, Wald ${formatEuro(RENT_PER_HA_YEAR.wald)} je Hektar und Jahr).`),
+      p(`Öffne das Rathaus (Knopf in der Verwaltung oder Klick auf das Rathaus-Symbol an der Schulstraße in Maisach). Dort siehst du alle freien Felder, nach Pacht aufsteigend sortiert (das günstigste zuerst). Mit „Zeigen“ springt die Karte hin, „Pachten“ bucht die erste Jahrespacht ab (Acker ${formatEuro(RENT_PER_HA_YEAR.acker)}, Wiese ${formatEuro(RENT_PER_HA_YEAR.wiese)}, Wald ${formatEuro(RENT_PER_HA_YEAR.wald)} je Hektar und Jahr).`),
       p('Die Farben zeigen, was ein Grundstück ist: Acker sind ocker bis braun, Wiesen hellgrün, Wald dunkelgrün mit Bäumen. Blau umrandet sind deine eigenen Felder, rot gefärbt die Felder deiner Mitspieler.'),
       p('Die Pacht läuft unbefristet. Die Jahrespacht wird jedes Jahr am Jahrestag der Pachtung abgebucht. Du kannst sie jederzeit kündigen: Im Auswahlfeld des Feldes oder im Rathaus unter „Meine Pachten“. Sie endet dann am nächsten Jahrestag der Pachtung, bis dahin kannst du das Feld weiter nutzen, und die Kündigung lässt sich zurücknehmen. Danach fällt das Feld an die Gemeinde zurück und was noch wächst, geht verloren. Auch wenn dein Konto für die Jahrespacht zu weit überzogen ist, wird die Pacht beendet.')),
     section('Säen und ernten',
@@ -114,11 +121,11 @@ export function helpContent(): HTMLElement {
         'Im Saatgut-Laden kaufst du Saatgut je Hektar. Jede Frucht hat ihre eigene Aussaatzeit. Der Vorrat steht auf dem Knopf „Saatgut“ in der Bauernhofverwaltung. Der Knopf und das Scheunen-Symbol blinken rot, wenn ein Feld jetzt bestellt werden soll und das Saatgut dafür nicht reicht.',
         'Säen geht nur auf brachen Äckern und nur in der Aussaatzeit. Danach wächst die Frucht, bis sie erntereif ist. Du bekommst Post. Wie lange eine Frucht bis zur Reife braucht, siehst du als Mouse-Over in der Fruchtauswahl; im Feldpanel läuft die Restzeit mit.',
         'Ernte nicht zu spät: Überreife Frucht bringt weniger Ertrag.',
-        'Wiesen kannst du von Mai bis September mähen, das Gras kommt ins Lager am Hof. Wald lässt sich abholzen und wächst in etwa drei Jahren nach.',
+        'Wiesen kannst du von Mai bis September mähen, das Gras kommt ins Lager am Hof. Wald lässt sich abholzen, der Harvester bringt das Holz direkt zu einem Holzbetrieb. Der Wald wächst in etwa drei Jahren nach.',
       )),
     section('Maschinen',
       list(
-        'Beim Maschinenhändler kaufst du Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk und Forst-Harvester, jeweils in klein und groß. Auf dem Hof stehen schon ein kleiner Traktor, ein kleiner Mähdrescher und ein Traktor mit Anhänger.',
+        'Im Maschinenhandel kaufst du Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk und Forst-Harvester, jeweils in klein und groß. Auf dem Hof stehen schon ein kleiner Traktor, ein kleiner Mähdrescher und ein Traktor mit Anhänger.',
         'Es gibt keine Handarbeit: Gesät, geerntet, gemäht und abgeholzt wird nur von Maschinen, die du einem Feld dauerhaft zuordnest (Abschnitt „Automatik“). Mais, Gras, Gerste und Weizen fährt der Traktor mit Anhänger von selbst zu Biogasanlagen, Brauerei und Bäckereien, so wie es deine Verteilung vorsieht.',
         'Die Maschine fährt über die Straßen zum Feld, arbeitet Spur für Spur und kehrt danach zum Hof zurück. Mit „Abbrechen“ im Auswahlfeld rechts holst du sie zurück.',
         `Fahren und Arbeiten kosten nichts, nur das Tanken. Verkaufen kannst du eine Maschine nur am Hof, zum halben Preis (${Math.round(SELL_FACTOR * 100)} %).`,
@@ -137,24 +144,25 @@ export function helpContent(): HTMLElement {
       )),
     section('Lager, Abnehmer und Lieferung',
       list(
-        'Mais, Gras, Gerste und Weizen bringen beim Ernten und Mähen kein Geld. Mähdrescher und Mähwerk bringen sie ins Lager am Hof (Knopf „Lager“ in der Bauernhofverwaltung). Raps und Holz werden gleich verkauft.',
-        `Bezahlt wird erst beim Abnehmer: Mais (${formatEuro(GOODS.mais.pricePerT)} je Tonne) und Gras (${formatEuro(GOODS.gras.pricePerT)}) an einer Biogasanlage, Gerste in der Brauerei (${formatEuro(GOODS.gerste.pricePerT)}) und Weizen in einer Bäckerei (${formatEuro(GOODS.weizen.pricePerT)}).`,
-        'Biogasanlagen, Brauerei, Bäckereien und Gaststätten sind auf der Karte markiert, im Lager-Fenster stehen Name und Adresse.',
-        'Dorthin fährt der Traktor mit Anhänger. Einer steht gratis auf dem Hof, weitere gibt es beim Maschinenhändler. Ein Anhänger fasst 12 t und lädt immer nur eine Sorte, zuerst die mit dem größten Vorrat.',
+        'Mais, Gras, Gerste und Weizen bringen beim Ernten und Mähen kein Geld. Mähdrescher und Mähwerk bringen sie ins Lager am Hof (Knopf „Lager“ in der Bauernhofverwaltung). Raps wird gleich verkauft, Holz erst beim Holzbetrieb bezahlt.',
+        `Bezahlt wird erst beim Abnehmer: Mais (${formatEuro(GOODS.mais.pricePerT)} je Tonne) und Gras (${formatEuro(GOODS.gras.pricePerT)}) an einer Biogasanlage, Gerste in der Brauerei (${formatEuro(GOODS.gerste.pricePerT)}), Weizen in einer Bäckerei (${formatEuro(GOODS.weizen.pricePerT)}) und Holz bei einem Holzbetrieb (${formatEuro(GOODS.holz.pricePerT)}).`,
+        'Biogasanlagen, Brauerei, Bäckereien, Gaststätten und Holzbetriebe sind auf der Karte markiert, im Lager-Fenster stehen Name und Adresse.',
+        'Dorthin fährt der Traktor mit Anhänger. Einer steht gratis auf dem Hof, weitere gibt es im Maschinenhandel. Ein Anhänger fasst 12 t und lädt immer nur eine Sorte, zuerst die mit dem größten Vorrat.',
         'Wohin er liefert, bestimmt deine Verteilung. Er fährt von selbst los, sobald genug im Lager liegt.',
       )),
     section('Verteilung',
       list(
-        'Unter „Verteilung“ (in der Bauernhofverwaltung) legst du für jede Ware fest, welcher Anteil wohin geht: eine Zeile je gekauftem Betrieb, deinem oder dem eines Mitspielers, und eine Zeile „Gemeinde“ für alle unverkauften, die reihum drankommen. Zusammen müssen es 100 % sein; bei 0 % wird die Ware nicht geliefert.',
+        'Unter „Verteilung“ (in der Verwaltung) legst du für jede Ware fest, welcher Anteil wohin geht: eine Zeile je gekauftem Betrieb, deinem oder dem eines Mitspielers, und eine Zeile „Gemeinde“ für alle unverkauften, die reihum drankommen. Zusammen müssen es 100 % sein; bei 0 % wird die Ware nicht geliefert.',
         'Die Verteilung gilt für alle deine Fahrzeuge und wirkt ab der nächsten Abfahrt. Das Spiel ändert sie nie von selbst. Anfangs geht alles an die Gemeinde.',
-        'Kaufst du oder ein Mitspieler einen Betrieb, öffnet sich die Verteilung zum Anpassen. Der neue Betrieb steht zunächst auf 0 %. Kaufst du die Brauerei, gibt es für Gerste keine Gemeinde mehr: Sie steht dann bei dir auf 100 %. Kauft sie ein Mitspieler, stell deine Gerste auf seine Brauerei, sonst bleibt sie liegen.',
-        'Nimmt ein Ziel gerade nichts an (Lager voll, Annahme abgeschaltet, Besitzer kann nicht zahlen), geht die Ladung an die anderen Ziele. Nimmt keines an, bleibt die Ware liegen.',
+        'Kaufst du oder ein Mitspieler einen Betrieb, öffnet sich die Verteilung zum Anpassen. Hast du selbst gekauft, sind dort nur noch deine eigenen Betriebe vorbelegt; das gilt, sobald du „Speichern“ drückst. Betriebe von Mitspielern stehen auf 0 %. Kaufst du die Brauerei, gibt es für Gerste keine Gemeinde mehr: Sie steht dann bei dir auf 100 %. Kauft sie ein Mitspieler, stell deine Gerste auf seine Brauerei, sonst bleibt sie liegen.',
+        'Nimmt ein Ziel gerade nichts an (Lager voll, Annahme abgeschaltet, Besitzer kann nicht zahlen), geht die Ladung an die anderen Ziele. Nimmt keines an, bleibt die Ware liegen. Dann meldet sich ein Fenster „Ware bleibt liegen“ mit dem Grund. Sind nur deine eigenen Gaststätten eingestellt und voll, warten Brot und Bier, bis deine Gäste wieder Platz geschaffen haben.',
       )),
     section('Eigene Betriebe',
       list(
-        'Biogasanlagen, Bäckereien, die Brauerei und Gaststätten kannst du kaufen: im Rathaus unter „Betriebe“ oder mit einem Klick auf den Betrieb in der Karte. Jeder Betrieb gehört nur einem Spieler.',
+        'Biogasanlagen, Bäckereien, die Brauerei, Gaststätten und Holzbetriebe kannst du kaufen: im Rathaus unter „Betriebe“ oder mit einem Klick auf den Betrieb in der Karte. Jeder Betrieb gehört nur einem Spieler. Gaststätten gibt es erst, wenn dir eine Bäckerei oder die Brauerei gehört.',
         `In deiner Biogasanlage wird aus Mais und Gras Biogas, das sofort ins Gasnetz eingespeist und bezahlt wird (${ct(BIOGAS.gasPricePerKwh)} je kWh). In deiner Bäckerei wird aus Weizen Brot, in deiner Brauerei aus Gerste Bier; dabei bringt die Ware selbst kein Geld, erst das verkaufte Produkt.`,
-        'Brot und Bier fährt der Laster: Er holt sie von selbst in deinem Betrieb ab und bringt sie nach deiner Verteilung zu den Gaststätten. Zu jeder Bäckerei und zur Brauerei gehört ein Laster, weitere gibt es beim Maschinenhändler.',
+        'In deinem Holzbetrieb wird aus dem angelieferten Holz Brennholz oder Möbel. Beides wird gleich bei der Lieferung verkauft.',
+        'Brot und Bier fährt der Laster: Er holt sie von selbst in deinem Betrieb ab und bringt sie nach deiner Verteilung zu den Gaststätten. Zu jeder Bäckerei und zur Brauerei gehört ein Laster, weitere gibt es im Maschinenhandel.',
         `In deiner eigenen Gaststätte kaufen die Gäste jeden Tag aus dem Vorrat und bringen mehr als eine Gaststätte, die dir nicht gehört. Je Ware passen ${GASTSTAETTE.capT} t ins Lager, ein volles Lager nimmt nichts mehr an.`,
         'Im Auswahlfeld deines Betriebs schaltest du „Lieferungen von Mitspielern annehmen“ ein oder aus. Lieferungen von Mitspielern bezahlst du zum festen Preis von deinem Konto und verarbeitest die Ware selbst. Reicht dein Guthaben nicht, nimmt der Betrieb sie nicht an.',
       )),
@@ -168,13 +176,13 @@ export function helpContent(): HTMLElement {
       p('Jede Maschine hat einen Tank, der beim Fahren und noch stärker bei der Feldarbeit leer wird. Den Füllstand siehst du im Auswahlfeld und im Fuhrpark. Ist der Tank leer, fährt die Maschine von selbst zur nächsten Tankstelle in Maisach, tankt voll und setzt ihre Arbeit an der Stelle fort, wo sie aufgehört hat. Der Kraftstoff kostet Geld. Die Tankstellen sind auf der Karte eingezeichnet und im Fuhrpark aufgelistet.')),
     section('Geld',
       p(`Du startest mit etwas Kapital. Das Konto darf bis ${formatEuro(-DISPO_LIMIT)} ins Minus (Dispo). Saatgut lässt sich dann noch kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Ist das Konto zu weit überzogen, wird die Pacht gekündigt.`),
-      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Biogas, Strom und Maschinenverkauf, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
+      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Biogas, Brennholz und Möbeln, Strom und Maschinenverkauf, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
     section('Mehrspieler und Auswertung',
       list(
         'Nach der Anmeldung landest du im Warteraum. Dort stehen alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben. Während eine Runde läuft, kann niemand neu dazukommen.',
         'Jeder Spieler hat einen eigenen Hof, eigene Felder und eigene Maschinen. Jedes Feld, jeder Betrieb und jedes Kraftwerk gehört immer nur einem Spieler; was ein Mitspieler besitzt, kannst du nicht pachten oder kaufen.',
         'Die Maschinen deiner Mitspieler siehst du blass auf der Karte, ihre Felder sind rot. Alles wird laufend abgeglichen.',
-        'Im Fenster „Auswertung“ vergleichst du alle Spieler nach Vermögen (Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Lager und Saatgut). Oben in der Leiste steht der beste Konkurrent.',
+        'Im Fenster „Auswertung“ vergleichst du alle Spieler nach Vermögen (Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Lager und Saatgut).',
         'Wer die Verbindung verliert, kann mit demselben Browser zurückkehren. Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe und Kraftwerke werden wieder frei. Über „Spiel verlassen“ in den Einstellungen gibst du alles sofort frei.',
         'Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ die Runde beenden (mit zweifacher Rückfrage). Alle sehen, wer beendet hat, und die Schlusswertung. Danach beginnt eine neue Runde im Warteraum.',
       )),

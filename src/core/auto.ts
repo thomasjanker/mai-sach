@@ -1,4 +1,4 @@
-import { CROPS, MACHINES, type CropId } from '../config/balance';
+import { CROPS, MACHINES, MIN_AUTO_LOAD_T, WALD, type CropId } from '../config/balance';
 import { formatMonths, monthOf } from './clock';
 import { checkAction, sowableCrop } from './fields';
 import { chooseGood } from './sim';
@@ -6,15 +6,13 @@ import { stockTotal } from './stock';
 import { formatHa } from './format';
 import type { GameStore } from './store';
 import type { MachineState } from './types';
+import { nextTarget } from './verteilung';
 
 const WARN_EVERY_DAYS = 30;
 
 /** Gekündigte Pacht: gesät wird nur, was noch vor dem Ende der Pacht reif wird. */
 export const harvestableBeforeLeaseEnds = (fs: { endsAt: number | null }, crop: CropId, day: number): boolean =>
   fs.endsAt === null || day + CROPS[crop].growDays <= fs.endsAt;
-
-/** Ab dieser Menge einer Ware im Lager fährt ein Transporter los. */
-const MIN_AUTO_LOAD_T = 2;
 
 /**
  * Schickt eine freie Maschine zum nächsten ihr zugeordneten Feld, auf dem eine ihrer Aufgaben jetzt möglich ist,
@@ -45,6 +43,16 @@ export function dispatchMachine(store: GameStore, m: MachineState): boolean {
         }
       }
       if (!checkAction(def, fs, m.type, action, crop, st).ok) continue;
+      if (action === 'abholzen' && !nextTarget(store, 'holz', def.areaHa * WALD.yieldT)) {
+        if (st.day - fs.autoWarnDay >= WARN_EVERY_DAYS) {
+          fs.autoWarnDay = st.day;
+          store.addMail(
+            `${def.name}: Der Harvester wartet. Laut deiner Verteilung nimmt gerade kein Holzbetrieb ${formatHa(def.areaHa * WALD.yieldT)} t Holz an.`,
+            { fieldId: id, action: 'zeigen' },
+          );
+        }
+        continue;
+      }
       candidates.push({ id, d: Math.hypot(def.cx - m.x, def.cy - m.y), crop });
     }
     candidates.sort((a, b) => a.d - b.d);

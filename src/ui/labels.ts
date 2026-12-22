@@ -1,6 +1,6 @@
 import {
-  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, VERARBEITUNG,
-  type ActionId, type BuyerKind, type CropId,
+  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, VERARBEITUNG,
+  type ActionId, type BuyerKind, type CropId, type HolzProdukt,
 } from '../config/balance';
 import { formatEuro, formatHa, formatKwh } from '../core/format';
 import { cargoGood } from '../core/stock';
@@ -69,8 +69,16 @@ export const fuelText = (m: MachineState): string => {
 };
 
 /** Was ein Betrieb mit der Ware macht (Kurzbeschreibung für Auswahlfeld, Rathaus und Anleitung). */
-export function betriebInfo(kind: BuyerKind): string {
+export function betriebInfo(kind: BuyerKind, produkt?: HolzProdukt): string {
   const de = (v: number) => v.toLocaleString('de-DE');
+  if (kind === 'holzbetrieb') {
+    const { brennholz, moebel } = HOLZBETRIEB.produkte;
+    if (produkt) {
+      const p = HOLZBETRIEB.produkte[produkt];
+      return `Aus 1 t Holz werden ${de(p.perT)} t ${p.name}, die Kunden gleich dort kaufen (${formatEuro(p.pricePerT)}/t).`;
+    }
+    return `Aus 1 t Holz werden je nach Betrieb ${de(brennholz.perT)} t ${brennholz.name} (${formatEuro(brennholz.pricePerT)}/t) oder ${de(moebel.perT)} t ${moebel.name} (${formatEuro(moebel.pricePerT)}/t), die Kunden gleich dort kaufen.`;
+  }
   if (kind === 'biogas') {
     return `Aus 1 t Mais werden ${formatKwh(BIOGAS.kwhPerT.mais!)} Biogas, aus 1 t Gras ${formatKwh(BIOGAS.kwhPerT.gras!)}; eingespeist ins Gasnetz zu ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
   }

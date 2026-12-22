@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { fieldStage } from '../core/fields';
 import type { GameStore } from '../core/store';
 import type { MapRenderer, Level } from './drawMap';
 import { OWN_OUTLINE, RIVAL_OUTLINE } from './palette';
@@ -36,6 +37,8 @@ export class ChunkManager {
   private lastLevel: Level | -1 = -1;
   private outlines: Phaser.GameObjects.Graphics;
   private waiters: { rect: Rect; resolve: () => void }[] = [];
+  /** Zuletzt gezeichnetes Aussehen je Feld; „lockedBy“ und Zuordnungen ändern daran nichts. */
+  private looks = new Map<string, string>();
 
   constructor(private scene: Phaser.Scene, private store: GameStore, private renderer: MapRenderer) {
     const b = store.map.bounds;
@@ -50,8 +53,19 @@ export class ChunkManager {
     this.redrawOutlines();
     store.on('fields', (e: { ids: string[]; ownership: boolean }) => {
       if (e.ownership) this.redrawOutlines();
-      this.invalidateIds(e.ids);
+      this.invalidateIds(e.ids.filter((id) => this.lookChanged(id)));
     });
+  }
+
+  private lookChanged(id: string): boolean {
+    const def = this.store.fieldById.get(id);
+    if (!def) return false;
+    const fs = this.store.state.fields[id];
+    const owner = fs?.owned ? 'eigen' : this.store.world.fieldOwner(id) ? 'fremd' : 'frei';
+    const look = `${fieldStage(def, fs, this.store.state.day)}|${fs?.crop}|${owner}`;
+    if (this.looks.get(id) === look) return false;
+    this.looks.set(id, look);
+    return true;
   }
 
   private redrawOutlines(): void {

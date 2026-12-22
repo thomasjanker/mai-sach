@@ -1,7 +1,7 @@
 // Kaufbare Betriebe: Annahme, Verarbeitung, Lager und Gäste.
 import {
-  BIOGAS, GASTSTAETTE, GOODS, PRODUCT_IDS, VERARBEITUNG, isProduct,
-  type GoodId,
+  BIOGAS, GASTSTAETTE, GOODS, HOLZBETRIEB, PRODUCT_IDS, VERARBEITUNG, isProduct,
+  type BuyerKind, type GoodId,
 } from '../config/balance';
 import { formatEuro } from './format';
 import type { Abnehmer, MapData } from './mapTypes';
@@ -23,14 +23,17 @@ export function betriebAccepts(b: Abnehmer, bs: Pick<BetriebState, 'open' | 'sto
   return { ok: true };
 }
 
-/** Kann man so viele Tonnen der Ware dorthin liefern? Unverkaufte Betriebe nehmen immer an. */
-export function deliveryAccepted(store: GameStore, b: Abnehmer, good: GoodId, tonnes: number): boolean {
+/** Nimmt dieser Abnehmer so viele Tonnen der Ware von diesem Spieler an? Unverkaufte Betriebe nehmen immer an. */
+export function annahme(store: GameStore, b: Abnehmer, good: GoodId, tonnes: number): Result {
   const own = store.state.betriebe[b.id];
-  if (own) return betriebAccepts(b, own, good).ok;
+  if (own) return betriebAccepts(b, own, good);
   const holder = store.world.betriebOwner(b.id);
-  if (!holder) return true;
-  return betriebAccepts(b, holder.betriebe.find((x) => x.id === b.id)!, good, { money: holder.money, tonnes }).ok;
+  if (!holder) return { ok: true };
+  return betriebAccepts(b, holder.betriebe.find((x) => x.id === b.id)!, good, { money: holder.money, tonnes });
 }
+
+/** Kann man so viele Tonnen der Ware dorthin liefern? */
+export const deliveryAccepted = (store: GameStore, b: Abnehmer, good: GoodId, tonnes: number): boolean => annahme(store, b, good, tonnes).ok;
 
 /** Verarbeitung von t Tonnen im Betrieb dieses Spielers (er muss ihm gehören); liefert den Meldungstext. */
 export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: number): string {
@@ -45,6 +48,15 @@ export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: 
     store.record('biogas', income);
     store.emit('money');
     text = `${n(kwh)} kWh Biogas ins Gasnetz eingespeist: +${formatEuro(income)}.`;
+  } else if (b.kind === 'holzbetrieb') {
+    const produkt = HOLZBETRIEB.produkte[b.produkt!];
+    const menge = t * produkt.perT;
+    const income = menge * produkt.pricePerT;
+    st.money += income;
+    st.totalRevenue += income;
+    store.record('holzprodukte', income);
+    store.emit('money');
+    text = `${de1(menge)} t ${produkt.name} verkauft: +${formatEuro(income)}.`;
   } else if (b.kind === 'gaststaette') {
     stock[good] = (stock[good] ?? 0) + t;
     text = `Vorrat jetzt ${de1(stock[good]!)} t ${GOODS[good].name}.`;
@@ -106,3 +118,6 @@ export function runGuestsDay(store: GameStore): void {
 export const ownsVerarbeiter = (state: GameState, map: Pick<MapData, 'abnehmer'>): boolean =>
   map.abnehmer.some((b) => (b.kind === 'baeckerei' || b.kind === 'brauerei') && b.id in state.betriebe);
 
+/** Warum der Spieler Betriebe dieser Art noch nicht kaufen darf; null = er darf. */
+export const kaufSperre = (state: GameState, map: Pick<MapData, 'abnehmer'>, kind: BuyerKind): string | null =>
+  kind === 'gaststaette' && !ownsVerarbeiter(state, map) ? 'Gaststätten gibt es erst mit einer eigenen Bäckerei oder Brauerei' : null;

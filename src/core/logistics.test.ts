@@ -173,7 +173,7 @@ describe('eigene Brauerei', () => {
     runUntil(() => machine('m3').status === 'bereit' && store.state.storage.gerste === 0, 400000);
     expect(store.state.money).toBe(money);
     expect(beer()).toBeCloseTo(6 * VERARBEITUNG.brauerei.productPerT, 6);
-    expect(store.state.mail.some((m) => m.text.includes('6,0 t Gerste an deine Brauerei Test geliefert'))).toBe(true);
+    expect(store.state.mail.some((m) => m.text.includes('6,0 t Gerste an deinen Betrieb Brauerei Test geliefert'))).toBe(true);
   });
 
   it('der Laster holt das Bier in der Brauerei ab und bringt es abwechselnd zu den Gaststätten', () => {
@@ -210,5 +210,51 @@ describe('eigene Brauerei', () => {
     own();
     store.state.betriebe['brau']!.stock.bier = 30;
     expect(store.startTransport('m3').ok).toBe(false);
+  });
+});
+
+describe('Holz', () => {
+  const harvester = () => store.state.machines.find((m) => m.type === 'harvester')!;
+  /** Wald w1 (1 ha) gepachtet, Harvester gekauft. */
+  const forest = () => {
+    store.state.money = 1e6;
+    expect(store.leaseField('w1')).toEqual({ ok: true });
+    expect(store.buyMachine('harvester')).toEqual({ ok: true });
+  };
+  const assign = () => expect(store.assignMachine('w1', 'abholzen', harvester().id)).toEqual({ ok: true });
+
+  it('der Harvester bringt das Holz direkt zum Holzbetrieb, bezahlt wird bei der Ankunft', () => {
+    forest();
+    assign();
+    runUntil(() => harvester().job?.action === 'transport', 400000);
+    expect(harvester().job).toMatchObject({ target: 'holz1', good: 'holz' });
+    expect(harvester().cargo.holz).toBe(80);
+    expect(ledgerTotals(store.state).holz).toBe(0);
+    const money = store.state.money;
+    runUntil(() => harvester().job?.action !== 'transport' || harvester().status === 'rueckfahrt');
+    expect(store.state.money - money).toBeCloseTo(6000, 6);
+    expect(ledgerTotals(store.state).holz).toBeCloseTo(6000, 6);
+    expect(store.state.storage.holz).toBe(0);
+  });
+
+  it.each(['holz1', 'holz2'])('im eigenen Holzbetrieb %s wird gleich verkauft', (id) => {
+    forest();
+    expect(store.buyBetrieb(id)).toEqual({ ok: true });
+    expect(store.setVerteilung('holz', { [id]: 100 })).toEqual({ ok: true });
+    assign();
+    runUntil(() => ledgerTotals(store.state).holzprodukte > 0, 400000);
+    expect(ledgerTotals(store.state).holzprodukte).toBeCloseTo(9000, 6);
+    expect(ledgerTotals(store.state).holz).toBe(0);
+    expect(store.state.storage.holz).toBe(0);
+  });
+
+  it('ohne Abnehmer laut Verteilung fährt der Harvester nicht los und meldet sich nur einmal', () => {
+    forest();
+    store.state.verteilung.holz = {};
+    assign();
+    expect(store.assignJob(harvester().id, 'w1', null)).toEqual({ ok: false, reason: 'Laut deiner Verteilung nimmt gerade kein Holzbetrieb das Holz an' });
+    for (let i = 0; i < 29; i++) runDailyTick(store, ++store.state.day);
+    expect(harvester().status).toBe('bereit');
+    expect(store.state.mail.filter((m) => m.text.includes('Der Harvester wartet'))).toHaveLength(1);
   });
 });

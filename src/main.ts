@@ -1,6 +1,7 @@
 import '@fontsource/patrick-hand';
 import Phaser from 'phaser';
 import './ui/ui.css';
+import { Fahrten } from './core/fahrten';
 import type { MapData } from './core/mapTypes';
 import { GameStore } from './core/store';
 import type { GameState } from './core/types';
@@ -95,6 +96,7 @@ async function main(): Promise<void> {
     if (lobby!.phase === 'warten') {
       await showWaitingRoom(ui, map, () => lobby!, onLobby, {
         setReady: (ready) => conn.send({ t: 'ready', ready }),
+        setSpeed: (speed) => conn.send({ t: 'speed', speed }),
         leave: () => leave(conn, prefs),
       });
       ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
@@ -106,16 +108,18 @@ async function main(): Promise<void> {
   const rivals = new RivalIndex();
   rivals.set(first.rivals);
   const store = new GameStore(state, map, rivals);
-  attachRemote(store, rivals, conn, prefs);
+  const fahrten = new Fahrten();
+  fahrten.receive(first);
+  attachRemote(store, rivals, conn, prefs, fahrten);
 
   const persist = () => {
     prefs.settings = store.state.settings;
     prefs.camera = store.state.camera;
     savePrefs(prefs);
   };
-  const scene = new WorldScene(store, (api) => {
+  const scene = new WorldScene(store, fahrten, (api) => {
     createUI(store, api, ui, { name: prefs.name, leave: () => leave(conn, prefs), endAll: () => conn.send({ t: 'endAll' }) });
-    if (import.meta.env.DEV) (window as any).maiSach = { store, api, scene, conn };
+    if (import.meta.env.DEV) (window as any).maiSach = { store, api, scene, conn, fahrten };
   }, persist);
   new Phaser.Game({
     type: Phaser.WEBGL,

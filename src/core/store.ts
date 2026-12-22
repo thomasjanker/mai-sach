@@ -1,9 +1,9 @@
 import {
-  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, MACHINES, SELL_FACTOR, VERARBEITUNG,
+  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, SELL_FACTOR, VERARBEITUNG,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
-import { ownsVerarbeiter } from './betriebe';
+import { kaufSperre, ownsVerarbeiter } from './betriebe';
 import { GEMEINDE, anteile, buyersOf, type Anteile } from './verteilung';
 import { formatDate } from './clock';
 import { plantPrice } from './energy';
@@ -25,7 +25,12 @@ export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk'; 
 type Listener = (payload?: any) => void;
 
 /** Erklärung in der Kaufbestätigung: was der Betrieb verarbeitet und womit er verdient. */
-function betriebWelcome(kind: BuyerKind): string {
+function betriebWelcome(b: Abnehmer): string {
+  const kind = b.kind;
+  if (kind === 'holzbetrieb') {
+    const p = HOLZBETRIEB.produkte[b.produkt!];
+    return `Das Holz, das dort ankommt, wird zu ${p.name} (${p.perT.toLocaleString('de-DE')} t je t Holz) und gleich an Kunden verkauft: ${formatEuro(p.pricePerT)} je t. Der Harvester liefert direkt aus dem Wald, wenn deine Verteilung das vorsieht.`;
+  }
   if (kind === 'biogas') {
     return `Mais und Gras, die du dort ablieferst, werden zu Biogas (${BIOGAS.kwhPerT.mais} kWh je t Mais, ${BIOGAS.kwhPerT.gras} kWh je t Gras), das ins Gasnetz eingespeist wird: ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
   }
@@ -185,6 +190,8 @@ export class GameStore {
     if (this.state.betriebe[id]) return { ok: false, reason: 'Der Betrieb gehört dir schon' };
     const holder = this.world.betriebOwner(id);
     if (holder) return { ok: false, reason: `${b.label} gehört ${holder.name}` };
+    const locked = kaufSperre(this.state, this.map, b.kind);
+    if (locked) return { ok: false, reason: locked };
     const price = BETRIEB_PRICE[b.kind];
     if (this.state.money < price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= price;
@@ -194,7 +201,7 @@ export class GameStore {
     this.state.verteilungOffen.push(id);
     this.world.betriebGekauft(id);
     if (b.kind === 'baeckerei' || b.kind === 'brauerei') this.addMachine('laster');
-    this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b.kind)}`);
+    this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b)}`);
     this.emit('money');
     this.emit('machines');
     this.emit('storage');

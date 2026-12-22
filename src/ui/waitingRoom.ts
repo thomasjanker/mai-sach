@@ -1,7 +1,10 @@
+import { DAY_SECONDS, MP } from '../config/balance';
 import type { MapData } from '../core/mapTypes';
 import type { LobbyMsg } from '../net/protocol';
 import { button, el } from './dom';
 import { helpContent } from './help';
+
+const zahl = (v: number): string => v.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 
 /**
  * Warteraum: alle, die mitspielen wollen, live aufgelistet. Die Runde beginnt, sobald jeder „Start“ gedrückt hat;
@@ -12,7 +15,7 @@ export function showWaitingRoom(
   map: MapData,
   lobby: () => LobbyMsg,
   onLobby: (fn: () => void) => () => void,
-  actions: { setReady(ready: boolean): void; leave(): void },
+  actions: { setReady(ready: boolean): void; setSpeed(speed: number): void; leave(): void },
 ): Promise<void> {
   return new Promise((resolve) => {
     root.replaceChildren();
@@ -29,11 +32,19 @@ export function showWaitingRoom(
         el('td', {}, p.name === me?.name ? el('b', {}, p.name) : p.name),
         el('td', {}, `Hof in ${map.hoefe.find((h) => h.id === p.hofId)?.place ?? p.hofId}`),
         el('td', {}, `${p.ready ? 'bereit ✓' : 'wartet'}${p.online ? '' : ' (getrennt)'}`)));
+      const speedButtons = MP.speeds.map((s) => {
+        const b = button(`${s}×`, () => actions.setSpeed(s), { class: s === l.speed ? 'primary' : '' });
+        b.setAttribute('aria-pressed', String(s === l.speed));
+        return b;
+      });
       screen.replaceChildren(el('div', { class: 'panel card' },
         el('h1', {}, 'Warteraum'),
         el('div', { class: 'sub' }, 'Es geht los, sobald alle auf „Start“ gedrückt haben.'),
         el('table', { class: 'lobbylist' }, ...rows),
         el('div', { class: 'muted' }, `${ready} von ${l.players.length} bereit`),
+        el('div', { class: 'speedrow' }, 'Geschwindigkeit:', ...speedButtons),
+        el('div', { class: 'muted speedinfo' },
+          `Ein Spieltag dauert ${zahl(DAY_SECONDS / l.speed)} Sekunden, ein Spieljahr ${zahl(60 / l.speed)} Minuten. Jeder kann das ändern, bis die Runde beginnt.`),
         el('div', { class: 'menu' },
           ...(me?.ready
             ? [el('div', {}, 'Du bist bereit.'), button('Doch noch nicht', () => actions.setReady(false))]

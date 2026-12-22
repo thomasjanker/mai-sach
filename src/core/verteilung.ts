@@ -1,6 +1,6 @@
 // Verteilung: je Ware legt der Spieler fest, welcher Anteil wohin geht. Das Spiel ändert die Anteile nie selbst.
-import { GOODS, type BuyerKind, type GoodId } from '../config/balance';
-import { deliveryAccepted } from './betriebe';
+import { BUYERS, GOODS, GOOD_IDS, MACHINES, MIN_AUTO_LOAD_T, isProduct, type BuyerKind, type GoodId } from '../config/balance';
+import { annahme, available, deliveryAccepted } from './betriebe';
 import type { Abnehmer } from './mapTypes';
 import type { GameStore } from './store';
 
@@ -23,6 +23,15 @@ export function anteile(store: GameStore, good: GoodId): Anteile {
     out[k] = (out[k] ?? 0) + pct;
   }
   return out;
+}
+
+/** Vorbelegung der Verteilungsansicht: nur die eigenen Abnehmer dieser Ware, gleichmäßig in ganzen Prozenten; null = keiner gehört mir. */
+export function nurEigene(store: GameStore, good: GoodId): Anteile | null {
+  const mine = store.map.abnehmer.filter((b) => b.kind === GOODS[good].buyer && b.id in store.state.betriebe);
+  if (!mine.length) return null;
+  const base = Math.floor(100 / mine.length);
+  const rest = 100 - base * mine.length;
+  return Object.fromEntries(mine.map((b, i) => [b.id, base + (i < rest ? 1 : 0)]));
 }
 
 /** Die unverkauften Abnehmer kommen reihum dran. */
@@ -69,4 +78,28 @@ export function bookTrip(store: GameStore, good: GoodId, ziel: Ziel, tonnes: num
   for (const z of list) credit[z.key] = due(store, good, z, total, tonnes);
   credit[ziel.key]! -= tonnes;
   if (ziel.key === GEMEINDE) store.state.gemeindeZuletzt[ziel.b.kind as BuyerKind] = ziel.b.id;
+}
+
+/** Ware, die liegen bleibt, weil keines der eingestellten Ziele sie annimmt. */
+export interface Blockiert { good: GoodId; tonnes: number; gruende: string[]; annehmer: Abnehmer[] }
+
+/** Sackgassen. Nicht dazu zählen 0 % (gewollt) und eigene Ziele (die leeren sich von selbst). */
+export function blockierteWaren(store: GameStore): Blockiert[] {
+  const out: Blockiert[] = [];
+  for (const good of GOOD_IDS) {
+    const have = available(store, good);
+    if (have < MIN_AUTO_LOAD_T) continue;
+    const load = Math.min(MACHINES[isProduct(good) ? 'laster' : 'traktor_anhaenger'].loadT!, have);
+    const ziele = Object.entries(anteile(store, good)).filter(([, pct]) => pct > 0);
+    if (!ziele.length || ziele.some(([key]) => key in store.state.betriebe) || nextTarget(store, good, load)) continue;
+    const kind = GOODS[good].buyer;
+    const gruende = ziele.map(([key]) => {
+      if (key === GEMEINDE) return `Keine ${BUYERS[kind].plural} mehr in Gemeindehand`;
+      const b = store.abnehmerById(key)!;
+      const r = annahme(store, b, good, load) as { ok: false; reason: string }; // sonst gäbe es ein nächstes Ziel
+      return `${b.label} (${store.world.betriebOwner(key)!.name}): ${r.reason}`;
+    });
+    out.push({ good, tonnes: have, gruende, annehmer: store.map.abnehmer.filter((b) => b.kind === kind && deliveryAccepted(store, b, good, load)) });
+  }
+  return out;
 }

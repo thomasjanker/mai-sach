@@ -1,8 +1,8 @@
 import {
-  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, GOODS, GOOD_IDS, MACHINES, MACHINE_IDS,
+  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, MACHINE_IDS,
   RAW_GOOD_IDS, type ActionId, type BuyerKind, type CropId, type MachineTypeId,
 } from '../config/balance';
-import { ownsVerarbeiter } from '../core/betriebe';
+import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
 import { formatDate, formatMonths, monthName, yearOf } from '../core/clock';
 import { EXPENSE_KEYS, INCOME_KEYS, LEDGER_LABEL, ledgerTotals, type LedgerKey } from '../core/ledger';
 import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
@@ -85,7 +85,7 @@ export function seedWindow(ctx: Ctx): WindowContent {
   return { title: 'Saatgut-Laden', body, dispose: subs(store, [['seeds', refresh]]) };
 }
 
-// ---------------- Maschinenhändler ----------------
+// ---------------- Maschinenhandel ----------------
 export function machineShopWindow(ctx: Ctx): WindowContent {
   const { store } = ctx;
   const msg = el('div', { class: 'err' });
@@ -114,7 +114,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
   refresh();
   const body = el('div', {}, el('table', {}, tbody), msg,
     el('p', { class: 'muted' }, 'Maschinen verlangen Guthaben ≥ Preis. Verkauf zum halben Preis.'));
-  return { title: 'Maschinenhändler', body, dispose: subs(store, [['money', refresh]]) };
+  return { title: 'Maschinenhandel', body, dispose: subs(store, [['money', refresh]]) };
 }
 
 // ---------------- Rathaus ----------------
@@ -152,12 +152,13 @@ export function townHallWindow(ctx: Ctx): WindowContent {
     for (const kind of BUYER_KINDS) {
       const price = BETRIEB_PRICE[kind];
       const poor = store.state.money < price;
+      const locked = kaufSperre(store.state, store.map, kind);
       const tb = el('tbody');
       for (const b of store.map.abnehmer.filter((x) => x.kind === kind)) {
         const own = !!store.state.betriebe[b.id];
         const holder = own ? null : store.world.betriebOwner(b.id);
         tb.appendChild(el('tr', {},
-          el('td', {}, el('div', {}, b.label), el('div', { class: 'muted' }, b.address)),
+          el('td', {}, el('div', {}, b.label), el('div', { class: 'muted' }, b.produkt ? `${b.address} · stellt ${HOLZBETRIEB.produkte[b.produkt].name} her` : b.address)),
           el('td', {}, own ? el('span', { class: 'good' }, 'Gehört dir') : holder ? `Gehört ${holder.name}` : `Frei · ${formatEuro(price)}`),
           el('td', {}, el('div', { class: 'btnrow' },
             button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }),
@@ -165,9 +166,11 @@ export function townHallWindow(ctx: Ctx): WindowContent {
               if (!confirm(`${b.label} für ${formatEuro(price)} kaufen?`)) return;
               feedback(ctx, msg, store.buyBetrieb(b.id));
               render();
-            }, { disabled: poor, title: poor ? 'Nicht genug Geld' : '' })))));
+            }, { disabled: poor || locked !== null, title: locked ?? (poor ? 'Nicht genug Geld' : '') })))));
       }
-      content.append(el('h3', {}, BUYERS[kind].plural), el('p', { class: 'muted' }, betriebInfo(kind)), el('table', {}, tb));
+      content.append(el('h3', {}, BUYERS[kind].plural), el('p', { class: 'muted' }, betriebInfo(kind)));
+      if (locked) content.appendChild(el('p', { class: 'muted' }, `${locked}.`));
+      content.appendChild(el('table', {}, tb));
     }
   };
 
@@ -294,7 +297,7 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('div', {}, 'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).'),
       el('div', {}, 'Klick- und Benachrichtigungstöne: Kenney „Interface Sounds“ (CC0).'),
       el('div', {}, 'Wappen der Gemeinde Maisach: Datei „DEU Maisach COA.svg“ von Gliwi auf Wikimedia Commons (gemeinfrei). Inoffizielles Fanprojekt, nicht von der Gemeinde Maisach herausgegeben.'),
-      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien, Gaststätten und Kraftwerke: OpenStreetMap-Mitwirkende (ODbL).'),
+      el('div', {}, 'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0). Brauerei, Bäckereien, Gaststätten, Holzbetriebe und Kraftwerke: OpenStreetMap-Mitwirkende (ODbL).'),
       el('div', {}, 'Schrift: Patrick Hand (OFL).')));
   append(body, []);
   return { title: 'Einstellungen', body };
@@ -326,7 +329,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
     usageEls.clear();
     const machines = store.state.machines;
     shownIds = machines.map((m) => m.id).join(',');
-    if (!machines.length) content.appendChild(el('p', {}, 'Du besitzt keine Maschinen. Beim Maschinenhändler kannst du welche kaufen.'));
+    if (!machines.length) content.appendChild(el('p', {}, 'Du besitzt keine Maschinen. Im Maschinenhandel kannst du welche kaufen.'));
     const stationList = el('div', { class: 'fleetfields' });
     for (const m of machines) {
       const spec = MACHINES[m.type];
@@ -505,13 +508,15 @@ export function storageWindow(ctx: Ctx): WindowContent {
     el('table', {},
       el('tbody', {},
         ...RAW_GOOD_IDS.map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
-          el('td', { class: 'muted' }, `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))))),
+          el('td', { class: 'muted' }, g === 'holz'
+            ? 'Der Harvester bringt es direkt zum Holzbetrieb. Nur wenn es dort niemand annimmt, kommt es ins Lager, und der Traktor mit Anhänger fährt es später hin.'
+            : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))))),
     el('h3', {}, 'In deinen Betrieben'),
     betriebe,
     ...BUYER_KINDS.flatMap(buyerSection),
     el('p', { class: 'muted' }, trailers
       ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie nach deiner Verteilung zu den Abnehmern.`
-      : 'Du hast keinen Traktor mit Anhänger. Beim Maschinenhändler gibt es welche.'));
+      : 'Du hast keinen Traktor mit Anhänger. Im Maschinenhandel gibt es welche.'));
   refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
 }
@@ -578,7 +583,7 @@ export function statsWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('div', { class: 'filters' }, 'Zeitraum:', select),
     summary, tables,
-    el('p', { class: 'muted' }, 'Mais, Gras, Gerste und Weizen zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
+    el('p', { class: 'muted' }, 'Mais, Gras, Gerste, Weizen und Holz zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
   return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
 }
 

@@ -3,6 +3,7 @@ import { svgNode } from './dom';
 /** Gezeichnete Symbole (24×24, nur Linien) für die eingeklappten Menüs. */
 const PATHS = {
   hof: 'M3 21V10l9-6 9 6v11H3z M9 21v-7h6v7 M9 14l6 7 M15 14l-6 7',
+  verwaltung: 'M3 9l9-6 9 6H3z M5 9v9 M10 9v9 M14 9v9 M19 9v9 M3 18h18v3H3v-3z',
   energie: 'M13 2L4 14h7l-1 8 10-13h-7l0-7z',
   statistik: 'M3 21h18 M5 21v-7h3v7 M10.500 21V5h3v16 M16 21V10h3v11',
   auswertung: 'M7 3h10v6a5 5 0 0 1-10 0V3z M7 5H4c0 3 1 5 3.500 5.500 M17 5h3c0 3-1 5-3.500 5.500 M12 14v4 M9 18h6v3H9v-3z',

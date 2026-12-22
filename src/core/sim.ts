@@ -1,6 +1,6 @@
 import {
   CROPS, DAY_SECONDS, FUEL_PRICE_PER_L, FUEL_WORK_FACTOR, GOODS, GOOD_IDS, GRAS, MACHINES,
-  REFUEL_SECONDS, isGood, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
+  REFUEL_SECONDS, WALD, isGood, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchMachine } from './auto';
 import { available, processDelivery, productSource } from './betriebe';
@@ -122,6 +122,9 @@ export function startJob(store: GameStore, machineId: string, fieldId: string, c
   const act = action ?? MACHINES[m.type].actions[0]!;
   const chk = checkAction(def, fs, m.type, act, crop, st);
   if (!chk.ok) return chk;
+  if (act === 'abholzen' && !nextTarget(store, 'holz', def.areaHa * WALD.yieldT)) {
+    return { ok: false, reason: 'Laut deiner Verteilung nimmt gerade kein Holzbetrieb das Holz an' };
+  }
   const lanes = getLanes(def);
   const g = store.graph;
   const a = g.nearestNode(m.x, m.y);
@@ -197,6 +200,21 @@ export function startTransport(store: GameStore, machineId: string): Result {
   return { ok: true };
 }
 
+/** Harvester: die ganze Ladung aus einem Wald direkt zu einem Holzbetrieb fahren; false, wenn sie gerade niemand annimmt. */
+function startWoodDelivery(store: GameStore, m: MachineState): boolean {
+  const tonnes = m.cargo.holz;
+  const ziel = nextTarget(store, 'holz', tonnes);
+  if (!ziel) return false;
+  const target = ziel.b;
+  const road = roadTriples(store, m.x, m.y, target.node);
+  if (!road.length) return false;
+  bookTrip(store, 'holz', ziel, tonnes);
+  m.job = { action: 'transport', fieldId: '', crop: null, reserved: tonnes, workTotal: 0, workDone: 0, target: target.id, good: 'holz' };
+  m.path = [...road, target.x, target.y, 0];
+  m.status = 'anfahrt';
+  return true;
+}
+
 /**
  * Anlieferung: Im eigenen Betrieb wird die Ware verarbeitet. Sonst bezahlt sie der Abnehmer zum Festpreis
  * (der Mitspieler, dem er gehört, oder die Gemeinde).
@@ -226,7 +244,7 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
     store.record(good, revenue);
   };
   if (st.betriebe[target.id]) {
-    text = `${name} hat ${tText} an deine ${target.label} geliefert: ${processDelivery(store, target, good, t)}`;
+    text = `${name} hat ${tText} an deinen Betrieb ${target.label} geliefert: ${processDelivery(store, target, good, t)}`;
   } else {
     const out = store.world.deliver(target.id, good, t);
     if (!out) {
@@ -245,6 +263,7 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
   store.addMail(text);
   m.job = null;
   startReturn(store, m);
+  dispatchMachine(store, m); // der Harvester fährt von hier gleich zum nächsten Wald
   store.emit('money');
 }
 
@@ -334,12 +353,13 @@ function finishJob(store: GameStore, m: MachineState): void {
       text = `${name} hat ${def.name} gemäht: ${de1(tonnes)} t Gras kommen ins Lager am Hof`;
       break;
     }
-    case 'abholzen':
-      revenue = revenueFor(def, fs, 'abholzen', st.day);
-      incomeKey = 'holz';
+    case 'abholzen': {
+      const tonnes = def.areaHa * WALD.yieldT;
       fs.clearedAt = st.day;
-      text = `${name} hat ${def.name} abgeholzt: +${formatEuro(revenue)}`;
+      m.cargo = { ...emptyStock(), holz: tonnes };
+      text = `${name} hat ${def.name} abgeholzt: ${de1(tonnes)} t Holz`;
       break;
+    }
   }
   st.money += revenue;
   st.totalRevenue += revenue;
@@ -348,13 +368,20 @@ function finishJob(store: GameStore, m: MachineState): void {
   store.addMail(text, { fieldId: job.fieldId });
   store.emit('money');
   store.emit('fields', { ids: [job.fieldId], ownership: false });
+  if (job.action === 'abholzen' && startWoodDelivery(store, m)) return;
   startReturn(store, m);
   dispatchMachine(store, m); // zugeordnete Felder warten? Dann direkt weiterfahren statt zum Hof
 }
 
+const round1 = (v: number): number => Math.round(v * 10) / 10;
+
 export class Simulation {
   private emitAcc = 0;
   private dirty = false;
+  /** Gefahrene Wege seit dem letzten Versand, je Maschine als Vierergruppen ms, x, y, workDone (für die flüssige Anzeige). */
+  readonly wege = new Map<string, number[]>();
+  /** Simulierte Echtzeit in Sekunden. */
+  clock = 0;
 
   constructor(private store: GameStore) {}
 
@@ -391,6 +418,7 @@ export class Simulation {
       this.store.emit('money');
       this.store.emit('machines');
     }
+    this.clock += dt;
   }
 
   private move(m: MachineState, simDt: number): void {
@@ -398,6 +426,13 @@ export class Simulation {
     const ws = workSpeed(m.type);
     let t = simDt;
     let guard = 0;
+    /** Aktuelle Position mit ihrem Zeitpunkt innerhalb dieses Schritts merken. */
+    const mark = (): void => {
+      if (m.status === 'bereit') return;
+      let weg = this.wege.get(m.id);
+      if (!weg) this.wege.set(m.id, (weg = []));
+      weg.push(Math.round((this.clock + (simDt - t) / this.store.state.speed) * 1000), round1(m.x), round1(m.y), round1(m.job?.workDone ?? 0));
+    };
     while (t > 1e-9 && guard++ < 10000) {
       if (m.status === 'tankt') {
         const use = Math.min(t, m.tankLeft);
@@ -425,6 +460,7 @@ export class Simulation {
           unloadCargo(this.store, m);
           this.store.emit('machines');
           dispatchMachine(this.store, m); // gibt es schon wieder Ware zu fahren oder Arbeit auf zugeordneten Feldern?
+          mark();
           return;
         }
         if (!m.job) { m.status = 'bereit'; return; }
@@ -456,6 +492,7 @@ export class Simulation {
         if (w === 1 && m.job) m.job.workDone += d;
         m.fuel = 0;
         t -= d / v;
+        mark();
         beginTankStop(this.store, m);
         this.dirty = true;
         continue;
@@ -467,6 +504,7 @@ export class Simulation {
         t -= need;
         if (w === 1 && m.job) m.job.workDone += len;
         m.path.splice(0, 3);
+        mark();
       } else {
         m.x += (dx / len) * reach;
         m.y += (dy / len) * reach;
@@ -474,5 +512,6 @@ export class Simulation {
         t = 0;
       }
     }
+    mark();
   }
 }

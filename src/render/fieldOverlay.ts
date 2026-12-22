@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { LANE_SPACING, MACHINES, type ActionId } from '../config/balance';
+import type { Fahrten } from '../core/fahrten';
 import { getLanes } from '../core/lanes';
 import type { FieldDef } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
@@ -31,7 +32,7 @@ export class FieldOverlays {
   private overlays = new Map<string, Overlay>();
   private seq = 0;
 
-  constructor(private scene: Phaser.Scene, private store: GameStore, private chunks: ChunkManager) {}
+  constructor(private scene: Phaser.Scene, private store: GameStore, private chunks: ChunkManager, private fahrten: Fahrten) {}
 
   private create(machineId: string, def: FieldDef, action: ActionId): Overlay {
     const [x0, y0, x1, y1] = def.bbox;
@@ -105,7 +106,8 @@ export class FieldOverlays {
         o = this.create(m.id, def, m.job.action);
         this.overlays.set(m.id, o);
       }
-      this.drawTo(o, m.job.workDone);
+      // nicht weiter zeichnen, als die angezeigte (etwas verzögerte) Maschine schon ist
+      this.drawTo(o, Math.min(m.job.workDone, this.fahrten.lage.get(m.id)?.w ?? m.job.workDone));
     }
     for (const [id, o] of this.overlays) {
       if (!active.has(id) && !o.closing) this.close(o);

@@ -31,6 +31,8 @@ export function makeTestMap(): MapData {
       { id: 'back2', kind: 'baeckerei', label: 'Bäckerei Zwei', name: 'Zwei', address: 'Brotweg 2', x: 150, y: -30, node: 1 },
       { id: 'gast1', kind: 'gaststaette', label: 'Gaststätte Eins', name: 'Eins', address: 'Wirtsweg 1', x: 200, y: 25, node: 2 },
       { id: 'gast2', kind: 'gaststaette', label: 'Gaststätte Zwei', name: 'Zwei', address: 'Wirtsweg 2', x: 150, y: 30, node: 1 },
+      { id: 'holz1', kind: 'holzbetrieb', produkt: 'brennholz', label: 'Holzwerk Eins', name: 'Eins', address: 'Holzweg 1', x: 200, y: -30, node: 2 },
+      { id: 'holz2', kind: 'holzbetrieb', produkt: 'moebel', label: 'Schreinerei Zwei', name: 'Zwei', address: 'Holzweg 2', x: 150, y: -35, node: 1 },
     ],
     kraftwerke: [
       { id: 'sol1', kind: 'solar', label: 'Solarfeld Eins', name: 'Solar Eins', kw: 10, x: 60, y: 60 },

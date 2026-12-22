@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BETRIEB_PRICE, MP, START_DAY } from '../src/config/balance';
 import { ledgerTotals } from '../src/core/ledger';
-import { nextTarget } from '../src/core/verteilung';
+import { blockierteWaren, nextTarget } from '../src/core/verteilung';
 import type { MapData } from '../src/core/mapTypes';
 import { makeTestMap } from '../src/core/testMap';
 import { World } from './world';
@@ -165,6 +165,25 @@ describe('Aktionen und Übertragung', () => {
     expect(snap.rivals[0].betriebe).toEqual([]);
     expect(JSON.parse(w.snapshotJson(b.id)).ack).toBe(7);
   });
+  it('gefahrene Wege eigener und fremder Maschinen, nach dem Versand leer', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    const b = join(w, 'Bernd', 'zweidorf');
+    start(w);
+    const ma = a.state.machines[0]!, mb = b.state.machines[0]!;
+    for (const m of [ma, mb]) {
+      m.status = 'rueckfahrt';
+      m.path = [m.x + 500, m.y, 0];
+    }
+    w.tick(0.1);
+    const snap = JSON.parse(w.snapshotJson(a.id));
+    const punkt = (m: { x: number; y: number }) => [100, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, 0];
+    expect(snap.zeit).toBe(100);
+    expect(snap.wege[ma.id]).toEqual(punkt(ma));
+    expect(snap.wege[`${b.id}/${mb.id}`]).toEqual(punkt(mb));
+    w.wegeVersendet();
+    expect(JSON.parse(w.snapshotJson(a.id)).wege).toEqual({});
+  });
 });
 
 describe('Speichern', () => {
@@ -202,6 +221,22 @@ describe('Speichern', () => {
 });
 
 describe('Warteraum und Rundenende', () => {
+  it('Geschwindigkeit: im Warteraum für alle wählbar, bleibt beim Speichern, neue Runde wieder 4×', () => {
+    const w = new World(mapWithHoefe(), {});
+    const a = join(w, 'Anna', 'testdorf');
+    const b = join(w, 'Bernd', 'zweidorf');
+    expect(w.setSpeed(b.id, 6)).toBe(true);
+    expect([a.state.speed, b.state.speed, w.lobby(null).speed]).toEqual([6, 6, 6]);
+    expect(w.setSpeed(a.id, 5)).toBe(false);
+    expect(w.setSpeed('p99', 8)).toBe(false);
+    start(w);
+    expect(w.setSpeed(a.id, 8)).toBe(false);
+    const w2 = World.load(mapWithHoefe(), JSON.parse(JSON.stringify(w.serialize())), { now: 0 });
+    expect(w2.lobby(null).speed).toBe(6);
+    expect(w2.byId(a.id)!.state.speed).toBe(6);
+    w2.endAll(a.id);
+    expect(w2.lobby(null).speed).toBe(4);
+  });
   it('die Zeit steht, bis alle „Start“ gedrückt haben; danach kommt niemand mehr dazu', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
@@ -278,7 +313,41 @@ describe('Geschäfte zwischen Mitspielern', () => {
     expect(ledgerTotals(a.state).wareneinkauf).toBeCloseTo(-1560, 6);
     expect(a.state.money - annaBefore).toBeCloseTo(-1560, 6);
     expect(a.state.betriebe['back1']!.stock.brot).toBeCloseTo(7.8, 6);
-    expect(a.state.mail[0]!.text).toMatch(/^Bernd hat 6,0 t Weizen an deine Bäckerei Eins geliefert/);
+    expect(a.state.mail[0]!.text).toMatch(/^Bernd hat 6,0 t Weizen an deinen Betrieb Bäckerei Eins geliefert/);
+  });
+
+  /** Anna besitzt das Holzwerk, Bernd holzt Wald Nr. 1 ab und liefert dorthin; liefert Bernds Harvester. */
+  const wood = (w: World, a: ReturnType<typeof join>, b: ReturnType<typeof join>) => {
+    w.act(a.id, 1, 'buyBetrieb', ['holz1']);
+    w.act(b.id, 1, 'leaseField', ['w1']);
+    w.act(b.id, 2, 'buyMachine', ['harvester']);
+    w.act(b.id, 3, 'setVerteilung', ['holz', { holz1: 100 }]);
+    const h = () => b.state.machines.find((m) => m.type === 'harvester')!;
+    expect(w.act(b.id, 4, 'assignMachine', ['w1', 'abholzen', h().id])).toEqual({ ok: true });
+    start(w);
+    for (let i = 0; i < 100000 && h().job?.action !== 'transport'; i++) w.tick(0.1);
+    expect(h().job).toMatchObject({ target: 'holz1', good: 'holz' });
+    return h;
+  };
+
+  it('Holz ins Holzwerk der Mitspielerin: sie bezahlt und verkauft das Brennholz gleich', () => {
+    const { w, a, b } = two();
+    const h = wood(w, a, b);
+    const annaBefore = a.state.money;
+    for (let i = 0; i < 4000 && h().status !== 'bereit'; i++) w.tick(0.1);
+    expect(ledgerTotals(b.state).holz).toBeCloseTo(6000, 6);
+    expect(ledgerTotals(a.state).wareneinkauf).toBeCloseTo(-6000, 6);
+    expect(ledgerTotals(a.state).holzprodukte).toBeCloseTo(9000, 6);
+    expect(a.state.money - annaBefore).toBeCloseTo(3000, 6);
+  });
+
+  it('Annahme während der Fahrt abgeschaltet: das Holz kommt in Bernds Lager', () => {
+    const { w, a, b } = two();
+    const h = wood(w, a, b);
+    w.act(a.id, 2, 'setBetriebOpen', ['holz1', false]);
+    for (let i = 0; i < 4000 && h().status !== 'bereit'; i++) w.tick(0.1);
+    expect(b.state.storage.holz).toBe(80);
+    expect(ledgerTotals(b.state).holz).toBe(0);
   });
 
   it('ein Kauf wird allen Mitspielern zur Verteilung vorgelegt, ohne sie zu ändern', () => {
@@ -365,5 +434,35 @@ describe('Geschäfte zwischen Mitspielern', () => {
     expect(a.state.money - annaBefore).toBeCloseTo(10 * 1000 * 0.3 - 10 * 200, 6);
     expect(ledgerTotals(a.state).biogas).toBeCloseTo(3000, 6);
     expect(a.state.mail[0]!.text).toContain('Biogas ins Gasnetz eingespeist');
+  });
+
+  /** Anna gehört die einzige Brauerei, bei Bernd liegt Gerste. */
+  const gerste = (tonnes: number) => {
+    const s = two();
+    s.w.act(s.a.id, 1, 'buyBetrieb', ['brau']);
+    s.b.state.storage.gerste = tonnes;
+    return s;
+  };
+
+  it('Sackgasse: kein Ziel nimmt die Gerste an, mit Grund und möglichen Abnehmern', () => {
+    const { w, a, b } = gerste(50);
+    const brau = w.map.abnehmer.find((x) => x.id === 'brau')!;
+    expect(blockierteWaren(b.store)).toEqual([{ good: 'gerste', tonnes: 50, gruende: ['Keine Brauereien mehr in Gemeindehand'], annehmer: [brau] }]);
+    w.act(b.id, 1, 'setVerteilung', ['gerste', { brau: 100 }]);
+    expect(blockierteWaren(b.store)).toEqual([]);
+    w.act(a.id, 2, 'setBetriebOpen', ['brau', false]);
+    expect(blockierteWaren(b.store)).toEqual([
+      { good: 'gerste', tonnes: 50, gruende: ['Brauerei Test (Anna): nimmt keine Lieferungen von Mitspielern an'], annehmer: [] },
+    ]);
+    w.act(a.id, 3, 'setBetriebOpen', ['brau', true]);
+    a.state.money = 0;
+    expect(blockierteWaren(b.store)[0]!.gruende).toEqual(['Brauerei Test (Anna): kann die Lieferung nicht bezahlen']);
+  });
+
+  it('keine Sackgasse unter der Mindestladung oder bei 0 %', () => {
+    expect(blockierteWaren(gerste(1.9).b.store)).toEqual([]);
+    const { w, b } = gerste(50);
+    w.act(b.id, 1, 'setVerteilung', ['gerste', {}]);
+    expect(blockierteWaren(b.store)).toEqual([]);
   });
 });

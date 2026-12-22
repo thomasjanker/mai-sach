@@ -1,8 +1,8 @@
 import {
-  BETRIEB_PRICE, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
-  RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, type ActionId, type CropId,
+  BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PRODUCT_IDS,
+  RAW_GOOD_IDS, SELL_FACTOR, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
 } from '../config/balance';
-import { ownsVerarbeiter } from '../core/betriebe';
+import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
@@ -23,7 +23,7 @@ import {
   verteilungWindow, type Ctx, type WindowContent, type WindowId,
 } from './windows';
 import { verteilungForm } from './verteilung';
-import { isOwned } from '../core/verteilung';
+import { blockierteWaren, isOwned } from '../core/verteilung';
 
 export function createUI(store: GameStore, api: GameApi, root: HTMLElement, session: { name: string; leave(): void; endAll(): void }): void {
   root.replaceChildren();
@@ -58,10 +58,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   const areaEl = el('span');
   const revEl = el('span');
   const moneyEl = el('span', { class: 'money' });
-  const rivalEl = el('span', { class: 'rival', title: 'Vermögen: Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Lager und Saatgut' });
   root.appendChild(el('div', { id: 'topbar', class: 'panel' },
     el('span', { class: 'title' }, el('img', { class: 'crest', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }), 'Maisacher Leben'),
-    el('div', { class: 'mid' }, dateEl, rivalEl),
+    el('div', { class: 'mid' }, dateEl),
     el('div', { class: 'right' }, areaEl, revEl, moneyEl, button('?', () => openWindow('anleitung'), { title: 'Anleitung' }), button('⚙', () => openWindow('einstellungen'), { title: 'Einstellungen' }))));
   const refreshBar = () => {
     const s = store.state;
@@ -72,13 +71,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     moneyEl.textContent = formatEuro(m) + (m < 0 ? ' (Dispo)' : '');
     moneyEl.classList.toggle('neg', m < 0);
   };
-  const refreshRival = () => {
-    const best = [...store.world.rivals()].sort((a, b) => b.score.vermoegen - a.score.vermoegen)[0];
-    rivalEl.textContent = best ? `Bester Konkurrent: ${best.name} · ${formatEuro(best.score.vermoegen)}` : 'Noch keine Mitspieler';
-  };
   for (const e of ['day', 'money', 'fields'] as const) store.on(e, refreshBar);
-  store.on('rivals', refreshRival);
-  refreshRival();
   refreshBar();
 
   // ---------- Linke Leiste: Symbole, die Menüs klappen beim Klick auf ----------
@@ -88,10 +81,11 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     b.setAttribute('aria-label', label);
     return b;
   };
-  type MenuId = 'hof' | 'energie';
+  type MenuId = 'hof' | 'verwaltung' | 'energie';
   let openMenu: MenuId | null = null;
   const menuButtons: Record<MenuId, HTMLButtonElement> = {
     hof: iconButton('hof', 'Bauernhofverwaltung', () => showMenu(openMenu === 'hof' ? null : 'hof')),
+    verwaltung: iconButton('verwaltung', 'Verwaltung', () => showMenu(openMenu === 'verwaltung' ? null : 'verwaltung')),
     energie: iconButton('energie', 'Energieverwaltung', () => showMenu(openMenu === 'energie' ? null : 'energie')),
   };
   const badge = el('span', { class: 'badge' });
@@ -149,9 +143,14 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       items: [
         seedBtn,
         storageBtn,
-        button('Maschinen', () => openWindow('maschinen')),
+        button('Maschinenhandel', () => openWindow('maschinen')),
         button('Felder', () => openWindow('felder')),
         button('Fuhrpark', () => openWindow('fuhrpark')),
+      ],
+    },
+    verwaltung: {
+      title: 'Verwaltung',
+      items: [
         button('Rathaus', () => openWindow('rathaus')),
         button('Verteilung', () => openWindow('verteilung')),
       ],
@@ -172,7 +171,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   const mailBtn = iconButton('post', 'Postfach', () => openWindow('post'));
   mailBtn.appendChild(badge);
   root.append(el('div', { id: 'iconbar' },
-    menuButtons.hof, menuButtons.energie,
+    menuButtons.hof, menuButtons.verwaltung, menuButtons.energie,
     iconButton('statistik', 'Statistik', () => openWindow('statistik')),
     iconButton('auswertung', 'Auswertung', () => openWindow('auswertung')),
     mailBtn), menu);
@@ -252,13 +251,14 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   let machineFuelEl: HTMLElement | null = null;
   let machineUsage: ReturnType<typeof usageView> | null = null;
   let machineShown: { id: string; status: string } | null = null;
-  let buyShown: { button: HTMLButtonElement; price: number } | null = null;
+  let buyShown: { button: HTMLButtonElement; price: number; locked: string | null } | null = null;
   /** Kaufknopf eines Betriebs an den Kontostand anpassen, ohne das Auswahlfeld neu zu zeichnen. */
   const refreshBuy = () => {
     if (!buyShown) return;
-    const poor = store.state.money < buyShown.price;
-    buyShown.button.disabled = poor;
-    buyShown.button.title = poor ? 'Nicht genug Geld' : '';
+    const { button: buy, price, locked } = buyShown;
+    const poor = store.state.money < price;
+    buy.disabled = poor || locked !== null;
+    buy.title = locked ?? (poor ? 'Nicht genug Geld' : '');
   };
 
   const machineStatusText = (): string => {
@@ -413,7 +413,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
           el('div', { class: 'muted' }, open ? 'Nimmt Lieferungen von Mitspielern an.' : 'Nimmt keine Lieferungen von Mitspielern an.'));
       } else sel.appendChild(el('div', {}, 'Gehört niemandem.'));
       for (const g of BUYERS[b.kind].goods) sel.appendChild(row(`${GOODS[g].name}-Preis`, `${formatEuro(GOODS[g].pricePerT)}/t`));
-      sel.append(el('div', { class: 'muted' }, 'Das zahlt der Betrieb bei jeder Lieferung, außer an deinen eigenen.'), el('div', {}, betriebInfo(b.kind)));
+      sel.append(el('div', { class: 'muted' }, 'Das zahlt der Betrieb bei jeder Lieferung, außer an deinen eigenen.'), el('div', {}, betriebInfo(b.kind, b.produkt)));
       if (own) {
         if (b.kind === 'baeckerei' || b.kind === 'brauerei') {
           const v = VERARBEITUNG[b.kind];
@@ -438,13 +438,17 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
           api.playSfx(r.ok ? 'confirm' : 'error');
           if (!r.ok) msg.textContent = r.reason;
         });
-        buyShown = { button: buy, price };
+        const locked = kaufSperre(store.state, store.map, b.kind);
+        buyShown = { button: buy, price, locked };
         refreshBuy();
         sel.appendChild(el('div', { class: 'buttons' }, buy));
+        if (locked) sel.appendChild(el('div', { class: 'muted' }, `${locked}.`));
         if (b.kind === 'baeckerei' || b.kind === 'brauerei') sel.appendChild(el('div', { class: 'muted' }, 'Ein Laster ist im Preis enthalten.'));
         sel.appendChild(msg);
       }
-      sel.appendChild(el('div', { class: 'muted' }, b.kind !== 'gaststaette'
+      sel.appendChild(el('div', { class: 'muted' }, b.kind === 'holzbetrieb'
+        ? 'Der Harvester bringt das Holz direkt aus dem Wald hierher, so viel wie deine Verteilung vorsieht.'
+        : b.kind !== 'gaststaette'
         ? `Traktoren mit Anhänger bringen ${BUYERS[b.kind].goods.map((g) => GOODS[g].name).join(' und ')} aus dem Lager hierher, so viel wie deine Verteilung vorsieht.`
         : ownsVerarbeiter(store.state, store.map)
           ? 'Der Laster bringt Brot und Bier aus deinen Betrieben hierher, so viel wie deine Verteilung vorsieht.'
@@ -635,14 +639,16 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     renderSelection();
   });
 
-  // ---------- Popup: neu gekaufte Betriebe ----------
-  let dialog: { el: HTMLElement; ids: string[] } | null = null;
+  // ---------- Popups: neu gekaufte Betriebe und Sackgassen ----------
+  let dialog: { el: HTMLElement; onClose: () => void } | null = null;
   function closeDialog(): boolean {
     if (!dialog) return false;
-    const { el: node, ids } = dialog;
+    const { el: node, onClose } = dialog;
     node.remove();
     dialog = null;
-    store.verteilungGesehen(ids); // meldet 'verteilung': ein weiterer Kauf öffnet sich gleich danach
+    onClose();
+    showDialog(); // ein Kauf, während ein anderes Popup offen war
+    showBlocked();
     return true;
   }
   const showDialog = () => {
@@ -651,20 +657,52 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const bought = ids.filter((id) => isOwned(store, id)).map((id) => store.abnehmerById(id)!);
     if (!bought.length) { store.verteilungGesehen(ids); return; } // schon wieder frei
     const goods = [...new Set(bought.flatMap((b) => BUYERS[b.kind].goods))];
+    const neu = new Set(bought.filter((b) => b.id in store.state.betriebe).flatMap((b) => BUYERS[b.kind].goods));
     const node = el('div', { class: 'dialog-back' }, el('div', { class: 'panel dialog' },
       el('h2', {}, 'Verteilung anpassen'),
       ...bought.map((b) => {
         const holder = store.world.betriebOwner(b.id);
         return el('p', {}, holder ? `${holder.name} hat ${b.label} gekauft.` : `${b.label} gehört jetzt dir.`);
       }),
-      el('div', { class: 'muted' }, 'Ein neu gekaufter Betrieb steht auf 0 %. Nur wenn es für eine Ware keine Gemeinde mehr gibt, steht dein eigener auf 100 %.'),
-      verteilungForm(store, goods, () => closeDialog(), [button('Nicht ändern', () => closeDialog())])));
-    dialog = { el: node, ids };
+      el('div', { class: 'muted' }, neu.size
+        ? 'Vorbelegt sind nur noch deine eigenen Betriebe. „Speichern“ übernimmt das, „Nicht ändern“ lässt die bisherige Verteilung.'
+        : 'Ein von Mitspielern gekaufter Betrieb steht auf 0 %.'),
+      verteilungForm(store, goods, () => closeDialog(), [button('Nicht ändern', () => closeDialog())], neu)));
+    dialog = { el: node, onClose: () => store.verteilungGesehen(ids) };
     root.appendChild(node);
     api.playSfx('select');
   };
   store.on('verteilung', showDialog);
+
+  /** Spieltag des letzten Popups je Ware (nur im Browser: nach dem Neuladen kommt es wieder). */
+  const blockedShown = new Map<GoodId, number>();
+  const showBlocked = () => {
+    if (dialog || store.state.verteilungOffen.length) return; // erst die Käufe
+    const day = store.state.day;
+    const list = blockierteWaren(store).filter((b) => day - (blockedShown.get(b.good) ?? -Infinity) >= BLOCKED_REPEAT_DAYS);
+    if (!list.length) return;
+    for (const b of list) blockedShown.set(b.good, day);
+    const node = el('div', { class: 'dialog-back' }, el('div', { class: 'panel dialog' },
+      el('h2', {}, 'Ware bleibt liegen'),
+      ...list.flatMap(({ good, tonnes, gruende, annehmer }) => {
+        const { name } = GOODS[good];
+        const mehr = annehmer.length - 3;
+        return [
+          el('p', {}, `${formatHa(tonnes)} t ${name} ${isProduct(good) ? 'liegen in deinem Betrieb' : 'liegen im Lager am Hof'} und werden nicht abgeholt.`),
+          el('div', { class: 'muted' }, gruende.join(' · ')),
+          el('div', {}, annehmer.length
+            ? `Zurzeit nehmen an: ${annehmer.slice(0, 3).map((b) => b.label).join(', ')}${mehr > 0 ? ` und ${mehr} weitere` : ''}. Stell die Verteilung um.`
+            : `Zurzeit nimmt kein Betrieb ${name} an. Die Ware bleibt liegen, bis ein Besitzer sie wieder annimmt und bezahlen kann.`),
+        ];
+      }),
+      verteilungForm(store, list.map((b) => b.good), () => closeDialog(), [button('Später', () => closeDialog())])));
+    dialog = { el: node, onClose: () => {} };
+    root.appendChild(node);
+    api.playSfx('error');
+  };
+  store.on('rivals', showBlocked); // jede Übertragung des Servers; ohne Mitspieler blockiert nichts
   showDialog();
+  showBlocked();
 
   // ---------- Esc ----------
   window.addEventListener('keydown', (e) => {

@@ -575,7 +575,24 @@ const shops: MapData['abnehmer'] = SHOP_SITES.map((s) => {
   console.log(`${s.label}: ${address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
   return { id: s.id, kind: s.kind, label: s.label, name: s.name, address, x: r1(x), y: r1(y), node };
 });
-const abnehmer: MapData['abnehmer'] = [...biogas, ...shops];
+
+// ---------- Holzbetriebe ----------
+// Adressen laut Firmenseiten und Branchenverzeichnissen (unternehmensauskunft.com, goettler-holzhandlung.de, holzwerk-maedler.de),
+// Positionen aus OpenStreetMap: way/222630691 (Deisenhofen 12), node/1700548712 (Weiler Prack), node/8014748410 (Schreinerei Schedlbauer),
+// way/8111078 (Merianstraße; die Hausnummer fehlt in OSM).
+const HOLZ_SITES = [
+  { id: 'walch', label: 'Holzwerk Walch', name: 'Holzwerk Walch', address: 'Deisenhofen 12, 82216 Maisach', produkt: 'brennholz' as const, lat: 48.2525219, lon: 11.2279514 },
+  { id: 'goettler', label: 'Holzhandlung Göttler', name: 'Göttler Holzhandlung – Holzmontage', address: 'Prack 2, 82216 Maisach', produkt: 'brennholz' as const, lat: 48.2683434, lon: 11.2394682 },
+  { id: 'schedlbauer', label: 'Schreinerei Schedlbauer', name: 'Schreinerei Erwin Schedlbauer', address: 'Aufkirchner Straße 4, 82216 Maisach', produkt: 'moebel' as const, lat: 48.2156866, lon: 11.2573767 },
+  { id: 'maedler', label: 'Holzwerk Maedler', name: 'Holzwerk Thomas Maedler', address: 'Merianstraße 7b, 82216 Gernlinden', produkt: 'moebel' as const, lat: 48.2115073, lon: 11.2994987 },
+];
+const holz: MapData['abnehmer'] = HOLZ_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const node = rg.nearestNode(x, y);
+  console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
+  return { id: s.id, kind: 'holzbetrieb' as const, produkt: s.produkt, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
+});
+const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz];
 
 // ---------- Kraftwerke ----------
 // Solarparks und Windkraftanlage laut OpenStreetMap (power=plant / power=generator, Overpass-Abfrage Dezember 2026); das Marktstammdatenregister

@@ -6,6 +6,8 @@ import { helpContent } from './help';
 
 export type StartChoice = { kind: 'weiter' } | { kind: 'neu'; name: string; hofId: string };
 
+const link = (href: string, label: string): HTMLAnchorElement => el('a', { href, target: '_blank', rel: 'noopener' }, label);
+
 const pathOf = (pts: number[], close: boolean): string => {
   let d = '';
   for (let i = 0; i < pts.length; i += 2) d += `${i ? 'L' : 'M'}${pts[i]!.toFixed(0)} ${pts[i + 1]!.toFixed(0)}`;
@@ -74,7 +76,10 @@ export function showStartScreen(
         nameError ? el('div', { class: 'err' }, nameError) : null,
         menu,
         others.length ? el('div', { class: 'players muted' }, `Schon dabei: ${others.join(', ')}`) : null,
-        el('div', { class: 'author' }, 'Von Fabian Janker')));
+        el('div', { class: 'author' },
+          el('div', {}, 'Von Fabian Janker'),
+          el('div', {}, 'Entwickelt mit ', link('https://claude.com/', 'Claude'), ' und ', link('https://omp.sh/', 'oh my pi')),
+          el('div', {}, 'Sponsor: ', link('https://janker-solutions.de/', 'Janker Solutions')))));
       const field = screen.querySelector<HTMLInputElement>('.namefield');
       field?.focus();
       field?.setSelectionRange(field.value.length, field.value.length);

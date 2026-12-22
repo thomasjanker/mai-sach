@@ -124,6 +124,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #start .sub { margin: 6px 0 22px; color: #8a7d68; }
 #start .menu { display: flex; flex-direction: column; gap: 12px; }
 #start .author { margin-top: 18px; font-size: 15px; color: #8a7d68; }
+#start .author a { color: #4a3b28; }
 #start .menu button { font-size: 24px; padding: 8px 14px; }
 #start .menu .detail { display: block; font-size: 15px; color: #8a7d68; margin-top: 2px; }
 #start .menu button.primary { background: #e0cf9c; }

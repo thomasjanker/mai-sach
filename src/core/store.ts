@@ -1,11 +1,11 @@
 import {
-  BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, PFERDEHOF, SELL_FACTOR, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
+  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, SELL_FACTOR, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
-import { kaufSperre, ownsVerarbeiter } from './betriebe';
+import { kaufSperre } from './betriebe';
 import { GEMEINDE, anteile, buyersOf, type Anteile } from './verteilung';
-import { formatDate } from './clock';
+import { formatDate, formatMonths } from './clock';
 import { plantPrice } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
 import { formatEuro, formatEuroL } from './format';
@@ -35,14 +35,21 @@ function betriebWelcome(b: Abnehmer): string {
     return `Mais, den du dort ablieferst, wird zu Biogas (${BIOGAS.kwhPerT.mais} kWh je t), das ins Gasnetz eingespeist wird: ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
   }
   if (kind === 'pferdehof') {
-    return `Der Traktor mit Anhänger bringt Heu dorthin, wenn deine Verteilung das vorsieht. Täglich werden bis zu ${PFERDEHOF.perDayT.toLocaleString('de-DE')} t aus dem Vorrat verfüttert (Lager: ${PFERDEHOF.capT} t), und die Reitstunden bringen ${formatEuro(PFERDEHOF.pricePerT)} je verfütterter Tonne.`;
+    return `Der Lieferwagen bringt Heu dorthin, wenn deine Verteilung das vorsieht. Täglich werden bis zu ${PFERDEHOF.perDayT.toLocaleString('de-DE')} t aus dem Vorrat verfüttert (Lager: ${PFERDEHOF.capT} t), und die Reitstunden bringen ${formatEuro(PFERDEHOF.pricePerT)} je verfütterter Tonne.`;
+  }
+  if (kind === 'gemuesehof') {
+    return `Ein Kartoffelroder war dabei. Der Lieferwagen bringt Kartoffeln dorthin, wenn deine Verteilung das vorsieht. Im Hofladen kaufen die Kunden täglich bis zu ${GEMUESEHOF.perDayT.toLocaleString('de-DE')} t aus dem Vorrat (Lager: ${GEMUESEHOF.capT} t) für ${formatEuro(GEMUESEHOF.pricePerT)} je t.`;
+  }
+  if (kind === 'obsthof') {
+    const s = OBSTHOF.sorten[b.obst!];
+    return `Hier wachsen ${s.name}. In der Saison (${formatMonths(s.months)}) kaufen die Kunden jeden Tag ${s.perDayT.toLocaleString('de-DE')} t direkt ab Hof für ${formatEuro(s.pricePerT)} je t. Du musst nichts ernten oder liefern.`;
   }
   if (kind === 'gaststaette') {
-    return `Bring Brot und Bier mit dem Laster dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;
+    return `Der Lieferwagen bringt Brot und Bier dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;
   }
   const v = VERARBEITUNG[kind];
   return `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT} t je t) und bringt erst beim Verkauf in den Gaststätten Geld. `
-    + `Ein Laster war dabei: Er holt ${kind === 'brauerei' ? 'das Bier' : 'das Brot'} von selbst hier ab.`;
+    + `Ein Lieferwagen war dabei: Er holt ${kind === 'brauerei' ? 'das Bier' : 'das Brot'} von selbst hier ab.`;
 }
 
 export class GameStore {
@@ -175,7 +182,6 @@ export class GameStore {
 
   buyMachine(type: MachineTypeId): Result {
     const spec = MACHINES[type];
-    if (type === 'laster' && !ownsVerarbeiter(this.state, this.map)) return { ok: false, reason: 'Laster gibt es erst mit einer eigenen Bäckerei oder Brauerei' };
     if (this.state.money < spec.price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= spec.price;
     this.record('maschinen', -spec.price);
@@ -186,7 +192,7 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Einen Betrieb (Biogasanlage, Bäckerei, Brauerei, Gaststätte) kaufen; zu Bäckerei und Brauerei gehört ein Laster. */
+  /** Einen Betrieb kaufen; zu manchen gehört ein Fahrzeug (BETRIEB_FAHRZEUG). */
   buyBetrieb(id: string): Result {
     const b = this.abnehmerById(id);
     if (!b) return { ok: false, reason: 'Betrieb nicht gefunden' };
@@ -201,9 +207,12 @@ export class GameStore {
     this.record('betriebe', -price);
     this.state.betriebe[id] = { stock: {}, open: true };
     this.assignOrphaned(b);
-    this.state.verteilungOffen.push(id);
-    this.world.betriebGekauft(id);
-    if (b.kind === 'baeckerei' || b.kind === 'brauerei') this.addMachine('laster');
+    if (BUYERS[b.kind].goods.length) { // sonst gibt es nichts zu verteilen
+      this.state.verteilungOffen.push(id);
+      this.world.betriebGekauft(id);
+    }
+    const fahrzeug = BETRIEB_FAHRZEUG[b.kind];
+    if (fahrzeug) this.addMachine(fahrzeug);
     this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b)}`);
     this.emit('money');
     this.emit('machines');

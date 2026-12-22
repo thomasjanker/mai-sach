@@ -132,14 +132,14 @@ describe('Einkauf/Verkauf', () => {
     expect(store.buyMachine('traktor_maehwerk')).toEqual({ ok: false, reason: 'Nicht genug Geld' });
     store.state.money = 50000;
     expect(store.buyMachine('traktor_maehwerk')).toEqual({ ok: true });
-    expect(store.state.machines.at(-1)!.parkSlot).toBe(3); // Slot 2 belegt der Gratis-Traktor mit Anhänger
+    expect(store.state.machines.at(-1)!.parkSlot).toBe(3); // Slot 2 belegt der Gratis-Lieferwagen
   });
   it('Verkauf nur am Hof, zu 50 %', () => {
     store.assignJob('m1', 'a2', 'gerste');
     expect(store.sellMachine('m1')).toEqual({ ok: false, reason: 'Maschine ist unterwegs' });
     const money = store.state.money;
     expect(store.sellMachine('m2')).toEqual({ ok: true });
-    expect(store.state.money).toBe(money + MACHINES.maehdrescher_klein.price / 2);
+    expect(store.state.money).toBe(money + MACHINES.maehdrescher.price / 2);
     expect(store.state.machines.find((m) => m.id === 'm2')).toBeUndefined();
   });
 });

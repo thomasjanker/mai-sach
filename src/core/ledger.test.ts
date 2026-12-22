@@ -28,7 +28,7 @@ describe('Wirtschaftsstatistik', () => {
     store.state.machines = store.state.machines.filter((m) => m.id !== 'm3');
     store.state.money = 100000;
     expect(store.buySeed('gerste', 3)).toEqual({ ok: true });
-    expect(store.buyMachine('traktor_anhaenger')).toEqual({ ok: true });
+    expect(store.buyMachine('lieferwagen')).toEqual({ ok: true });
     expect(store.leaseField('w1')).toEqual({ ok: true });
     const bought = store.state.machines.at(-1)!;
     // Raps wird beim Ernten bezahlt, Weizen erst bei der Lieferung an eine Bäckerei

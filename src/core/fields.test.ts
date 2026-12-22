@@ -39,25 +39,25 @@ describe('Feldzustände', () => {
 });
 
 describe('checkAction', () => {
-  const state = { day: 60, seeds: { weizen: 5, gerste: 0.5, raps: 0, mais: 0 }, storage: emptyStock() };
+  const state = { day: 60, seeds: { weizen: 5, gerste: 0.5, raps: 0, mais: 0, kartoffel: 0 }, storage: emptyStock() };
   const fs = newFieldState(60);
   it('Aussaatzeit', () => {
-    expect(checkAction(acker, fs, 'traktor_saat_klein', 'saeen', 'weizen', state)).toEqual({
+    expect(checkAction(acker, fs, 'traktor_saat', 'saeen', 'weizen', state)).toEqual({
       ok: false, reason: 'Nicht in der Aussaatzeit (Sep–Okt)',
     });
   });
   it('Saatgut', () => {
-    expect(checkAction(acker, fs, 'traktor_saat_klein', 'saeen', 'gerste', state)).toEqual({
+    expect(checkAction(acker, fs, 'traktor_saat', 'saeen', 'gerste', state)).toEqual({
       ok: false, reason: 'Zu wenig Saatgut (0,50 von 1,00 ha)',
     });
   });
   it('Reihenfolge der Gründe', () => {
-    expect(checkAction(acker, undefined, 'traktor_saat_klein', 'saeen', 'gerste', state)).toEqual({ ok: false, reason: 'Feld gehört dir nicht' });
-    expect(checkAction(acker, fs, 'maehdrescher_klein', 'saeen', 'gerste', state)).toEqual({ ok: false, reason: 'Maschine kann das nicht' });
-    expect(checkAction(wald, fs, 'traktor_saat_klein', 'saeen', 'gerste', state)).toEqual({ ok: false, reason: 'Maschine kann das nicht' });
-    expect(checkAction(acker, { ...fs, lockedBy: 'm1' }, 'maehdrescher_klein', 'ernten', null, state)).toEqual({
+    expect(checkAction(acker, undefined, 'traktor_saat', 'saeen', 'gerste', state)).toEqual({ ok: false, reason: 'Feld gehört dir nicht' });
+    expect(checkAction(acker, fs, 'maehdrescher', 'saeen', 'gerste', state)).toEqual({ ok: false, reason: 'Maschine kann das nicht' });
+    expect(checkAction(wald, fs, 'traktor_saat', 'saeen', 'gerste', state)).toEqual({ ok: false, reason: 'Maschine kann das nicht' });
+    expect(checkAction(acker, { ...fs, lockedBy: 'm1' }, 'maehdrescher', 'ernten', null, state)).toEqual({
       ok: false, reason: 'Feld wird bereits bearbeitet',
     });
-    expect(checkAction(acker, fs, 'maehdrescher_klein', 'ernten', null, state)).toEqual({ ok: false, reason: 'Noch nicht erntereif' });
+    expect(checkAction(acker, fs, 'maehdrescher', 'ernten', null, state)).toEqual({ ok: false, reason: 'Noch nicht erntereif' });
   });
 });

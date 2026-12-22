@@ -89,7 +89,7 @@ export function blockierteWaren(store: GameStore): Blockiert[] {
   for (const good of GOOD_IDS) {
     const have = available(store, good);
     if (have < MIN_AUTO_LOAD_T) continue;
-    const load = Math.min(MACHINES[isProduct(good) ? 'laster' : 'traktor_anhaenger'].loadT!, have);
+    const load = Math.min(MACHINES.lieferwagen.loadT!, have);
     const ziele = Object.entries(anteile(store, good)).filter(([, pct]) => pct > 0);
     if (!ziele.length || ziele.some(([key]) => key in store.state.betriebe) || nextTarget(store, good, load)) continue;
     const kind = GOODS[good].buyer;

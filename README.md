@@ -3,9 +3,9 @@
 Mehrspieler-Landwirtschaftssimulator im Browser auf Basis der echten Karte der Gemeinde Maisach bei München (OpenStreetMap).
 Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigenen Maschinen und bauen ihren Betrieb aus, jeder an seinem Computer in derselben Welt.
 
-![Maisacher Leben: Sämaschine auf einem Acker, Maschinenauswahl mit Auslastung und Fruchtwahl im Auswahlfeld](docs/screenshot.jpg)
+![Maisacher Leben: Acker mit Kartoffeln, im Auswahlfeld Fruchtwahl und zugeordnete Maschinen mit Auslastung](docs/screenshot.jpg)
 
-![Traktor mit Anhänger bringt Mais zur Biogasanlage, Maschinenpanel mit Auslastung](docs/screenshot-lieferung.jpg)
+![Lieferwagen bringt Mais zur Biogasanlage, Maschinenpanel mit Auslastung](docs/screenshot-lieferung.jpg)
 
 ![Fuhrpark mit Auslastung jeder Maschine](docs/screenshot-fuhrpark.jpg)
 
@@ -15,15 +15,15 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 
 ## Spielprinzip
 
-- **Hof wählen:** Beim Beitritt gibst du deinen Namen ein und suchst dir einen freien von 18 Höfen aus, je Dorf und Weiler einer, mit Liste und Übersichtskarte (vergebene Höfe sind gesperrt). Jeder Hof hat zwei Startäcker in der Nähe.
+- **Hof wählen:** Beim Beitritt gibst du deinen Namen ein und suchst dir einen freien von 18 Höfen aus, je Dorf und Weiler einer, auf dem Platz eines echten Bauernhofs, mit Liste und Übersichtskarte (vergebene Höfe sind gesperrt). Jeder Hof hat zwei Startäcker in der Nähe.
 - **Warteraum:** Danach listet ein Startbildschirm live alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben; während einer laufenden Runde kann niemand neu dazukommen.
 - **Felder pachten:** Im Rathaus (Knopf in der Verwaltung oder Symbol auf der Karte in Maisach) findest du rund 450 große Felder der Gemeinde, nach Entfernung zu deinem Hof sortiert: Acker (ocker), Wiese (hellgrün) und Wald (dunkelgrün). Ein Feld endet an Straßen, Gewässern und Bahn oder dort, wo eine andere Art beginnt; benachbarte Flurstücke gleicher Art sind zusammengefasst, nur Feldwege trennen nicht. Die Pacht läuft unbefristet, die Jahrespacht wird jährlich abgebucht. Gekündigt wird zum Ende des Pachtjahres.
 - **Säen und ernten:** Saatgut kaufen, zur Aussaatzeit säen, bis zur Erntereife warten und rechtzeitig ernten. Überreife Frucht bringt weniger Ertrag. Wiesen werden gemäht, Wald wird abgeholzt; der Harvester bringt das Holz direkt aus dem Wald zu einem Holzbetrieb.
-- **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger, zu kaufen im Maschinenhandel, der auch zeigt, wie viele du von jeder Maschine besitzt. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
+- **Maschinen:** Traktor mit Sämaschine, Mähdrescher, Kartoffelroder, Traktor mit Mähwerk, Forst-Harvester und Lieferwagen, jeweils in einer Größe, zu kaufen im Maschinenhandel, der auch zeigt, wie viele du von jeder Maschine besitzt. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Kartoffeln erntet nur der Kartoffelroder, alle anderen Früchte der Mähdrescher. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
 - **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für jeden Acker wählst du die Frucht, die dort jedes Jahr in ihrer Aussaatzeit gesät wird. Ein Acker trägt eine Frucht im Jahr; verschiedene Äcker können gleichzeitig verschiedene Früchte tragen.
-- **Lager und Abnehmer:** Mais, Heu, Gerste und Weizen bringen beim Ernten und Mähen kein Geld, sie kommen ins Lager am Hof; Heu trocknet vorher drei Tage auf der Wiese. Bezahlt wird erst beim Abnehmer, zu festen Preisen je Tonne: Mais (200 €) an einer Biogasanlage, Heu (200 €) bei einem Pferdehof, Gerste (240 €) in der Brauerei Maisach, Weizen (260 €) in einer Bäckerei, Holz (75 €) bei einem Holzbetrieb. Raps (450 € je t) wird gleich beim Ernten verkauft. Ein Traktor mit Anhänger (einer gratis zum Start) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Wohin er liefert, bestimmt deine Verteilung.
+- **Lager und Abnehmer:** Mais, Heu, Gerste, Weizen und Kartoffeln bringen beim Ernten und Mähen kein Geld, sie kommen ins Lager am Hof; Heu trocknet vorher drei Tage auf der Wiese. Bezahlt wird erst beim Abnehmer, zu festen Preisen je Tonne: Mais (200 €) an einer Biogasanlage, Heu (200 €) bei einem Pferdehof, Gerste (240 €) in der Brauerei Maisach, Weizen (260 €) in einer Bäckerei, Kartoffeln (130 €) bei einem Gemüsehof, Holz (75 €) bei einem Holzbetrieb. Raps (450 € je t) wird gleich beim Ernten verkauft. Ein Lieferwagen (einer gratis zum Start, 12 t) fährt die Ware mit dem größten Vorrat, sobald genug im Lager liegt. Wohin er liefert, bestimmt deine Verteilung.
 - **Verteilung:** Je Ware legst du in Prozent fest, wohin sie geht: je gekauftem Betrieb (eigene und fremde) eine Zeile und eine für die Gemeinde (alle unverkauften, reihum). Sie gilt für alle deine Fahrzeuge und wird nie automatisch geändert; nach jedem Kauf, auch durch Mitspieler, öffnet sie sich zum Anpassen. Nimmt ein Ziel nichts an, geht die Ladung an die anderen.
-- **Eigene Betriebe:** Biogasanlagen (40.000 €), Pferdehöfe (40.000 €), Bäckereien (150.000 €, Laster inklusive), die Brauerei (250.000 €, Laster inklusive), Gaststätten (40.000 €) und Holzbetriebe (60.000 €) lassen sich kaufen, im Rathaus unter „Betriebe“ oder auf der Karte. Im eigenen Betrieb bringt die Lieferung kein Geld, sondern wird verarbeitet; Geld gibt es erst, wenn das Produkt verkauft ist. Gehört ein Betrieb einem Mitspieler, bezahlt er deine Lieferung; die Annahme kann er abschalten, und reicht sein Guthaben nicht, nimmt der Betrieb nichts an. An Betrieben ohne Besitzer zahlt die Gemeinde.
+- **Eigene Betriebe:** Biogasanlagen (40.000 €), Pferdehöfe (40.000 €), Bäckereien (150.000 €, Lieferwagen inklusive), die Brauerei (250.000 €, Lieferwagen inklusive), Gaststätten (40.000 €), Holzbetriebe (60.000 €), Gemüsehöfe (90.000 €, Kartoffelroder inklusive) und Obsthöfe (60.000 €) lassen sich kaufen, im Rathaus unter „Betriebe“ oder auf der Karte. Im eigenen Betrieb bringt die Lieferung kein Geld, sondern wird verarbeitet; Geld gibt es erst, wenn das Produkt verkauft ist. Gehört ein Betrieb einem Mitspieler, bezahlt er deine Lieferung; die Annahme kann er abschalten, und reicht sein Guthaben nicht, nimmt der Betrieb nichts an. An Betrieben ohne Besitzer zahlt die Gemeinde.
 
   | Kette | Verarbeitung | Verkauf |
   | --- | --- | --- |
@@ -33,15 +33,19 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
   | Gerste → Brauerei → Gaststätte | 1 t Gerste → 3 t Bier | Gaststätte 300 €/t, Gäste der eigenen 600 €/t (bis 0,1 t je Tag) |
   | Holz → Holzwerk Walch, Holzhandlung Göttler | 1 t Holz → 0,9 t Brennholz | Kunden vor Ort, 125 €/t, gleich bei der Lieferung |
   | Holz → Schreinerei Schedlbauer, Holzwerk Maedler | 1 t Holz → 0,25 t Möbel | Kunden vor Ort, 450 €/t, gleich bei der Lieferung |
+  | Kartoffeln → Bichis Hofladen, Schlammerlhof | bis 0,4 t je Tag aus dem Vorrat (Lager 40 t) | Hofladen, 260 €/t |
+  | Apfelfeld Frauenberg | ohne Lieferung, September bis November 0,15 t Äpfel je Tag | Kunden ab Hof, 1.500 €/t |
+  | Kirschgarten Rottbach | ohne Lieferung, Juni und Juli 0,08 t Kirschen je Tag | Kunden ab Hof, 4.000 €/t |
+  | Blaubeergarten Rottbach | ohne Lieferung, Juli und August 0,05 t Blaubeeren je Tag | Kunden ab Hof, 7.000 €/t |
 
-  Brot und Bier holt der Laster von selbst im eigenen Betrieb ab und bringt sie zu den Gaststätten.
+  Brot und Bier holt der Lieferwagen von selbst im eigenen Betrieb ab und bringt sie zu den Gaststätten.
 - **Menüs:** Links oben liegen Symbole für Verwaltung (Rathaus, Verteilung), Bauernhofverwaltung, Energieverwaltung, Statistik, Auswertung und Postfach, unten links eines für die kleine Karte. Verwaltungs-, Bauernhof-, Energie- und Kartenmenü klappen erst beim Klick auf.
 - **Energie:** Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, Solar liefert im Sommer, Wind im Winter; zum Start gehört dir keines. Ihr Strom wird jeden Tag an den Netzbetreiber verkauft (30 ct je kWh). Bäckereien, Brauerei und Biogasanlagen brauchen keinen Strom.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt die Ernten am Hof und die Vorräte in deinen Betrieben.
 - **Saatgut:** Der Vorrat steht in der Bauernhofverwaltung. Der Knopf „Saatgut“ und das Scheunen-Symbol blinken, wenn ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zu einer der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter. In der Verteilung legst du fest, ob das die nächste oder immer eine bestimmte ist.
 - **Tankstellen:** Jede lässt sich für 80.000 € kaufen. Der Besitzer tankt dort für 1,20 € je Liter und verdient an jedem Liter von Mitspielern und Autofahrern aus dem Ort (120 l je Tag) 60 ct.
-- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Reitstunden, Biogas, Strom, Tankstellen) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Kraftwerke) je Spieljahr.
+- **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Reitstunden, Hofladen, Obst, Biogas, Strom, Tankstellen) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Kraftwerke) je Spieljahr.
 - **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken, Betrieben und Tankstellen sowie Wert der Lager und des Saatguts).
 - **Chat:** Das Symbol unten rechts öffnet den Textchat mit allen Mitspielern, im Warteraum und im Spiel; bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann unter einem selbst gewählten Namen auch mitschreiben, wer noch nicht mitspielt (als „Gast“ gekennzeichnet). Die letzten 100 Nachrichten bleiben bis zum Ende der Runde erhalten, auch nach Neuladen oder Serverneustart.
 - **Runde beenden:** Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ (zweifach bestätigt) die Runde beenden. Alle sehen, wer das war, und die Schlusswertung; danach beginnt eine neue Runde im Warteraum.
@@ -56,7 +60,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 | Zoomen | Mausrad, `+` / `−` oder die Knöpfe an der kleinen Karte; auf dem iPad mit zwei Fingern |
 | Kleine Karte | Karten-Symbol unten links |
 | Maschine einem Feld zuordnen | Maschine anklicken, dann ein eigenes Feld anklicken, „Dauerhaft zuordnen“ |
-| Betrieb ansehen oder kaufen | Biogasanlage, Pferdehof, Brauerei, Bäckerei, Gaststätte oder Holzbetrieb auf der Karte anklicken |
+| Betrieb ansehen oder kaufen | Biogasanlage, Pferdehof, Brauerei, Bäckerei, Gaststätte, Holzbetrieb, Gemüsehof oder Obsthof auf der Karte anklicken |
 | Kraftwerk ansehen oder kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken |
 | Automatik, Fruchtwahl, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Verteilung der Waren, Tankstelle wählen | Verwaltung → „Verteilung“ |
@@ -99,20 +103,20 @@ src/render/    Kartenzeichnung (Kacheln, rough.js), Maschinen-Sprites, Feld-Over
 src/scenes/    Phaser-Szene: Kamera, Eingabe, Sprites
 src/ui/        DOM-Oberfläche: Fenster, Auswahlfeld, Startbildschirm, Anleitung
 scripts/       Kartenbau aus OSM-Daten, Audio-Download
-public/map/    fertig gebaute Karte (Felder, Straßengraph, Tankstellen, Biogasanlagen, Pferdehöfe, Brauerei, Bäckereien, Gaststätten, Holzbetriebe, Rathaus)
+public/map/    fertig gebaute Karte (Felder, Straßengraph, Tankstellen, Kraftwerke, Rathaus und alle Betriebe)
 public/img/    Wappen der Gemeinde Maisach
 public/audio/  Musik und Geräusche
 docs/          Screenshots für dieses README
 ```
 
-Die Karte wird einmalig aus OpenStreetMap-Daten gebaut und ist eingecheckt. Benachbarte Flächen gleicher Art fasst `scripts/merge-fields.ts` zu größeren Feldern zusammen (höchstens 30 ha). Die Biogasanlagen fehlen in OSM, ebenso die Bäckereien im Datenabruf der Karte; ihre Standorte (und die von Brauerei, Gaststätten, Holzbetrieben und Pferdehöfen) stehen fest im Kartenskript (`scripts/build-map.ts`). Der Rohdatencache `data/osm-raw/` ist nicht im Repository. `npm run map:build` lädt ihn bei Bedarf neu über die Overpass-API.
+Die Karte wird einmalig aus OpenStreetMap-Daten gebaut und ist eingecheckt. Benachbarte Flächen gleicher Art fasst `scripts/merge-fields.ts` zu größeren Feldern zusammen (höchstens 30 ha). Die Biogasanlagen fehlen in OSM, ebenso die Bäckereien im Datenabruf der Karte; ihre Standorte (und die aller anderen Betriebe) stehen fest im Kartenskript (`scripts/build-map.ts`). Der Rohdatencache `data/osm-raw/` ist nicht im Repository. `npm run map:build` lädt ihn bei Bedarf neu über die Overpass-API.
 
 ## Quellen und Lizenz
 
 - Kartendaten © OpenStreetMap-Mitwirkende (ODbL). Straßennamen, Grundstücksformen und Tankstellen stammen aus OpenStreetMap.
 - Audio (alle CC0): Quellen in `public/audio/CREDITS.txt`.
 - Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur, Datenlizenz Deutschland – Namensnennung – Version 2.0.
-- Standorte von Brauerei, Bäckereien, Gaststätten, Holzbetrieben, Pferdehöfen und Kraftwerken: OpenStreetMap-Mitwirkende (ODbL). Das Marktstammdatenregister veröffentlicht keine Koordinaten von Solarparks; die Leistungen sind Schätzungen aus der Fläche und für das Spiel verkleinert.
+- Standorte von Brauerei, Bäckereien, Gaststätten, Holzbetrieben, Pferdehöfen, Gemüsehöfen, Obsthöfen und Kraftwerken: OpenStreetMap-Mitwirkende (ODbL). Das Marktstammdatenregister veröffentlicht keine Koordinaten von Solarparks; die Leistungen sind Schätzungen aus der Fläche und für das Spiel verkleinert.
 - Wappen der Gemeinde Maisach: [DEU Maisach COA.svg](https://commons.wikimedia.org/wiki/File:DEU_Maisach_COA.svg) von Gliwi, Wikimedia Commons (gemeinfrei). Maisacher Leben ist ein inoffizielles Fanprojekt und nicht von der Gemeinde herausgegeben.
 - Schrift: Patrick Hand (OFL).
 - Autor: Fabian Janker.

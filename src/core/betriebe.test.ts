@@ -27,14 +27,11 @@ function runUntil(cond: () => boolean, maxSteps = 40000) {
   expect(cond()).toBe(true);
 }
 
-/** Eigene Bäckerei samt Laster. */
+/** Eigene Bäckerei mit 14 t Brot, dazu der Lieferwagen vom Start. */
 const bakeryWithTruck = () => {
   own('back1');
-  store.state.money = 1e6;
-  expect(store.buyMachine('laster')).toEqual({ ok: true });
-  const truck = store.state.machines.find((m) => m.type === 'laster')!;
-  store.state.betriebe['back1']!.stock.brot = 13;
-  return truck;
+  store.state.betriebe['back1']!.stock.brot = 14;
+  return machine('m3');
 };
 
 describe('eigene Betriebe', () => {
@@ -42,6 +39,7 @@ describe('eigene Betriebe', () => {
     own('back1');
     store.state.storage.weizen = 10;
     expect(store.setVerteilung('weizen', { back1: 100 })).toEqual({ ok: true });
+    store.setVerteilung('brot', {}); // sonst holt der Lieferwagen das Brot gleich ab
     const money = store.state.money;
     expect(store.startTransport('m3')).toEqual({ ok: true });
     runUntil(() => machine('m3').status === 'bereit');
@@ -50,24 +48,24 @@ describe('eigene Betriebe', () => {
     expect(store.state.betriebe['back1']!.stock.brot).toBeCloseTo(13, 6);
   });
 
-  it('der Laster bringt das Brot zur Gaststätte, dort zahlt die Gemeinde', () => {
+  it('der Lieferwagen bringt das Brot zur Gaststätte, dort zahlt die Gemeinde', () => {
     const truck = bakeryWithTruck();
     const money = store.state.money;
     expect(store.startTransport(truck.id)).toEqual({ ok: true });
     runUntil(() => store.state.betriebe['back1']!.stock.brot === 0 && truck.status === 'bereit');
-    expect(store.state.money - money).toBeCloseTo(13 * 400, 6);
-    expect(ledgerTotals(store.state).brot).toBeCloseTo(5200, 6);
+    expect(store.state.money - money).toBeCloseTo(14 * 400, 6);
+    expect(ledgerTotals(store.state).brot).toBeCloseTo(5600, 6);
   });
 
   it('Abbruch nach dem Abholen bringt das Brot zurück in die Bäckerei', () => {
     const truck = bakeryWithTruck();
     store.startTransport(truck.id);
     runUntil(() => !truck.job!.pickup);
-    expect(truck.cargo.brot).toBe(10);
+    expect(truck.cargo.brot).toBe(12);
     store.setVerteilung('brot', {}); // sonst holt die Automatik die Ladung gleich wieder
     expect(store.cancelJob(truck.id).ok).toBe(true);
     runUntil(() => truck.status === 'bereit');
-    expect(store.state.betriebe['back1']!.stock.brot).toBeCloseTo(13, 6);
+    expect(store.state.betriebe['back1']!.stock.brot).toBeCloseTo(14, 6);
     expect(store.state.storage.brot).toBe(0);
     expect(ledgerTotals(store.state).brot).toBe(0);
   });
@@ -82,10 +80,32 @@ describe('eigene Betriebe', () => {
     expect(ledgerTotals(store.state).gaeste).toBeCloseTo(0.1 * 600, 6);
   });
 
-  it.each(['back1', 'brau'])('zum Kauf von %s gehört ein Laster', (id) => {
+  it.each([['back1', 'lieferwagen', 2], ['brau', 'lieferwagen', 2], ['gem1', 'roder', 1], ['obst1', 'roder', 0]] as const)('Kauf von %s: danach %s × %i', (id, type, count) => {
     store.state.money = 1e6;
     expect(store.buyBetrieb(id)).toEqual({ ok: true });
-    expect(store.state.machines.filter((m) => m.type === 'laster')).toHaveLength(1);
+    expect(store.state.machines.filter((m) => m.type === type)).toHaveLength(count);
+  });
+
+  it('Hofladen des eigenen Gemüsehofs: Kunden kaufen täglich Kartoffeln aus dem Vorrat', () => {
+    own('gem1');
+    store.state.betriebe['gem1']!.stock.kartoffel = 0.5;
+    const money = store.state.money;
+    runDailyTick(store, store.state.day);
+    runDailyTick(store, store.state.day);
+    expect(store.state.money - money).toBeCloseTo(0.5 * 260, 6); // am zweiten Tag nur noch der Rest
+    expect(ledgerTotals(store.state).hofladen).toBeCloseTo(130, 6);
+  });
+
+  it('Obsthof: Kunden kaufen nur in der Erntezeit ab Hof, zu verteilen gibt es nichts', () => {
+    store.state.money = 1e6;
+    expect(store.buyBetrieb('obst1')).toEqual({ ok: true });
+    expect(store.state.verteilungOffen).toEqual([]);
+    for (const [day, income] of [[149, 0], [150, 320], [209, 320], [210, 0]] as const) { // 30. Mai, 1. Juni, 30. Juli, 1. August
+      const before = ledgerTotals(store.state).obst;
+      store.state.day = day;
+      runDailyTick(store, day);
+      expect(ledgerTotals(store.state).obst - before).toBeCloseTo(income, 6);
+    }
   });
 
   it('eigene Biogasanlage: das Gas geht ins Gasnetz und wird sofort bezahlt', () => {
@@ -212,8 +232,8 @@ describe('Heu', () => {
     store = new GameStore(createNewGame(map, 'testdorf', 150), map);
     sim = new Simulation(store);
     store.state.fields['g1'] = { ...newFieldState(150), lastCut: 0 };
-    expect(store.buyMachine('traktor_maehwerk_klein')).toEqual({ ok: true });
-    const mower = store.state.machines.find((m) => m.type === 'traktor_maehwerk_klein')!;
+    expect(store.buyMachine('traktor_maehwerk')).toEqual({ ok: true });
+    const mower = store.state.machines.find((m) => m.type === 'traktor_maehwerk')!;
     store.setVerteilung('heu', {}); // erst trocknen, dann liefern
     expect(store.assignJob(mower.id, 'g1', null)).toEqual({ ok: true });
     runUntil(() => mower.status === 'bereit');
@@ -304,7 +324,7 @@ describe('Tankstellen', () => {
     expect(store.buyTankstelle('station1')).toEqual({ ok: true });
     expect(store.state.money).toBe(2e4);
     expect(store.buyTankstelle('station1')).toEqual({ ok: false, reason: 'Die Tankstelle gehört dir schon' });
-    expect(refuel().cost).toBeCloseTo(100 * 1.2, 6);
+    expect(refuel().cost).toBeCloseTo(120 * 1.2, 6);
     const money = store.state.money;
     runDailyTick(store, store.state.day);
     expect(store.state.money - money).toBeCloseTo(120 * 0.6, 6);

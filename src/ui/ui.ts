@@ -1,12 +1,12 @@
 import {
-  BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PFERDEHOF, PRODUCT_IDS,
+  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GEMUESEHOF, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PFERDEHOF, PRODUCT_IDS,
   FUEL_PRICE_PER_L, RAW_GOOD_IDS, SELL_FACTOR, TANKSTELLE, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
 } from '../config/balance';
 import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
-import { actionsForKind, checkAction, fieldStage, leaseYearEnd, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
+import { actionsForKind, checkAction, fieldStage, harvestAction, leaseYearEnd, relevantActions, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
 import { formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { seedShortages } from '../core/auto';
@@ -280,7 +280,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const box = el('div', { class: 'anbau' }, el('h4', {}, 'Anbau'), el('label', {}, 'Jedes Jahr:', select));
     if (fs.anbau) {
       const c = CROPS[fs.anbau];
-      box.appendChild(el('div', { class: 'muted' }, `Aussaat ${formatMonths(c.sowMonths)}, reif ${c.growDays} Tage später. Gesät wird, sobald das Feld in dieser Zeit brach ist.`));
+      box.appendChild(el('div', { class: 'muted' }, `Aussaat ${formatMonths(c.sowMonths)}, reif ${c.growDays} Tage später. Gesät wird, sobald das Feld in dieser Zeit brach ist.${harvestAction(fs.anbau) === 'roden' ? ' Geerntet wird mit dem Kartoffelroder.' : ''}`));
     } else if (fs.assigned.saeen) box.appendChild(el('div', { class: 'err' }, 'Ohne Frucht wird nicht gesät.'));
     return box;
   };
@@ -304,7 +304,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const fs = store.state.fields[fieldId]!;
     const box = el('div', { class: 'auto' }, el('h4', {}, 'Automatik'));
     const done = (r: { ok: boolean }) => api.playSfx(r.ok ? 'confirm' : 'error');
-    for (const action of actionsForKind(kind)) {
+    for (const action of relevantActions(kind, fs)) {
       const machines = store.state.machines.filter((x) => MACHINES[x.type].actions.includes(action));
       if (!machines.length) {
         box.appendChild(el('div', { class: 'muted' }, `${ACTION_LABEL[action]}: keine passende Maschine`));
@@ -406,17 +406,21 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       const b = store.abnehmerById(s.id);
       if (!b) { sel.style.display = 'none'; return; }
       const own = store.state.betriebe[b.id];
+      const { goods } = BUYERS[b.kind]; // leer: Der Betrieb nimmt keine Lieferungen an
       const holder = own ? null : store.world.betriebOwner(b.id);
       const row = (label: string, value: string) => el('div', { class: 'row' }, el('span', {}, label), el('span', {}, value));
       sel.append(el('h3', {}, b.label), el('div', {}, b.name), el('div', { class: 'muted' }, b.address));
       if (own) sel.appendChild(el('div', { class: 'good' }, 'Gehört dir.'));
       else if (holder) {
-        const open = holder.betriebe.find((x) => x.id === b.id)!.open;
-        sel.append(el('div', {}, `Gehört ${holder.name}.`),
-          el('div', { class: 'muted' }, open ? 'Nimmt Lieferungen von Mitspielern an.' : 'Nimmt keine Lieferungen von Mitspielern an.'));
+        sel.appendChild(el('div', {}, `Gehört ${holder.name}.`));
+        if (goods.length) {
+          const open = holder.betriebe.find((x) => x.id === b.id)!.open;
+          sel.appendChild(el('div', { class: 'muted' }, open ? 'Nimmt Lieferungen von Mitspielern an.' : 'Nimmt keine Lieferungen von Mitspielern an.'));
+        }
       } else sel.appendChild(el('div', {}, 'Gehört niemandem.'));
-      for (const g of BUYERS[b.kind].goods) sel.appendChild(row(`${GOODS[g].name}-Preis`, `${formatEuro(GOODS[g].pricePerT)}/t`));
-      sel.append(el('div', { class: 'muted' }, 'Das zahlt der Betrieb bei jeder Lieferung, außer an deinen eigenen.'), el('div', {}, betriebInfo(b.kind, b.produkt)));
+      for (const g of goods) sel.appendChild(row(`${GOODS[g].name}-Preis`, `${formatEuro(GOODS[g].pricePerT)}/t`));
+      if (goods.length) sel.appendChild(el('div', { class: 'muted' }, 'Das zahlt der Betrieb bei jeder Lieferung, außer an deinen eigenen.'));
+      sel.appendChild(el('div', {}, betriebInfo(b.kind, b)));
       if (own) {
         if (b.kind === 'baeckerei' || b.kind === 'brauerei') {
           const v = VERARBEITUNG[b.kind];
@@ -425,8 +429,10 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
           for (const g of PRODUCT_IDS) sel.appendChild(row(`${GOODS[g].name}-Vorrat`, `${formatHa(own.stock[g] ?? 0)} von ${GASTSTAETTE.capT} t`));
         } else if (b.kind === 'pferdehof') {
           sel.appendChild(row('Heu-Vorrat', `${formatHa(own.stock.heu ?? 0)} von ${PFERDEHOF.capT} t`));
+        } else if (b.kind === 'gemuesehof') {
+          sel.appendChild(row('Kartoffel-Vorrat', `${formatHa(own.stock.kartoffel ?? 0)} von ${GEMUESEHOF.capT} t`));
         }
-        sel.appendChild(el('label', { class: 'setting' },
+        if (goods.length) sel.appendChild(el('label', { class: 'setting' },
           el('input', {
             type: 'checkbox', checked: own.open,
             onchange: (e: Event) => {
@@ -448,15 +454,18 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         refreshBuy();
         sel.appendChild(el('div', { class: 'buttons' }, buy));
         if (locked) sel.appendChild(el('div', { class: 'muted' }, `${locked}.`));
-        if (b.kind === 'baeckerei' || b.kind === 'brauerei') sel.appendChild(el('div', { class: 'muted' }, 'Ein Laster ist im Preis enthalten.'));
+        const fahrzeug = BETRIEB_FAHRZEUG[b.kind];
+        if (fahrzeug) sel.appendChild(el('div', { class: 'muted' }, `Ein ${MACHINES[fahrzeug].name} ist im Preis enthalten.`));
         sel.appendChild(msg);
       }
-      sel.appendChild(el('div', { class: 'muted' }, b.kind === 'holzbetrieb'
+      sel.appendChild(el('div', { class: 'muted' }, !goods.length
+        ? 'Du musst hier nichts ernten oder liefern.'
+        : b.kind === 'holzbetrieb'
         ? 'Der Harvester bringt das Holz direkt aus dem Wald hierher, so viel wie deine Verteilung vorsieht.'
         : b.kind !== 'gaststaette'
-        ? `Traktoren mit Anhänger bringen ${BUYERS[b.kind].goods.map((g) => GOODS[g].name).join(' und ')} aus dem Lager hierher, so viel wie deine Verteilung vorsieht.`
+        ? `Der Lieferwagen bringt ${goods.map((g) => GOODS[g].name).join(' und ')} aus dem Lager hierher, so viel wie deine Verteilung vorsieht.`
         : ownsVerarbeiter(store.state, store.map)
-          ? 'Der Laster bringt Brot und Bier aus deinen Betrieben hierher, so viel wie deine Verteilung vorsieht.'
+          ? 'Der Lieferwagen bringt Brot und Bier aus deinen Betrieben hierher, so viel wie deine Verteilung vorsieht.'
           : 'Brot und Bier gibt es erst mit einer eigenen Bäckerei oder Brauerei.'));
     } else if (s.type === 'tankstelle') {
       const t = store.map.stations.find((x) => x.id === s.id);
@@ -556,7 +565,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   store.on('storage', () => {
     const s = store.selection;
     if (s?.type === 'abnehmer') renderSelection(); // Lager des Betriebs
-    if (s?.type === 'machine' && MACHINES[store.state.machines.find((x) => x.id === s.id)?.type ?? 'traktor_saat_klein'].actions.includes('transport')) renderSelection();
+    if (s?.type === 'machine' && MACHINES[store.state.machines.find((x) => x.id === s.id)?.type ?? 'traktor_saat'].actions.includes('transport')) renderSelection();
   });
   store.on('machines', () => {
     const s = store.selection;

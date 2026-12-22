@@ -27,10 +27,10 @@ function runUntil(cond: () => boolean, maxSteps = 20000) {
 
 describe('Tank', () => {
   it('Fahren und Arbeiten verbrauchen Kraftstoff', () => {
-    expect(m.fuel).toBe(MACHINES.maehdrescher_klein.tank);
+    expect(m.fuel).toBe(MACHINES.maehdrescher.tank);
     store.assignJob('m2', 'a1', null);
     runUntil(() => m.status === 'bereit');
-    expect(m.fuel).toBeLessThan(MACHINES.maehdrescher_klein.tank);
+    expect(m.fuel).toBeLessThan(MACHINES.maehdrescher.tank);
     expect(m.fuel).toBeGreaterThan(0);
   });
 
@@ -48,7 +48,7 @@ describe('Tank', () => {
     expect(seen.has('tankt')).toBe(true);
     expect(m.status).toBe('bereit');
     expect(store.state.fields['a1']!.crop).toBeNull(); // Ernte wurde trotzdem fertig
-    expect(m.fuel).toBeGreaterThan(MACHINES.maehdrescher_klein.tank * 0.9);
+    expect(m.fuel).toBeGreaterThan(MACHINES.maehdrescher.tank * 0.9);
     // die Tankrechnung (80 l …) wurde vom Erlös abgezogen
     expect(store.state.money).toBeLessThan(money0 + 1710 - 100);
     expect(store.state.mail.some((x) => x.text.includes('getankt'))).toBe(true);

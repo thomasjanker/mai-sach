@@ -1,20 +1,20 @@
 import {
-  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, PFERDEHOF, VERARBEITUNG,
-  type ActionId, type BuyerKind, type CropId, type HolzProdukt,
+  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, VERARBEITUNG,
+  type ActionId, type BuyerKind, type CropId,
 } from '../config/balance';
 import { formatEuro, formatHa, formatKwh } from '../core/format';
 import { cargoGood } from '../core/stock';
 import { formatMonths } from '../core/clock';
-import type { FieldDef } from '../core/mapTypes';
+import type { Abnehmer, FieldDef } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
 import type { FieldStage, FieldState, MachineState, Stock } from '../core/types';
 
 export const KIND_LABEL = { acker: 'Acker', wiese: 'Wiese', wald: 'Wald' } as const;
 export const ACTION_LABEL: Record<ActionId, string> = {
-  saeen: 'Säen', ernten: 'Ernten', maehen: 'Mähen', abholzen: 'Abholzen', transport: 'Waren liefern',
+  saeen: 'Säen', ernten: 'Ernten', roden: 'Roden', maehen: 'Mähen', abholzen: 'Abholzen', transport: 'Waren liefern',
 };
 export const ACTION_VERB: Record<ActionId, string> = {
-  saeen: 'Sät', ernten: 'Erntet', maehen: 'Mäht', abholzen: 'Holzt ab', transport: 'Liefert Waren',
+  saeen: 'Sät', ernten: 'Erntet', roden: 'Rodet', maehen: 'Mäht', abholzen: 'Holzt ab', transport: 'Liefert Waren',
 };
 
 /** Mouse-over: wann eine Frucht gesät wird und wie lange sie bis zur Ernte braucht. */
@@ -69,13 +69,13 @@ export const fuelText = (m: MachineState): string => {
   return `${Math.round((m.fuel / tank) * 100)} % (${Math.round(m.fuel)} von ${tank} l)`;
 };
 
-/** Was ein Betrieb mit der Ware macht (Kurzbeschreibung für Auswahlfeld, Rathaus und Anleitung). */
-export function betriebInfo(kind: BuyerKind, produkt?: HolzProdukt): string {
+/** Was ein Betrieb mit der Ware macht (Kurzbeschreibung für Auswahlfeld, Rathaus und Anleitung); mit `b` für genau diesen Betrieb. */
+export function betriebInfo(kind: BuyerKind, b: Pick<Abnehmer, 'produkt' | 'obst'> = {}): string {
   const de = (v: number) => v.toLocaleString('de-DE');
   if (kind === 'holzbetrieb') {
     const { brennholz, moebel } = HOLZBETRIEB.produkte;
-    if (produkt) {
-      const p = HOLZBETRIEB.produkte[produkt];
+    if (b.produkt) {
+      const p = HOLZBETRIEB.produkte[b.produkt];
       return `Aus 1 t Holz werden ${de(p.perT)} t ${p.name}, die Kunden gleich dort kaufen (${formatEuro(p.pricePerT)}/t).`;
     }
     return `Aus 1 t Holz werden je nach Betrieb ${de(brennholz.perT)} t ${brennholz.name} (${formatEuro(brennholz.pricePerT)}/t) oder ${de(moebel.perT)} t ${moebel.name} (${formatEuro(moebel.pricePerT)}/t), die Kunden gleich dort kaufen.`;
@@ -85,6 +85,13 @@ export function betriebInfo(kind: BuyerKind, produkt?: HolzProdukt): string {
   }
   if (kind === 'pferdehof') {
     return `Täglich werden bis zu ${de(PFERDEHOF.perDayT)} t Heu verfüttert (Lager ${PFERDEHOF.capT} t); Reitstunden bringen ${formatEuro(PFERDEHOF.pricePerT)} je t.`;
+  }
+  if (kind === 'gemuesehof') {
+    return `Im Hofladen kaufen Kunden täglich bis zu ${de(GEMUESEHOF.perDayT)} t Kartoffeln (${formatEuro(GEMUESEHOF.pricePerT)}/t); Lager ${GEMUESEHOF.capT} t.`;
+  }
+  if (kind === 'obsthof') {
+    const sorten = b.obst ? [OBSTHOF.sorten[b.obst]] : Object.values(OBSTHOF.sorten);
+    return `Kunden kaufen in der Saison täglich ab Hof: ${sorten.map((s) => `${de(s.perDayT)} t ${s.name} (${formatMonths(s.months)}, ${formatEuro(s.pricePerT)}/t)`).join(b.obst ? '' : ' oder ')}.`;
   }
   if (kind === 'gaststaette') {
     const sale = (['bier', 'brot'] as const).map((g) => `${de(GASTSTAETTE.perDay[g]!)} t ${GOODS[g].name} (${formatEuro(GASTSTAETTE.guestPricePerT[g]!)}/t)`).join(' und ');

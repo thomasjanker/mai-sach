@@ -6,7 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { MP } from '../src/config/balance';
 import type { MapData } from '../src/core/mapTypes';
 import type { ClientMsg, ServerMsg } from '../src/net/protocol';
-import { World, type SavedWorld } from './world';
+import { SAVE_VERSIONS, World, type SavedWorld } from './world';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST = join(ROOT, 'dist');
@@ -32,7 +32,7 @@ const MIME: Record<string, string> = {
 
 const map = JSON.parse(readFileSync(join(ROOT, 'public/map/maisach.json'), 'utf8')) as MapData;
 const saved = existsSync(WORLD_FILE) ? (JSON.parse(readFileSync(WORLD_FILE, 'utf8')) as SavedWorld) : null;
-if (saved && saved.version !== 7 && saved.version !== 8) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
+if (saved && !SAVE_VERSIONS.includes(saved.version)) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
 const world = World.load(map, saved, { speed: SPEED, now: Date.now() });
 
 function saveWorld(): void {

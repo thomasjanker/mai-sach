@@ -340,8 +340,8 @@ describe('Geschäfte zwischen Mitspielern', () => {
     b.state.storage.mais = 5;
     w.act(b.id, 2, 'startTransport', ['m3']);
     driveHome(w, b);
-    expect(-ledgerTotals(b.state).kraftstoff).toBeCloseTo(100 * 1.8, 6);
-    expect(ledgerTotals(a.state).tankstelle).toBeGreaterThanOrEqual(100 * 0.6);
+    expect(-ledgerTotals(b.state).kraftstoff).toBeCloseTo(120 * 1.8, 6);
+    expect(ledgerTotals(a.state).tankstelle).toBeGreaterThanOrEqual(120 * 0.6 - 1e-6);
   });
 
   it('Holz ins Holzwerk der Mitspielerin: sie bezahlt und verkauft das Brennholz gleich', () => {
@@ -519,7 +519,8 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     const s = data.players[0].state;
     const alt = (gras: number) => ({ mais: 0, gras, gerste: 0, weizen: 0, holz: 0, bier: 0, brot: 0 });
     s.storage = { ...alt(4), mais: 1 };
-    for (const m of s.machines) m.cargo = alt(0);
+    const typ: Record<string, string> = { m1: 'traktor_saat_klein', m2: 'maehdrescher_klein', m3: 'traktor_anhaenger' };
+    for (const m of s.machines) Object.assign(m, { cargo: alt(0), type: typ[m.id] });
     const trailer = s.machines.find((m: { id: string }) => m.id === 'm3');
     Object.assign(trailer, {
       cargo: alt(12), status: 'anfahrt', x: 100, path: [1, 1, 0],
@@ -535,7 +536,7 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
     const st = w2.byId(a.id)!.state;
     expect(w2.phase).toBe('laeuft');
-    expect(st.storage).toEqual({ mais: 1, heu: 16, gerste: 0, weizen: 0, holz: 0, bier: 0, brot: 0 });
+    expect(st.storage).toEqual({ mais: 1, heu: 16, gerste: 0, weizen: 0, kartoffel: 0, holz: 0, bier: 0, brot: 0 });
     expect(st.verteilung).toEqual({ mais: { nord: 100 } });
     expect(st.guthaben).toEqual({});
     expect(st.ledger).toEqual({ 1: { heu: 300 } });
@@ -544,6 +545,33 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     expect(Math.hypot(t.x, t.y)).toBeLessThan(100);
     expect(Object.values(st.fields).every((fs) => fs.heu === 0)).toBe(true);
     expect([st.tankstellen, st.tankwahl]).toEqual([[], null]);
-    expect(w2.serialize().version).toBe(8);
+    expect(w2.serialize().version).toBe(9);
+  });
+});
+
+describe('Speicherstand mit zwei Fahrzeuggrößen (Version 8)', () => {
+  it('große Maschinen und Laster werden ersetzt, die Preisdifferenz gibt es zurück', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    start(w);
+    const data = JSON.parse(JSON.stringify(w.serialize()));
+    data.version = 8;
+    const s = data.players[0].state;
+    const typ: Record<string, string> = { m1: 'traktor_saat_gross', m2: 'maehdrescher_klein', m3: 'laster' };
+    for (const m of s.machines) {
+      Object.assign(m, { type: typ[m.id], fuel: 999, x: 5000 });
+      delete m.cargo.kartoffel;
+    }
+    delete s.storage.kartoffel;
+    delete s.seeds.kartoffel;
+    const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
+    const st = w2.byId(a.id)!.state;
+    expect(st.machines.map((m) => m.type)).toEqual(['traktor_saat', 'maehdrescher', 'lieferwagen']);
+    expect(st.machines.map((m) => m.fuel)).toEqual([80, 220, 120]);
+    expect(st.machines.every((m) => Math.abs(m.x) < 100)).toBe(true); // stehen am Hof der aktuellen Karte
+    expect(st.money - a.state.money).toBe(95000 + 35000);
+    expect([st.storage.kartoffel, st.seeds.kartoffel, st.machines[2]!.cargo.kartoffel]).toEqual([0, 0, 0]);
+    const w3 = World.load(mapWithHoefe(), JSON.parse(JSON.stringify(w2.serialize())), { speed: 4, now: 0 });
+    expect(w3.byId(a.id)!.state.money).toBe(st.money); // nur einmal
   });
 });

@@ -1,8 +1,8 @@
 import type { GameState } from './types';
 import { yearOf } from './clock';
 
-/** Einnahmen nach Quelle; die Waren erst beim Abnehmer (oder von der Kundschaft der eigenen Gaststätten, Pferdehöfe, Biogasanlagen und Holzbetriebe), Raps beim Ernten. */
-export const INCOME_KEYS = ['weizen', 'gerste', 'mais', 'heu', 'bier', 'brot', 'raps', 'holz', 'holzprodukte', 'gaeste', 'reitstunden', 'tankstelle', 'biogas', 'einspeisung', 'verkauf'] as const;
+/** Einnahmen nach Quelle; die Waren erst beim Abnehmer (oder von der Kundschaft der eigenen Betriebe), Raps beim Ernten. */
+export const INCOME_KEYS = ['weizen', 'gerste', 'mais', 'kartoffel', 'heu', 'bier', 'brot', 'raps', 'holz', 'holzprodukte', 'gaeste', 'reitstunden', 'hofladen', 'obst', 'tankstelle', 'biogas', 'einspeisung', 'verkauf'] as const;
 export const EXPENSE_KEYS = ['pacht', 'saatgut', 'kraftstoff', 'maschinen', 'betriebe', 'wareneinkauf', 'kraftwerke'] as const;
 export type IncomeKey = (typeof INCOME_KEYS)[number];
 export type ExpenseKey = (typeof EXPENSE_KEYS)[number];
@@ -12,12 +12,15 @@ export const LEDGER_LABEL: Record<LedgerKey, string> = {
   weizen: 'Weizen (an Bäckereien)',
   gerste: 'Gerste (an die Brauerei)',
   mais: 'Mais (an Biogasanlagen)',
+  kartoffel: 'Kartoffeln (an Gemüsehöfe)',
   bier: 'Bier (an Gaststätten)',
   raps: 'Raps',
   heu: 'Heu (an Pferdehöfe)',
   brot: 'Brot (an Gaststätten)',
   gaeste: 'Gäste deiner Gaststätten',
   reitstunden: 'Reitstunden (eigene Pferdehöfe)',
+  hofladen: 'Hofladen (eigene Gemüsehöfe)',
+  obst: 'Obst und Beeren (eigene Obsthöfe)',
   tankstelle: 'Deine Tankstellen (Mitspieler und Autofahrer)',
   biogas: 'Biogas (Einspeisung ins Gasnetz)',
   holz: 'Holz (an Holzbetriebe)',

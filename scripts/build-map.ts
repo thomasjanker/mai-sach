@@ -256,20 +256,12 @@ function areaKindOf(p: any): AreaKind | null {
   return null;
 }
 
-// Farmyards und Dorfknoten für die Höfe (Auswahl weiter unten, wenn Gebäude und Felder feststehen)
-const farmyards: { id: string; poly: Poly; cx: number; cy: number }[] = [];
-for (const f of features) {
-  if (f.properties?.landuse !== 'farmyard') continue;
-  polysOf(f.geometry).forEach((poly, i) => {
-    const [cx, cy] = centroid(poly.ring);
-    farmyards.push({ id: f.id + '#' + i, poly, cx, cy });
-  });
-}
+const farmyards: Ring[] = features.filter((f) => f.properties?.landuse === 'farmyard').flatMap((f) => polysOf(f.geometry).map((poly) => poly.ring));
 const villageNode = features.find((f) => f.properties?.place === 'village' && f.properties?.name === 'Maisach');
 if (!villageNode) throw new Error('place=village Maisach nicht gefunden');
 const vx = px(villageNode.geometry.coordinates[0]), vy = py(villageNode.geometry.coordinates[1]);
 
-const farmyardBoxes = farmyards.map((f) => ({ ring: f.poly.ring, bb: bboxOf(f.poly.ring) }));
+const farmyardBoxes = farmyards.map((ring) => ({ ring, bb: bboxOf(ring) }));
 function inFarmyard(x: number, y: number): boolean {
   return farmyardBoxes.some((f) => x >= f.bb[0] && x <= f.bb[2] && y >= f.bb[1] && y <= f.bb[3] && pip(f.ring, x, y));
 }
@@ -465,44 +457,60 @@ for (const f of features) {
 }
 
 // ---------- Höfe ----------
-// Pro Dorf und Weiler in der Gemeinde ein Hof in der Nähe: bevorzugt ein Farmyard, sonst das nächste Hofgebäude.
-const HOF_MAX_DIST = 1200; // m vom Ortsmittelpunkt
+// Pro Dorf und Weiler in der Gemeinde ein echter Bauernhof (OSM-Fläche der Hofstelle oder des Hofgebäudes).
+// Durch Adresse belegt: Maisach (bio-hirschvogel.de), Frauenberg (biohof-leonbacher.de), Fußberg (hofladen-widmann.de), Malching (dinkelhof.de),
+// Rottbach (pflueckspass.de), Germerswang (Betreiber in OSM). Sonst die Hofstelle (landuse=farmyard) am Ort; Deisenhofen und Diepoltshofen
+// haben keine, dort das größte landwirtschaftliche Gebäude (building=farm_auxiliary). In Fußbergmoos gibt es keinen Hof, die nächste
+// Hofstelle ohne eigenen Eintrag im Spiel liegt an der Neusiedlerstraße.
+const HOF_SITES: Record<string, string> = {
+  Maisach: 'way/786195936',
+  Deisenhofen: 'way/222371271',
+  Diepoltshofen: 'way/37593334',
+  Frauenberg: 'way/37558736',
+  Fußberg: 'way/89403523',
+  Fußbergmoos: 'way/24701550',
+  Galgen: 'way/24348371',
+  Germerswang: 'way/1005896882',
+  Gernlinden: 'way/75748573',
+  Malching: 'way/389051716',
+  Oberlappach: 'way/94807275',
+  Obermalching: 'way/24348352',
+  Prack: 'way/24538798',
+  Rottbach: 'way/222738463',
+  Stefansberg: 'way/30670277',
+  Überacker: 'way/93704056',
+  Weiherhaus: 'way/93704065',
+  Zötzelhofen: 'way/24538794',
+};
 const slug = (n: string) => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const hofCands: { ring: Ring; x: number; y: number; bonus: number }[] = [
-  ...farmyards.map((f) => ({ ring: f.poly.ring, x: f.cx, y: f.cy, bonus: 200 })),
-  ...buildings.filter((b) => b.kind === 'farm').map((b) => { const [x, y] = centroid(b.ring); return { ring: b.ring, x, y, bonus: 0 }; }),
-];
-const usedCands = new Set<number>();
-const ackerStart = fields.filter((f) => f.kind === 'acker' && f.areaHa >= 2 && f.areaHa <= 10);
+const ackerStart = fields.filter((f) => f.kind === 'acker' && f.areaHa >= 2 && f.areaHa <= 12);
 const hoefe: HofDef[] = [];
 const hofPlaces = places
   .filter((p) => (p.kind === 'village' || p.kind === 'hamlet') && boundary.some((r) => pip(r, p.x, p.y)))
   .sort((a, b) => (a.name === 'Maisach' ? -1 : b.name === 'Maisach' ? 1 : a.name.localeCompare(b.name, 'de')));
 for (const p of hofPlaces) {
-  const ranked = hofCands
-    .map((c, i) => ({ c, i, d: Math.hypot(c.x - p.x, c.y - p.y) }))
-    .filter((e) => !usedCands.has(e.i) && e.d <= HOF_MAX_DIST)
-    .sort((a, b) => a.d - b.d - (a.c.bonus - b.c.bonus));
-  let made = false;
-  for (const e of ranked.slice(0, 5)) {
-    const node = rg.nearestNode(e.c.x, e.c.y);
-    if (Math.hypot(rg.nodeX(node) - e.c.x, rg.nodeY(node) - e.c.y) > 150) continue;
-    const near = ackerStart
-      .map((f) => ({ f, d: Math.hypot(f.cx - e.c.x, f.cy - e.c.y) }))
-      .filter((a) => a.d <= 3000)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, 2);
-    if (near.length < 2) continue;
-    usedCands.add(e.i);
-    hoefe.push({
-      id: slug(p.name), place: p.name, ring: e.c.ring, x: r1(e.c.x), y: r1(e.c.y), node,
-      startFieldIds: [near[0]!.f.id, near[1]!.f.id],
-    });
-    console.log(`Hof ${p.name}: ${Math.round(e.d)} m vom Ortskern, Startfelder ${near[0]!.f.areaHa} ha (${Math.round(near[0]!.d)} m) und ${near[1]!.f.areaHa} ha (${Math.round(near[1]!.d)} m)`);
-    made = true;
-    break;
+  const site = features.find((f) => String(f.id) === HOF_SITES[p.name]);
+  if (!site) throw new Error(`Kein Bauernhof für ${p.name} (${HOF_SITES[p.name] ?? 'nicht in HOF_SITES'})`);
+  const { ring } = polysOf(site.geometry)[0]!;
+  const [x, y] = centroid(ring);
+  const node = rg.nearestNode(x, y);
+  const toRoad = Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y);
+  if (toRoad > 150) throw new Error(`Hof ${p.name}: ${Math.round(toRoad)} m bis zur nächsten Straße`);
+  hoefe.push({ id: slug(p.name), place: p.name, ring, x: r1(x), y: r1(y), node, startFieldIds: ['', ''] });
+  console.log(`Hof ${p.name}: ${Math.round(Math.hypot(x - p.x, y - p.y))} m vom Ortskern, ${Math.round(toRoad)} m zur Straße`);
+}
+// Startäcker: jeder gehört nur zu einem Hof. Erst bekommt jeder Hof einen, dann jeder den zweiten; die kürzesten Wege zuerst.
+const paare = hoefe
+  .flatMap((h) => ackerStart.map((f) => ({ h, f, d: Math.hypot(f.cx - h.x, f.cy - h.y) })))
+  .sort((a, b) => a.d - b.d);
+const vergeben = new Set<string>();
+for (const i of [0, 1]) {
+  for (const { h, f, d } of paare) {
+    if (h.startFieldIds[i] || vergeben.has(f.id)) continue;
+    h.startFieldIds[i] = f.id;
+    vergeben.add(f.id);
+    console.log(`Hof ${h.place}: Startacker ${i + 1} mit ${f.areaHa} ha in ${Math.round(d)} m`);
   }
-  if (!made) console.log(`Kein Hof für ${p.name}`);
 }
 if (hoefe[0]?.place !== 'Maisach') throw new Error('Kein Hof in Maisach gefunden');
 
@@ -594,6 +602,34 @@ const holz: MapData['abnehmer'] = HOLZ_SITES.map((s) => {
   return { id: s.id, kind: 'holzbetrieb' as const, produkt: s.produkt, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
 });
 
+// ---------- Gemüsehöfe ----------
+// Adressen laut den Websites der Höfe und dem Einkaufsführer des Landkreises (hofladen-ffb.de, schlammerl-hof.de),
+// Positionen aus OpenStreetMap: node/2285721432 (Überackerstraße 3), node/7140257453 (Schlammerl Hof).
+const GEMUESE_SITES = [
+  { id: 'bichi', label: 'Bichis Hofladen', name: 'Bichis Hofladen', address: 'Überackerstraße 3, 82216 Maisach', lat: 48.2180196, lon: 11.2645134 },
+  { id: 'schlammerl', label: 'Schlammerlhof', name: 'Schlammerlhof', address: 'Estinger Straße 25, 82216 Maisach', lat: 48.2168533, lon: 11.2716488 },
+];
+const gemuese: MapData['abnehmer'] = GEMUESE_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const node = rg.nearestNode(x, y);
+  console.log(`${s.label}: ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
+  return { id: s.id, kind: 'gemuesehof' as const, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
+});
+
+// ---------- Obsthöfe ----------
+// Obstflächen aus OpenStreetMap (landuse=orchard, Mittelpunkte): way/30688219, way/114283358, way/114283351;
+// Adressen laut erdbeeren-wolf.de und pflueckspass.de (Kontaktadresse beider Gärten).
+const OBST_SITES = [
+  { id: 'apfelfeld', label: 'Apfelfeld Frauenberg', name: 'Familie Wolf – Spargel, Erdbeeren, Äpfel', address: 'Weinbergstraße, 82216 Maisach', obst: 'aepfel' as const, lat: 48.22472, lon: 11.23533 },
+  { id: 'kirschgarten', label: 'Kirschgarten Rottbach', name: 'Pflückspass', address: 'Lappacher Straße 8, 82216 Rottbach', obst: 'kirschen' as const, lat: 48.24768, lon: 11.25575 },
+  { id: 'blaubeergarten', label: 'Blaubeergarten Rottbach', name: 'Pflückspass', address: 'Lappacher Straße 8, 82216 Rottbach', obst: 'blaubeeren' as const, lat: 48.24674, lon: 11.2587 },
+];
+const obst: MapData['abnehmer'] = OBST_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)})`);
+  return { id: s.id, kind: 'obsthof' as const, obst: s.obst, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node: rg.nearestNode(x, y) };
+});
+
 // ---------- Pferdehöfe ----------
 // Adressen laut den Websites der Betriebe (psv-gut-gernlinden.de, walleshauser.com, reitstall-maisach.de, reitstall-reil.de, reitschule-lederer.de),
 // Positionen aus OpenStreetMap: way/172062705 (Gut Gernlinden 1), way/614481896 (Islandpferdehof), node/2294758651 (Mühlfeldstraße 45;
@@ -611,7 +647,7 @@ const pferde: MapData['abnehmer'] = PFERDE_SITES.map((s) => {
   console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
   return { id: s.id, kind: 'pferdehof' as const, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
 });
-const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz, ...pferde];
+const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz, ...pferde, ...gemuese, ...obst];
 
 // ---------- Kraftwerke ----------
 // Solarparks und Windkraftanlage laut OpenStreetMap (power=plant / power=generator, Overpass-Abfrage Dezember 2026); das Marktstammdatenregister

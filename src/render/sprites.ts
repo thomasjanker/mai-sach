@@ -209,58 +209,51 @@ interface HarvesterLook {
   rim: string;
 }
 
-/** Traktor mit Anhänger: vorn der Traktor, dahinter eine Kippmulde mit Maisladung. */
-const trailerTractor: Painter = (rc, w, h, ctx) => {
+/** Kartoffelroder: vorn das Rodeaggregat mit Scharen, dahinter Kabine und ein Bunker voller Kartoffeln. */
+const potatoHarvester: Painter = (rc, w, h, ctx) => {
   const cy = h / 2;
   halo(ctx, 2, 3, w - 4, h - 6);
-  // Anhänger (links), Deichsel zum Traktor
-  rc.line(w * 0.4, cy, w * 0.52, cy, { stroke: INK, strokeWidth: 3, roughness: 0.3, seed: 60 });
-  tire(rc, ctx, w * 0.06, 1, w * 0.2, h * 0.18, '#3c7dd9', 'top', 61);
-  tire(rc, ctx, w * 0.06, h - 1 - h * 0.18, w * 0.2, h * 0.18, '#3c7dd9', 'bottom', 62);
-  tire(rc, ctx, w * 0.27, 1, w * 0.2, h * 0.18, '#3c7dd9', 'top', 63);
-  tire(rc, ctx, w * 0.27, h - 1 - h * 0.18, w * 0.2, h * 0.18, '#3c7dd9', 'bottom', 64);
-  box(rc, w * 0.02, cy - h * 0.34, w * 0.44, h * 0.68, '#5a8fd0', 65);
-  box(rc, w * 0.05, cy - h * 0.27, w * 0.38, h * 0.54, '#f0cd5c', 66, 0.9); // Maisladung
-  ctx.save();
-  ctx.strokeStyle = '#c9a032';
-  ctx.lineWidth = 1.2;
-  for (let x = w * 0.08; x < w * 0.42; x += 4) {
-    ctx.beginPath();
-    ctx.moveTo(x, cy - h * 0.22);
-    ctx.lineTo(x + 2, cy + h * 0.22);
-    ctx.stroke();
+  for (const [x, o, seed] of [[0.1, 'top', 60], [0.1, 'bottom', 61], [0.52, 'top', 62], [0.52, 'bottom', 63]] as const)
+    tire(rc, ctx, w * x, o === 'top' ? 1 : h - 1 - h * 0.2, w * 0.24, h * 0.2, '#f4f1e8', o, seed);
+  // Rodeaggregat: breiter Rahmen mit vier Scharen
+  box(rc, w * 0.8, cy - h * 0.42, w * 0.1, h * 0.84, '#6f7f8c', 64);
+  for (const y of [-0.32, -0.11, 0.11, 0.32]) {
+    rc.polygon([[w * 0.9, cy + h * y - 5], [w * 0.99, cy + h * y], [w * 0.9, cy + h * y + 5]], { fill: '#c9ced3', fillStyle: 'solid', stroke: INK, strokeWidth: 1.2, roughness: 0.4, seed: 65 });
   }
-  ctx.restore();
-  // Traktor (rechts) aus dem gemeinsamen Zeichner
-  ctx.save();
-  ctx.translate(w * 0.48, 0);
-  tractor({ body: '#2b8fd9', stripe: '#f8f4e6', rim: '#f4f1e8', rear: 'maeh', rearWide: 0 })(rc, w * 0.52, h, ctx);
-  ctx.restore();
+  box(rc, w * 0.04, cy - h * 0.32, w * 0.76, h * 0.64, '#c8452f', 66);
+  box(rc, w * 0.09, cy - h * 0.24, w * 0.42, h * 0.48, '#7a5a3a', 67); // Bunker
+  for (let i = 0; i < 15; i++) {
+    rc.ellipse(w * (0.14 + 0.08 * (i % 5)), cy + h * (0.15 * (Math.floor(i / 5) - 1)) + (i % 2) * 2, 9, 7, { fill: '#d9b36c', fillStyle: 'solid', stroke: '#6b4721', strokeWidth: 1, roughness: 0.5, seed: 68 + i });
+  }
+  glassRoof(rc, w * 0.57, cy - h * 0.22, w * 0.2, h * 0.44, 90);
+  beaconDot(rc, w * 0.67, cy, 92);
 };
 
-/** Laster: hinten der weiße Koffer mit blauem Streifen, vorn das Fahrerhaus. */
-const truck: Painter = (rc, w, h, ctx) => {
+/** Lieferwagen: weißer Kasten mit blauem Streifen, Windschutzscheibe und kurze Haube vorn. */
+const van: Painter = (rc, w, h, ctx) => {
   const cy = h / 2;
   halo(ctx, 2, 3, w - 4, h - 6);
-  for (const [x, o, seed] of [[0.1, 'top', 70], [0.1, 'bottom', 71], [0.32, 'top', 72], [0.32, 'bottom', 73], [0.72, 'top', 74], [0.72, 'bottom', 75]] as const)
-    tire(rc, ctx, w * x, o === 'top' ? 1 : h - 1 - h * 0.18, w * 0.2, h * 0.18, '#d8d8d8', o, seed);
-  box(rc, w * 0.02, cy - h * 0.36, w * 0.62, h * 0.72, '#eef5f9', 76); // Koffer
+  for (const [x, o, seed] of [[0.14, 'top', 70], [0.14, 'bottom', 71], [0.7, 'top', 72], [0.7, 'bottom', 73]] as const)
+    tire(rc, ctx, w * x, o === 'top' ? 2 : h - 2 - h * 0.18, w * 0.17, h * 0.18, '#d8d8d8', o, seed);
+  box(rc, w * 0.78, cy - h * 0.32, w * 0.19, h * 0.64, '#eef5f9', 74); // Haube
+  box(rc, w * 0.03, cy - h * 0.38, w * 0.78, h * 0.76, '#eef5f9', 75); // Kasten
   ctx.save();
   ctx.fillStyle = '#2b8fd9';
-  ctx.fillRect(w * 0.04, cy - 4, w * 0.58, 8); // Streifen
+  ctx.fillRect(w * 0.05, cy - 4, w * 0.6, 8); // Streifen
   ctx.strokeStyle = '#b9ccd6';
   ctx.lineWidth = 1.2;
-  for (let x = w * 0.1; x < w * 0.6; x += 7) {
+  for (const x of [0.2, 0.36, 0.52]) {
     ctx.beginPath();
-    ctx.moveTo(x, cy - h * 0.3);
-    ctx.lineTo(x, cy - 6);
-    ctx.moveTo(x, cy + 6);
-    ctx.lineTo(x, cy + h * 0.3);
+    ctx.moveTo(w * x, cy - h * 0.32);
+    ctx.lineTo(w * x, cy - 6);
+    ctx.moveTo(w * x, cy + 6);
+    ctx.lineTo(w * x, cy + h * 0.32);
     ctx.stroke();
   }
   ctx.restore();
-  box(rc, w * 0.66, cy - h * 0.3, w * 0.3, h * 0.6, '#2b8fd9', 77); // Fahrerhaus
-  glassRoof(rc, w * 0.8, cy - h * 0.22, w * 0.14, h * 0.44, 78);
+  box(rc, w * 0.7, cy - h * 0.3, w * 0.1, h * 0.6, GLASS, 76); // Windschutzscheibe
+  headlight(rc, w * 0.95, cy - h * 0.22, 77);
+  headlight(rc, w * 0.95, cy + h * 0.22, 78);
 };
 
 const harvester = (look: HarvesterLook): Painter => (rc, w, h, ctx) => {
@@ -289,37 +282,21 @@ const harvester = (look: HarvesterLook): Painter => (rc, w, h, ctx) => {
 };
 
 const SPRITES: Record<string, SpriteSpec> = {
-  traktor_klein: {
+  traktor_saat: {
     w: 96, h: 56, beacon: [96 * 0.27, 28], badge: '#e6d3a3',
     paint: tractor({ body: '#33b24a', stripe: '#ffd60a', rim: '#ffd60a', rear: 'saat', rearWide: 44 }),
   },
-  traktor_gross: {
-    w: 112, h: 64, beacon: [112 * 0.27, 32], badge: '#e6d3a3',
-    paint: tractor({ body: '#e3342b', stripe: '#2b2b2b', rim: '#f4f1e8', rear: 'saat', rearWide: 58 }),
-  },
-  maehdrescher_klein: {
+  maehdrescher: {
     w: 112, h: 72, beacon: [112 * 0.72, 36], badge: '#f3dc8a',
     paint: combine({ body: '#33b24a', trim: '#f08a1c', headerW: 14, headerH: 66 }),
   },
-  maehdrescher_gross: {
-    w: 128, h: 88, beacon: [128 * 0.72, 44], badge: '#f3dc8a',
-    paint: combine({ body: '#e3342b', trim: '#2b8fd9', headerW: 16, headerH: 84 }),
-  },
+  roder: { w: 112, h: 64, beacon: [112 * 0.67, 32], badge: '#d9c3a0', paint: potatoHarvester },
   traktor_maehwerk: {
     w: 96, h: 64, beacon: [96 * 0.27, 32], badge: '#cfe3a1',
     paint: tractor({ body: '#ee7d1a', stripe: '#f8f4e6', rim: '#2b8fd9', rear: 'maeh', rearWide: 0 }),
   },
-  traktor_maehwerk_klein: {
-    w: 80, h: 56, beacon: [80 * 0.27, 28], badge: '#cfe3a1', scale: 0.8,
-    paint: tractor({ body: '#8fc93a', stripe: '#f8f4e6', rim: '#ee7d1a', rear: 'maeh', rearWide: 0 }),
-  },
-  harvester_klein: {
-    w: 96, h: 56, beacon: [96 * 0.58, 28], badge: '#d7bf93', scale: 0.8,
-    paint: harvester({ body: '#4c9a4a', crane: '#ffd60a', rim: '#ffd60a' }),
-  },
-  traktor_anhaenger: { w: 150, h: 56, beacon: [150 * 0.48 + 78 * 0.27, 28], badge: '#bcd6f0', scale: 1.35, paint: trailerTractor },
-  laster: { w: 150, h: 56, beacon: [150 * 0.82, 28], badge: '#cfe6f2', scale: 1.35, paint: truck },
   harvester: { w: 112, h: 64, beacon: [112 * 0.58, 32], badge: '#d7bf93', paint: harvester({ body: '#f2b81c', crane: '#ee6a1f', rim: '#d93a2b' }) },
+  lieferwagen: { w: 112, h: 54, beacon: [112 * 0.75, 27], badge: '#cfe6f2', paint: van },
   hof_flagge: {
     w: 48, h: 64,
     paint: (rc) => {
@@ -361,9 +338,45 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('gaststaette', makeRestaurantIcon());
   scene.textures.addCanvas('holzbetrieb', makeWoodIcon());
   scene.textures.addCanvas('pferdehof', makeHorseFarmIcon());
+  scene.textures.addCanvas('gemuesehof', makeVegetableFarmIcon());
+  scene.textures.addCanvas('obsthof', makeOrchardIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
   scene.textures.addCanvas('solar', makeSolarIcon());
   scene.textures.addCanvas('wind', makeWindIcon());
+}
+
+/** Kartensymbol des Gemüsehofs: Kiste voller Kartoffeln im runden Schild. */
+function makeVegetableFarmIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 230 });
+  for (const [x, y] of [[24, 22], [38, 21], [18, 30], [31, 28], [45, 30]] as const) {
+    rc.ellipse(x, y, 16, 12, { fill: '#d9b36c', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.5, seed: 231 + x });
+    rc.circle(x - 2, y - 1, 1.5, { fill: '#8a6430', fillStyle: 'solid', stroke: 'none', roughness: 0.2, seed: 232 + x });
+  }
+  for (const y of [34, 43]) box(rc, 12, y, 40, 8, '#b5834a', 280 + y, 0.5, 2); // Kistenbretter
+  return canvas;
+}
+
+/** Kartensymbol des Obsthofs: Apfel mit Blatt und Kirschen im runden Schild. */
+function makeOrchardIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 240 });
+  rc.line(26, 26, 29, 14, { stroke: '#5a3b1e', strokeWidth: 3, roughness: 0.4, seed: 241 }); // Stiel
+  rc.ellipse(36, 16, 14, 8, { fill: '#62b830', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.5, seed: 242 }); // Blatt
+  rc.circle(26, 36, 26, { fill: '#d9382b', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.6, seed: 243 }); // Apfel
+  rc.circle(21, 31, 5, { fill: '#f4a79f', fillStyle: 'solid', stroke: 'none', roughness: 0.3, seed: 244 });
+  for (const [x, y] of [[44, 38], [49, 30]] as const) {
+    rc.circle(x, y, 10, { fill: '#3f4f9e', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.4, seed: 245 + x }); // Beeren
+  }
+  return canvas;
 }
 
 /** Kartensymbol des Rathauses: Giebelhaus mit Säulen und Fahne im runden Schild. */

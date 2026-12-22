@@ -168,7 +168,7 @@ export function chooseGood(store: GameStore, m: MachineState, minT: number): Goo
 
 /**
  * Ware nach der Verteilung des Spielers zum nächsten Abnehmer fahren.
- * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Laster fährt erst dorthin und lädt, dann weiter zum Abnehmer.
+ * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Lieferwagen fährt erst dorthin und lädt, dann weiter zum Abnehmer.
  */
 export function startTransport(store: GameStore, machineId: string): Result {
   const st = store.state;
@@ -330,7 +330,8 @@ function finishJob(store: GameStore, m: MachineState): void {
       fs.reminded = false;
       text = `${name} hat ${def.name} gesät (${CROPS[job.crop!].name}).`;
       break;
-    case 'ernten': {
+    case 'ernten':
+    case 'roden': {
       const factor = yieldFactor(fs, st.day);
       const tonnes = harvestTonnes(def, fs, st.day);
       const good = fs.crop && isGood(fs.crop) ? fs.crop : null;

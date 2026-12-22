@@ -50,7 +50,8 @@ export function showStartScreen(
     const info = el('dialog', { class: 'panel infobox', 'aria-label': 'Technik und Quellen', onclick: (e: Event) => { if (e.target === info) info.close(); } },
       el('div', { class: 'about' },
         el('div', { class: 'head' }, el('h2', {}, 'Technik und Quellen'), button('✕', () => info.close(), { title: 'Schließen' })),
-        el('h3', {}, 'Technik'), el('ul', {}, ...TECHNIK.map((t) => el('li', {}, t))),
+        el('h3', {}, 'Technik'), el('ul', {}, ...TECHNIK.map((t) => el('li', {}, t)),
+          el('li', {}, 'Entwickelt mit ', link('https://claude.com/', 'Claude'), ' (KI von Anthropic) und ', link('https://omp.sh/', 'oh my pi'), ' (Coding-Agent im Terminal).')),
         el('h3', {}, 'Quellen'), el('ul', {}, ...QUELLEN.map((t) => el('li', {}, t))),
         el('div', {}, 'Quellcode (GPL-3.0): ', link('https://github.com/thomasjanker/mai-sach', 'github.com/thomasjanker/mai-sach'))));
     screen.appendChild(info);
@@ -97,7 +98,6 @@ export function showStartScreen(
         others.length ? el('div', { class: 'players muted' }, `Schon dabei: ${others.join(', ')}`) : null,
         el('div', { class: 'author' },
           el('div', {}, 'Von Fabian Janker'),
-          el('div', {}, 'Entwickelt mit ', link('https://claude.com/', 'Claude'), ' und ', link('https://omp.sh/', 'oh my pi')),
           el('div', {}, 'Sponsor: ', link('https://janker-solutions.de/', 'Janker Solutions')))));
       const field = holder.querySelector<HTMLInputElement>('.namefield');
       if (slot.contains(document.activeElement)) return; // beim Chatten nicht in das Namensfeld springen

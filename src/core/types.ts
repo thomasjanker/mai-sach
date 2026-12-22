@@ -68,7 +68,7 @@ export interface MachineState {
   path: number[]; // verbleibende Wegpunkte als Tripel [x, y, w, ...]; w = 1 → Segment bis hierher ist Feldarbeit
   parkSlot: number;
   usage: Usage; // Auslastung der letzten Tage
-  cargo: Stock; // Ladung des Anhängers in t (eine Sorte)
+  cargo: Stock; // Ladung in t (eine Sorte)
   cargoFrom: string | null; // eigener Betrieb, aus dem die geladene Ware stammt
   fuel: number; // Liter im Tank
   tankStop: TankStop | null;
@@ -97,7 +97,7 @@ export interface EnergieState {
 }
 
 export interface BetriebState {
-  /** Bäckerei/Brauerei: fertiges Brot bzw. Bier, das auf den Laster wartet; Gaststätte: Vorrat für die Gäste (t). */
+  /** Bäckerei/Brauerei: fertiges Brot bzw. Bier, das auf den Lieferwagen wartet; sonst Vorrat für die Kundschaft (t). */
   stock: Partial<Record<GoodId, number>>;
   /** Lieferungen von Mitspielern annehmen (sie werden dann bezahlt). */
   open: boolean;

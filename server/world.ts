@@ -1,7 +1,8 @@
-import { CHAT, FUEL_PRICE_PER_L, GOODS, MP, START_DAY, TANKSTELLE } from '../src/config/balance';
+import { CHAT, FUEL_PRICE_PER_L, GOODS, MACHINES, MP, START_DAY, TANKSTELLE, type MachineTypeId } from '../src/config/balance';
 import { betriebAccepts, processDelivery } from '../src/core/betriebe';
 import { formatEuro } from '../src/core/format';
 import { hofOf } from '../src/core/hof';
+import { recordLedger } from '../src/core/ledger';
 import type { MapData } from '../src/core/mapTypes';
 import { createNewGame } from '../src/core/newGame';
 import { scoreOf } from '../src/core/score';
@@ -15,7 +16,9 @@ import { ACTION_OPS, type ActionOp, type ChatLine, type LobbyMsg, type LobbyPlay
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
-export interface SavedWorld { version: 7 | 8; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[]; chat?: ChatLine[] }
+/** Speicherstände, die sich laden lassen; ältere werden verworfen. */
+export const SAVE_VERSIONS = [7, 8, 9] as const;
+export interface SavedWorld { version: (typeof SAVE_VERSIONS)[number]; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[]; chat?: ChatLine[] }
 
 /**
  * Speicherstand 7 → 8: Aus Gras wird Heu, das an Pferdehöfe statt an Biogasanlagen geht. Die laufende Runde bleibt erhalten;
@@ -47,6 +50,40 @@ function grasZuHeu(map: MapData, state: GameState): void {
     m.status = 'bereit';
     [m.x, m.y] = parkPosition(hof, m.parkSlot);
   }
+}
+
+/** Fahrzeuge bis Speicherstand 8 mit ihrem damaligen Preis. */
+const ALTE_FAHRZEUGE: Record<string, { type: MachineTypeId; price: number }> = {
+  traktor_saat_klein: { type: 'traktor_saat', price: 45000 },
+  traktor_saat_gross: { type: 'traktor_saat', price: 140000 },
+  maehdrescher_klein: { type: 'maehdrescher', price: 120000 },
+  maehdrescher_gross: { type: 'maehdrescher', price: 320000 },
+  traktor_maehwerk_klein: { type: 'traktor_maehwerk', price: 22000 },
+  traktor_maehwerk: { type: 'traktor_maehwerk', price: 38000 },
+  harvester_klein: { type: 'harvester', price: 110000 },
+  harvester: { type: 'harvester', price: 210000 },
+  traktor_anhaenger: { type: 'lieferwagen', price: 55000 },
+  laster: { type: 'lieferwagen', price: 90000 },
+};
+
+/** Speicherstand 8 → 9: nur noch eine Größe je Fahrzeug (die Preisdifferenz gibt es zurück), Lieferwagen statt Anhänger und Laster, Kartoffeln. */
+function eineFahrzeugklasse(state: GameState): void {
+  for (const stock of [state.storage, ...state.machines.map((m) => m.cargo)]) stock.kartoffel = 0;
+  state.seeds.kartoffel = 0;
+  let refund = 0;
+  for (const m of state.machines) {
+    const alt = ALTE_FAHRZEUGE[m.type]!;
+    m.type = alt.type;
+    refund += alt.price - MACHINES[alt.type].price;
+    m.fuel = Math.min(m.fuel, MACHINES[alt.type].tank);
+  }
+  if (refund <= 0) return;
+  state.money += refund;
+  recordLedger(state, 'verkauf', refund);
+  state.mail.unshift({
+    id: state.nextMailId++, day: state.day, read: false,
+    text: `Es gibt nur noch eine Größe je Fahrzeug, und Lieferwagen ersetzen die Laster. Für deine großen Maschinen und Laster bekommst du die Preisdifferenz zurück: +${formatEuro(refund)}.`,
+  });
 }
 
 export interface Player {
@@ -93,7 +130,7 @@ export class World {
   /** Welt aus dem Speicherstand; die Ausfallzeit des Servers zählt nicht als Abwesenheit. */
   static load(map: MapData, data: SavedWorld | null, opts: WorldOptions): World {
     const w = new World(map, opts);
-    if (data?.version !== 7 && data?.version !== 8) return w; // noch ältere Speicherstände werden verworfen
+    if (!data || !SAVE_VERSIONS.includes(data.version)) return w; // noch ältere Speicherstände werden verworfen
     w.phase = data.phase;
     w.day = data.day;
     w.dayFrac = data.dayFrac;
@@ -102,9 +139,13 @@ export class World {
     w.chat = data.chat ?? [];
     for (const sp of data.players) {
       if (data.version === 7) grasZuHeu(map, sp.state);
+      if (data.version < 9) eineFahrzeugklasse(sp.state);
       sp.state.tankstellen ??= []; // Spielstände von vor den Tankstellen
       sp.state.tankwahl ??= null;
       sp.state.speed = w.speed;
+      // Die Karte kann sich geändert haben: Wer am Hof steht, steht am Hof der aktuellen Karte.
+      const hof = hofOf(map, sp.state.hofId);
+      for (const m of sp.state.machines) if (m.status === 'bereit') [m.x, m.y] = parkPosition(hof, m.parkSlot);
       w.players.push({ ...w.makePlayer(sp.id, sp.token, sp.name, sp.state, false, opts.now), ready: sp.ready });
     }
     return w;
@@ -117,7 +158,7 @@ export class World {
 
   serialize(): SavedWorld {
     return {
-      version: 8,
+      version: 9,
       phase: this.phase,
       day: this.day,
       dayFrac: this.dayFrac,

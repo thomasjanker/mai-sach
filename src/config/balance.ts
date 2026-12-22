@@ -13,7 +13,7 @@ export const OVERRIPE_DECAY_DAYS = 60; // danach linearer Abfall über diese Dau
 export const OVERRIPE_MIN_FACTOR = 0.3; // Ertrag sinkt höchstens auf 30 %
 export const HARVEST_REMINDER_DAYS = 50; // Erinnerung 10 Tage vor Beginn des Verlusts
 
-export type CropId = 'weizen' | 'gerste' | 'raps' | 'mais';
+export type CropId = 'weizen' | 'gerste' | 'raps' | 'mais' | 'kartoffel';
 /** pricePerT: nur für Früchte, die beim Ernten gleich verkauft werden (Raps); Lagerwaren (GOODS) werden erst beim Abnehmer bezahlt. */
 export const CROPS: Record<
   CropId,
@@ -23,29 +23,32 @@ export const CROPS: Record<
   gerste: { name: 'Gerste', sowMonths: [2, 3], growDays: 120, seedPricePerHa: 100, yieldT: 6.5, ripeColor: '#ead57f', planColor: '#9ccb62' },
   raps: { name: 'Raps', sowMonths: [7, 8], growDays: 330, seedPricePerHa: 150, yieldT: 3.8, pricePerT: 450, ripeColor: '#f2e23a', planColor: '#f4d41c' },
   mais: { name: 'Mais', sowMonths: [3, 4], growDays: 150, seedPricePerHa: 200, yieldT: 10, ripeColor: '#5f8f3a', planColor: '#d4682d' },
+  kartoffel: { name: 'Kartoffeln', sowMonths: [3, 4], growDays: 140, seedPricePerHa: 400, yieldT: 20, ripeColor: '#a08c4c', planColor: '#a2708f' },
 }; // Monate 0-basiert (0 = Januar)
 export const MONTHS_PER_YEAR = 12;
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
 
 /** Waren: Ernten und Holz bringt man zum Abnehmer, Brot und Bier entstehen in Bäckerei und Brauerei; bezahlt wird beim Abnehmer (Festpreis in € je t). */
-export type GoodId = 'mais' | 'heu' | 'gerste' | 'weizen' | 'holz' | 'bier' | 'brot';
-export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette' | 'holzbetrieb' | 'pferdehof';
+export type GoodId = 'mais' | 'heu' | 'gerste' | 'weizen' | 'kartoffel' | 'holz' | 'bier' | 'brot';
+export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette' | 'holzbetrieb' | 'pferdehof' | 'gemuesehof' | 'obsthof';
 export const GOODS: Record<GoodId, { name: string; short: string; buyer: BuyerKind; pricePerT: number; color: string }> = {
   mais: { name: 'Mais', short: 'M', buyer: 'biogas', pricePerT: 200, color: '#f0cd5c' },
   heu: { name: 'Heu', short: 'He', buyer: 'pferdehof', pricePerT: 200, color: '#d3bd5f' },
   gerste: { name: 'Gerste', short: 'G', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
   weizen: { name: 'Weizen', short: 'W', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
+  kartoffel: { name: 'Kartoffeln', short: 'K', buyer: 'gemuesehof', pricePerT: 130, color: '#c9a56b' },
   holz: { name: 'Holz', short: 'H', buyer: 'holzbetrieb', pricePerT: 75, color: '#8a5a2b' },
   bier: { name: 'Bier', short: 'Bi', buyer: 'gaststaette', pricePerT: 300, color: '#e8a317' },
   brot: { name: 'Brot', short: 'Br', buyer: 'gaststaette', pricePerT: 400, color: '#b5763a' },
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 /** Waren im Lager am Hof (Holz nur, wenn es unterwegs niemand annimmt). */
-export const RAW_GOOD_IDS: GoodId[] = ['mais', 'heu', 'gerste', 'weizen', 'holz'];
+export const RAW_GOOD_IDS: GoodId[] = ['mais', 'heu', 'gerste', 'weizen', 'kartoffel', 'holz'];
 /** Waren, die erst in Bäckerei oder Brauerei entstehen. */
 export const PRODUCT_IDS: GoodId[] = ['bier', 'brot'];
 export const isProduct = (g: GoodId): boolean => g === 'bier' || g === 'brot';
 export const isGood = (crop: CropId): crop is CropId & GoodId => crop in GOODS;
+/** goods: Waren, die der Betrieb annimmt; ein Obsthof bekommt nichts geliefert, dort wächst das Obst selbst. */
 export const BUYERS: Record<BuyerKind, { name: string; plural: string; goods: GoodId[] }> = {
   biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', goods: ['mais'] },
   brauerei: { name: 'Brauerei', plural: 'Brauereien', goods: ['gerste'] },
@@ -53,6 +56,8 @@ export const BUYERS: Record<BuyerKind, { name: string; plural: string; goods: Go
   gaststaette: { name: 'Gaststätte', plural: 'Gaststätten', goods: ['bier', 'brot'] },
   holzbetrieb: { name: 'Holzbetrieb', plural: 'Holzbetriebe', goods: ['holz'] },
   pferdehof: { name: 'Pferdehof', plural: 'Pferdehöfe', goods: ['heu'] },
+  gemuesehof: { name: 'Gemüsehof', plural: 'Gemüsehöfe', goods: ['kartoffel'] },
+  obsthof: { name: 'Obsthof', plural: 'Obsthöfe', goods: [] },
 };
 export const BUYER_KINDS = Object.keys(BUYERS) as BuyerKind[];
 
@@ -82,6 +87,18 @@ export const HOLZBETRIEB: { price: number; produkte: Record<HolzProdukt, { name:
 };
 /** Im eigenen Pferdehof wird täglich Heu aus dem Vorrat verfüttert; die Reitstunden bringen je verfütterter Tonne Geld. */
 export const PFERDEHOF = { price: 40000, capT: 30, perDayT: 0.1, pricePerT: 500 };
+/** Im Hofladen des eigenen Gemüsehofs kaufen Kunden täglich Kartoffeln aus dem Vorrat. */
+export const GEMUESEHOF = { price: 90000, capT: 40, perDayT: 0.4, pricePerT: 260 };
+/** Obsthof: In den Erntemonaten (0 = Januar) kaufen Kunden jeden Tag die Tagesernte ab Hof. */
+export type ObstSorte = 'aepfel' | 'kirschen' | 'blaubeeren';
+export const OBSTHOF: { price: number; sorten: Record<ObstSorte, { name: string; months: number[]; perDayT: number; pricePerT: number }> } = {
+  price: 60000,
+  sorten: {
+    aepfel: { name: 'Äpfel', months: [8, 9, 10], perDayT: 0.15, pricePerT: 1500 },
+    kirschen: { name: 'Kirschen', months: [5, 6], perDayT: 0.08, pricePerT: 4000 },
+    blaubeeren: { name: 'Blaubeeren', months: [6, 7], perDayT: 0.05, pricePerT: 7000 },
+  },
+};
 export const BETRIEB_PRICE: Record<BuyerKind, number> = {
   biogas: BIOGAS.price,
   baeckerei: VERARBEITUNG.baeckerei.price,
@@ -89,39 +106,29 @@ export const BETRIEB_PRICE: Record<BuyerKind, number> = {
   gaststaette: GASTSTAETTE.price,
   holzbetrieb: HOLZBETRIEB.price,
   pferdehof: PFERDEHOF.price,
+  gemuesehof: GEMUESEHOF.price,
+  obsthof: OBSTHOF.price,
 };
 
 /** Wiesen: yieldT ist das Heu je ha und Schnitt; es trocknet dryDays Tage auf der Wiese, bevor es ins Lager kommt. */
 export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, dryDays: 3 };
 export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldT: 80 };
 
-export type ActionId = 'saeen' | 'ernten' | 'maehen' | 'abholzen' | 'transport';
-export type MachineTypeId =
-  | 'traktor_saat_klein'
-  | 'traktor_saat_gross'
-  | 'maehdrescher_klein'
-  | 'maehdrescher_gross'
-  | 'traktor_maehwerk_klein'
-  | 'traktor_maehwerk'
-  | 'harvester_klein'
-  | 'harvester'
-  | 'traktor_anhaenger'
-  | 'laster';
+export type ActionId = 'saeen' | 'ernten' | 'roden' | 'maehen' | 'abholzen' | 'transport';
+export type MachineTypeId = 'traktor_saat' | 'maehdrescher' | 'roder' | 'traktor_maehwerk' | 'harvester' | 'lieferwagen';
 export const MACHINES: Record<
   MachineTypeId,
   { name: string; price: number; actions: ActionId[]; haPerDay: number; roadSpeed: number; sprite: string; tank: number; fuelPerKm: number; loadT?: number; hauls?: GoodId[] }
 > = {
-  traktor_saat_klein: { name: 'Kleiner Traktor mit Sämaschine', price: 45000, actions: ['saeen'], haPerDay: 1.0, roadSpeed: 60, sprite: 'traktor_klein', tank: 80, fuelPerKm: 1.8 },
-  traktor_saat_gross: { name: 'Großer Traktor mit Sämaschine', price: 140000, actions: ['saeen'], haPerDay: 3.0, roadSpeed: 50, sprite: 'traktor_gross', tank: 200, fuelPerKm: 4.5 },
-  maehdrescher_klein: { name: 'Kleiner Mähdrescher', price: 120000, actions: ['ernten'], haPerDay: 1.0, roadSpeed: 45, sprite: 'maehdrescher_klein', tank: 220, fuelPerKm: 5 },
-  maehdrescher_gross: { name: 'Großer Mähdrescher', price: 320000, actions: ['ernten'], haPerDay: 3.0, roadSpeed: 40, sprite: 'maehdrescher_gross', tank: 400, fuelPerKm: 9 },
-  traktor_maehwerk_klein: { name: 'Kleiner Traktor mit Mähwerk', price: 22000, actions: ['maehen'], haPerDay: 1.0, roadSpeed: 55, sprite: 'traktor_maehwerk_klein', tank: 50, fuelPerKm: 1.2 },
-  traktor_maehwerk: { name: 'Großer Traktor mit Mähwerk', price: 38000, actions: ['maehen'], haPerDay: 2.0, roadSpeed: 60, sprite: 'traktor_maehwerk', tank: 80, fuelPerKm: 1.8 },
-  harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
-  harvester: { name: 'Großer Forst-Harvester', price: 210000, actions: ['abholzen'], haPerDay: 0.4, roadSpeed: 35, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
-  traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12, hauls: ['mais', 'heu', 'gerste', 'weizen', 'holz'] },
-  laster: { name: 'Laster', price: 90000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 70, sprite: 'laster', tank: 150, fuelPerKm: 2.8, loadT: 10, hauls: ['bier', 'brot'] },
+  traktor_saat: { name: 'Traktor mit Sämaschine', price: 45000, actions: ['saeen'], haPerDay: 1.0, roadSpeed: 60, sprite: 'traktor_saat', tank: 80, fuelPerKm: 1.8 },
+  maehdrescher: { name: 'Mähdrescher', price: 120000, actions: ['ernten'], haPerDay: 1.0, roadSpeed: 45, sprite: 'maehdrescher', tank: 220, fuelPerKm: 5 },
+  roder: { name: 'Kartoffelroder', price: 70000, actions: ['roden'], haPerDay: 1.0, roadSpeed: 45, sprite: 'roder', tank: 180, fuelPerKm: 4 },
+  traktor_maehwerk: { name: 'Traktor mit Mähwerk', price: 22000, actions: ['maehen'], haPerDay: 1.0, roadSpeed: 55, sprite: 'traktor_maehwerk', tank: 50, fuelPerKm: 1.2 },
+  harvester: { name: 'Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester', tank: 140, fuelPerKm: 3 },
+  lieferwagen: { name: 'Lieferwagen', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 60, sprite: 'lieferwagen', tank: 120, fuelPerKm: 2.4, loadT: 12, hauls: ['mais', 'heu', 'gerste', 'weizen', 'kartoffel', 'holz', 'bier', 'brot'] },
 };
+/** Fahrzeug, das beim Kauf eines Betriebs dabei ist. */
+export const BETRIEB_FAHRZEUG: Partial<Record<BuyerKind, MachineTypeId>> = { baeckerei: 'lieferwagen', brauerei: 'lieferwagen', gemuesehof: 'roder' };
 /** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */
 export const FUEL_WORK_FACTOR = 2;
 export const FUEL_PRICE_PER_L = 1.8;

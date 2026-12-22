@@ -48,19 +48,19 @@ export function createNewGame(
     tankstellen: [],
     tankwahl: null,
     overdrawnWarned: false,
-    seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0 },
+    seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0, kartoffel: 0 },
     fields,
     machines: [
-      createMachine('traktor_saat_klein', 'm1', 0, hof),
-      createMachine('maehdrescher_klein', 'm2', 1, hof),
-      createMachine('traktor_anhaenger', 'm3', 2, hof), // gratis zum Start
+      createMachine('traktor_saat', 'm1', 0, hof),
+      createMachine('maehdrescher', 'm2', 1, hof),
+      createMachine('lieferwagen', 'm3', 2, hof), // gratis zum Start
     ],
     storage: emptyStock(),
     nextMachineId: 4,
     mail: [
       {
         id: 1, day, read: false,
-        text: `Willkommen auf deinem Hof in ${hof.place}! ${welcomeWheat}Gerste kannst du im März und April säen. Auf dem Hof steht ein Traktor mit Anhänger für dich bereit: Er fährt Mais, Heu, Gerste und Weizen aus dem Lager zu Biogasanlagen, Pferdehöfen, Brauerei und Bäckereien. Erst dort wird die Ernte bezahlt. Biogasanlagen, Pferdehöfe, Bäckereien, die Brauerei, Gaststätten, Holzbetriebe und Kraftwerke kannst du kaufen: Dann verarbeitest du die Ware selbst und verdienst, wenn das fertige Produkt verkauft ist. Wie die Warenketten zusammenhängen, steht in der Anleitung (?).`,
+        text: `Willkommen auf deinem Hof in ${hof.place}! ${welcomeWheat}Gerste kannst du im März und April säen. Auf dem Hof steht ein Lieferwagen für dich bereit: Er fährt Mais, Heu, Gerste, Weizen und Kartoffeln aus dem Lager zu Biogasanlagen, Pferdehöfen, Brauerei, Bäckereien und Gemüsehöfen. Erst dort wird die Ernte bezahlt. Biogasanlagen, Pferdehöfe, Bäckereien, die Brauerei, Gaststätten, Holzbetriebe, Gemüsehöfe, Obsthöfe, Tankstellen und Kraftwerke kannst du kaufen: Dann verarbeitest du die Ware selbst und verdienst, wenn das fertige Produkt verkauft ist. Wie die Warenketten zusammenhängen, steht in der Anleitung (?).`,
       },
     ],
     nextMailId: 2,

@@ -1,11 +1,11 @@
 import {
-  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS,
+  BETRIEB_PRICE, BUYERS, BUYER_KINDS, CROPS, ENERGIE, CROP_IDS, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS, OBSTHOF,
   FUEL_PRICE_PER_L, RAW_GOOD_IDS, TANKSTELLE, type ActionId, type BuyerKind, type CropId, type MachineTypeId,
 } from '../config/balance';
-import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
+import { kaufSperre } from '../core/betriebe';
 import { formatDate, formatMonths, monthName, yearOf } from '../core/clock';
 import { EXPENSE_KEYS, INCOME_KEYS, LEDGER_LABEL, ledgerTotals, type LedgerKey } from '../core/ledger';
-import { actionsForKind, fieldStage, leaseYearEnd, rentPerYear } from '../core/fields';
+import { fieldStage, leaseYearEnd, relevantActions, rentPerYear } from '../core/fields';
 import { formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { stockTotal } from '../core/stock';
@@ -94,7 +94,6 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
   const owned = new Map<MachineTypeId, HTMLElement>();
   const tbody = el('tbody');
   for (const id of MACHINE_IDS) {
-    if (id === 'laster' && !ownsVerarbeiter(store.state, store.map)) continue; // gibt es erst mit eigener Bäckerei oder Brauerei
     const spec = MACHINES[id as MachineTypeId];
     const preview = el('canvas', { class: 'preview' });
     const src = getSpriteCanvas(spec.sprite);
@@ -109,7 +108,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
     owned.set(id, count);
     tbody.appendChild(el('tr', {},
       el('td', {}, preview),
-      el('td', {}, el('div', {}, spec.name), el('div', { class: 'muted' }, `${spec.actions.map((a) => ACTION_LABEL[a]).join(', ')} · ${spec.haPerDay} ha/Tag · Tank ${spec.tank} l${spec.loadT ? ` · Ladung ${spec.loadT} t` : ''}`), count),
+      el('td', {}, el('div', {}, spec.name), el('div', { class: 'muted' }, `${spec.actions.map((a) => ACTION_LABEL[a]).join(', ')} · ${spec.loadT ? `Ladung ${spec.loadT} t` : `${spec.haPerDay.toLocaleString('de-DE')} ha/Tag`} · Tank ${spec.tank} l`), count),
       el('td', {}, btn)));
   }
   const refresh = () => {
@@ -176,7 +175,8 @@ export function townHallWindow(ctx: Ctx): WindowContent {
         const own = !!store.state.betriebe[b.id];
         const holder = own ? null : store.world.betriebOwner(b.id);
         tb.appendChild(el('tr', {},
-          el('td', {}, el('div', {}, b.label), el('div', { class: 'muted' }, b.produkt ? `${b.address} · stellt ${HOLZBETRIEB.produkte[b.produkt].name} her` : b.address)),
+          el('td', {}, el('div', {}, b.label), el('div', { class: 'muted' }, b.address
+            + (b.produkt ? ` · stellt ${HOLZBETRIEB.produkte[b.produkt].name} her` : b.obst ? ` · ${OBSTHOF.sorten[b.obst].name}` : ''))),
           el('td', {}, own ? el('span', { class: 'good' }, 'Gehört dir') : holder ? `Gehört ${holder.name}` : `Frei · ${formatEuro(price)}`),
           el('td', {}, el('div', { class: 'btnrow' },
             button('Zeigen', () => { ctx.closeWindow(); api.centerOn(b.x, b.y, 1.6); store.select({ type: 'abnehmer', id: b.id }); }),
@@ -482,7 +482,7 @@ export function fieldOverviewWindow(ctx: Ctx): WindowContent {
     for (const { def, fs } of rows) {
       if ((filter === 'auto' && !isAuto(fs)) || (filter === 'hand' && isAuto(fs))) continue;
       const auto = el('div', { class: 'autolist' });
-      for (const action of actionsForKind(def.kind)) {
+      for (const action of relevantActions(def.kind, fs)) {
         const m = store.state.machines.find((x) => x.id === fs.assigned[action]);
         auto.appendChild(el('div', {}, el('span', { class: 'muted' }, `${ACTION_LABEL[action]}: `), m ? machineLabel(m) : el('span', { class: 'muted' }, 'keine Maschine')));
       }
@@ -529,7 +529,7 @@ export function storageWindow(ctx: Ctx): WindowContent {
       ? 'In deinen Betrieben liegt gerade keine Ware.'
       : 'Du hast noch keinen Betrieb. Kaufen kannst du sie im Rathaus unter „Betriebe“.')]));
   };
-  const trailers = store.state.machines.filter((m) => MACHINES[m.type].hauls?.includes('mais')).length;
+  const vans = store.state.machines.filter((m) => MACHINES[m.type].hauls).length;
   const buyerSection = (kind: BuyerKind): HTMLElement[] => [
     el('h3', {}, BUYERS[kind].plural),
     el('div', { class: 'fleetfields' }, ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) =>
@@ -543,16 +543,16 @@ export function storageWindow(ctx: Ctx): WindowContent {
       el('tbody', {},
         ...RAW_GOOD_IDS.map((g) => el('tr', {}, el('td', {}, GOODS[g].name), el('td', { class: 'num' }, cell(g)),
           el('td', { class: 'muted' }, g === 'holz'
-            ? 'Der Harvester bringt es direkt zum Holzbetrieb. Nur wenn es dort niemand annimmt, kommt es ins Lager, und der Traktor mit Anhänger fährt es später hin.'
+            ? 'Der Harvester bringt es direkt zum Holzbetrieb. Nur wenn es dort niemand annimmt, kommt es ins Lager, und der Lieferwagen fährt es später hin.'
             : g === 'heu'
               ? `Trocknet nach dem Mähen ${GRAS.dryDays} Tage auf der Wiese, kommt dann ins Lager und wird erst beim Pferdehof bezahlt.`
               : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))))),
     el('h3', {}, 'In deinen Betrieben'),
     betriebe,
-    ...BUYER_KINDS.flatMap(buyerSection),
-    el('p', { class: 'muted' }, trailers
-      ? `Du hast ${trailers} ${trailers === 1 ? 'Traktor' : 'Traktoren'} mit Anhänger. Er holt die Ware mit dem größten Vorrat und fährt sie nach deiner Verteilung zu den Abnehmern.`
-      : 'Du hast keinen Traktor mit Anhänger. Im Maschinenhandel gibt es welche.'));
+    ...BUYER_KINDS.filter((k) => BUYERS[k].goods.length).flatMap(buyerSection),
+    el('p', { class: 'muted' }, vans
+      ? `Du hast ${vans} Lieferwagen. ${vans === 1 ? 'Er holt' : 'Jeder holt'} die Ware mit dem größten Vorrat und fährt sie nach deiner Verteilung zu den Abnehmern.`
+      : 'Du hast keinen Lieferwagen. Im Maschinenhandel gibt es welche.'));
   refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
 }
@@ -637,7 +637,7 @@ export function statsWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('div', { class: 'filters' }, 'Zeitraum:', select),
     summary, tables,
-    el('p', { class: 'muted' }, 'Mais, Heu, Gerste, Weizen und Holz zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
+    el('p', { class: 'muted' }, 'Mais, Heu, Gerste, Weizen, Kartoffeln und Holz zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
   return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
 }
 

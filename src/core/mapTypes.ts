@@ -1,4 +1,4 @@
-import type { BuyerKind, EnergieKind, HolzProdukt } from '../config/balance';
+import type { BuyerKind, EnergieKind, HolzProdukt, ObstSorte } from '../config/balance';
 
 export type Ring = number[]; // [x0,y0,x1,y1,...] in Metern
 export type FieldKind = 'acker' | 'wiese' | 'wald';
@@ -30,7 +30,7 @@ export interface Station {
   node: number;
 }
 
-/** Abnehmer der Waren: Biogasanlagen (Mais), Pferdehöfe (Heu), Brauereien (Gerste), Bäckereien (Weizen), Gaststätten (Brot, Bier) und Holzbetriebe (Holz). */
+/** Kaufbare Betriebe und Abnehmer der Waren (welcher welche nimmt, steht in BUYERS); Obsthöfe nehmen keine Ware an. */
 export interface Abnehmer {
   id: string;
   kind: BuyerKind;
@@ -43,6 +43,8 @@ export interface Abnehmer {
   node: number;
   /** Nur bei Holzbetrieben (dort immer gesetzt): was aus dem Holz wird. */
   produkt?: HolzProdukt;
+  /** Nur bei Obsthöfen (dort immer gesetzt): was dort wächst. */
+  obst?: ObstSorte;
 }
 
 /** Kraftwerk für Strom: Solarfeld oder Windkraftanlage an einem echten Standort in der Gemeinde. */

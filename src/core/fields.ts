@@ -57,7 +57,17 @@ export function newFieldState(day: number): FieldState {
 
 /** Aufgaben, die auf einem Feld dieser Art möglich sind. */
 export function actionsForKind(kind: FieldDef['kind']): ActionId[] {
-  return kind === 'acker' ? ['saeen', 'ernten'] : kind === 'wiese' ? ['maehen'] : ['abholzen'];
+  return kind === 'acker' ? ['saeen', 'ernten', 'roden'] : kind === 'wiese' ? ['maehen'] : ['abholzen'];
+}
+
+/** Womit diese Frucht geerntet wird: Kartoffeln brauchen den Roder, alles andere den Mähdrescher. */
+export const harvestAction = (crop: CropId): 'ernten' | 'roden' => (crop === 'kartoffel' ? 'roden' : 'ernten');
+
+/** Aufgaben, die auf diesem gepachteten Feld anstehen können: Ernten und Roden nur, wenn Frucht, Anbau oder Zuordnung es verlangen. */
+export function relevantActions(kind: FieldDef['kind'], fs: Pick<FieldState, 'crop' | 'anbau' | 'assigned'>): ActionId[] {
+  const crops = [fs.crop, fs.anbau].filter((c) => c !== null);
+  const needed = new Set<ActionId>(crops.length ? crops.map(harvestAction) : ['ernten']);
+  return actionsForKind(kind).filter((a) => (a !== 'ernten' && a !== 'roden') || needed.has(a) || fs.assigned[a] !== undefined);
 }
 
 /** Was heute auf dem Feld gesät werden soll: die gewählte Frucht, wenn gerade ihre Aussaatzeit ist. */
@@ -111,9 +121,12 @@ export function checkAction(
         return { ok: false, reason: `Zu wenig Saatgut (${de2(state.seeds[crop])} von ${de2(def.areaHa)} ha)` };
       return { ok: true };
     }
-    case 'ernten': {
+    case 'ernten':
+    case 'roden': {
       const st = fieldStage(def, fs, day);
-      return st === 'reif' || st === 'ueberreif' ? { ok: true } : { ok: false, reason: 'Noch nicht erntereif' };
+      if (st !== 'reif' && st !== 'ueberreif') return { ok: false, reason: 'Noch nicht erntereif' };
+      if (harvestAction(fs.crop!) === action) return { ok: true };
+      return { ok: false, reason: action === 'ernten' ? 'Kartoffeln erntet nur der Kartoffelroder' : 'Der Kartoffelroder erntet nur Kartoffeln' };
     }
     case 'transport':
       return { ok: false, reason: 'Nicht auf Feldern möglich' };

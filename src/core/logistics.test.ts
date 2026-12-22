@@ -26,15 +26,15 @@ function runUntil(cond: () => boolean, maxSteps = 40000) {
 }
 
 describe('Grundausstattung', () => {
-  it('Neues Spiel enthält einen Traktor mit Anhänger und leere Lager', () => {
-    expect(machine('m3').type).toBe('traktor_anhaenger');
+  it('Neues Spiel enthält einen Lieferwagen und leere Lager', () => {
+    expect(machine('m3').type).toBe('lieferwagen');
     expect(store.state.storage).toEqual(emptyStock());
   });
 });
 
 describe('Mais ins Lager', () => {
   it('Mais-Ernte bringt kein Geld, sondern Tonnen im Lager', () => {
-    store.state.machines = store.state.machines.filter((m) => m.id !== 'm3'); // sonst führe der Traktor mit Anhänger den Mais gleich weg
+    store.state.machines = store.state.machines.filter((m) => m.id !== 'm3'); // sonst führe der Lieferwagen den Mais gleich weg
     fieldA1().crop = 'mais';
     fieldA1().sownAt = store.state.day - 150;
     const money = store.state.money;
@@ -67,11 +67,32 @@ describe('Mais ins Lager', () => {
   });
 });
 
+describe('Kartoffeln', () => {
+  const roder = () => store.state.machines.find((m) => m.type === 'roder')!;
+
+  it('nur der Roder erntet sie, und nur sie; der Lieferwagen bringt sie zum Gemüsehof', () => {
+    store.state.money = 1e6;
+    expect(store.buyMachine('roder')).toEqual({ ok: true });
+    fieldA1().crop = 'kartoffel';
+    fieldA1().sownAt = store.state.day - 140;
+    expect(store.assignJob('m2', 'a1', null)).toEqual({ ok: false, reason: 'Kartoffeln erntet nur der Kartoffelroder' });
+    expect(store.assignMachine('a1', 'roden', roder().id)).toEqual({ ok: true }); // zugeordnet: fährt von selbst los
+    runUntil(() => ledgerTotals(store.state).kartoffel > 20 * 130 - 1, 400000); // 1 ha × 20 t, zwei Fuhren
+    expect(ledgerTotals(store.state).kartoffel).toBeCloseTo(20 * 130, 6);
+    expect(fieldA1().crop).toBeNull();
+    expect(store.state.mail.some((m) => m.text.includes('Kartoffeln bei Gemüsehof Eins abgeliefert'))).toBe(true);
+    runUntil(() => roder().status === 'bereit');
+    fieldA1().crop = 'weizen';
+    fieldA1().sownAt = store.state.day - 300;
+    expect(store.assignJob(roder().id, 'a1', null)).toEqual({ ok: false, reason: 'Der Kartoffelroder erntet nur Kartoffeln' });
+  });
+});
+
 describe('Biogasanlage', () => {
-  it('liefert höchstens eine Anhängerladung und bekommt Geld', () => {
+  it('liefert höchstens eine Wagenladung und bekommt Geld', () => {
     store.state.storage.mais = 13;
     expect(store.startTransport('m3')).toEqual({ ok: true });
-    expect(machine('m3').cargo.mais).toBe(MACHINES.traktor_anhaenger.loadT);
+    expect(machine('m3').cargo.mais).toBe(MACHINES.lieferwagen.loadT);
     expect(store.state.storage.mais).toBe(1);
     const money = store.state.money;
     runUntil(() => machine('m3').status === 'bereit');
@@ -80,7 +101,7 @@ describe('Biogasanlage', () => {
     expect(store.state.mail[0]!.text).toContain('bei Biogasanlage Nord abgeliefert');
   });
 
-  it('ohne Mais keine Fahrt, nur Anhänger-Traktoren liefern', () => {
+  it('ohne Mais keine Fahrt, nur Lieferwagen liefern', () => {
     expect(store.startTransport('m3')).toEqual({ ok: false, reason: 'Nichts im Lager, das laut Verteilung gerade jemand abnimmt' });
     store.state.storage.mais = 5;
     expect(store.startTransport('m1').ok).toBe(false);
@@ -149,26 +170,26 @@ describe('eigene Brauerei', () => {
   const price = BETRIEB_PRICE.brauerei;
   const rich = () => { store.state.money = price + 1000; };
   const own = () => { rich(); expect(store.buyBetrieb('brau')).toEqual({ ok: true }); };
-  const truck = () => store.state.machines.find((m) => m.type === 'laster')!;
+  const truck = () => store.state.machines.find((m) => m.type === 'lieferwagen')!;
   const beer = () => store.state.betriebe['brau']!.stock.bier ?? 0;
 
-  it('kostet Geld, bringt einen Laster mit und lässt sich nur einmal kaufen', () => {
+  it('kostet Geld, bringt einen Lieferwagen mit und lässt sich nur einmal kaufen', () => {
     expect(store.buyBetrieb('brau')).toEqual({ ok: false, reason: 'Nicht genug Geld' });
-    expect(store.buyMachine('laster').ok).toBe(false); // ohne Verarbeiter kein Laster
     own();
     expect(store.state.betriebe['brau']).toEqual({ stock: {}, open: true });
     expect(store.state.money).toBe(1000);
-    expect(truck()).toBeDefined();
+    expect(store.state.machines.filter((m) => m.type === 'lieferwagen')).toHaveLength(2); // einer war schon da
     expect(ledgerTotals(store.state).betriebe).toBe(-price);
     expect(store.buyBetrieb('brau')).toEqual({ ok: false, reason: 'Der Betrieb gehört dir schon' });
   });
 
   it('macht aus gelieferter Gerste Bier statt Geld', () => {
     own();
-    store.state.machines = store.state.machines.filter((m) => m.type !== 'laster'); // sonst holt er das Bier gleich ab
+    store.setVerteilung('bier', {}); // sonst holt es der Lieferwagen gleich ab
     const money = store.state.money;
     store.state.storage.gerste = 6;
-    runDailyTick(store, store.state.day); // die Automatik schickt den Traktor mit Anhänger los
+    store.state.machines = store.state.machines.filter((m) => m.id === 'm3');
+    runDailyTick(store, store.state.day); // die Automatik schickt den Lieferwagen los
     expect(machine('m3').job?.target).toBe('brau');
     runUntil(() => machine('m3').status === 'bereit' && store.state.storage.gerste === 0, 400000);
     expect(store.state.money).toBe(money);
@@ -176,23 +197,24 @@ describe('eigene Brauerei', () => {
     expect(store.state.mail.some((m) => m.text.includes('6,0 t Gerste an deinen Betrieb Brauerei Test geliefert'))).toBe(true);
   });
 
-  it('der Laster holt das Bier in der Brauerei ab und bringt es abwechselnd zu den Gaststätten', () => {
+  it('der Lieferwagen holt das Bier in der Brauerei ab und bringt es abwechselnd zu den Gaststätten', () => {
     own();
+    store.state.machines = store.state.machines.filter((m) => m.id === 'm3');
     const money = store.state.money;
-    store.state.betriebe['brau']!.stock.bier = 20; // zwei Fuhren zu 10 t
-    runDailyTick(store, store.state.day); // die Automatik schickt den Laster los
+    store.state.betriebe['brau']!.stock.bier = 24; // zwei Fuhren zu 12 t
+    runDailyTick(store, store.state.day); // die Automatik schickt den Lieferwagen los
     expect(truck().job).toMatchObject({ pickup: 'brau', target: 'gast1', good: 'bier' }); // erst zur Brauerei, noch ohne Ladung
     expect(truck().cargo.bier).toBe(0);
     let loadedOnTheWay = false;
     for (let i = 0; i < 400000 && (beer() > 0 || truck().status !== 'bereit'); i++) {
       sim.update(0.1);
-      if (truck().job && !truck().job!.pickup && truck().cargo.bier === 10) loadedOnTheWay = true;
+      if (truck().job && !truck().job!.pickup && truck().cargo.bier === 12) loadedOnTheWay = true;
     }
     expect(loadedOnTheWay).toBe(true); // danach beladen weiter zur Gaststätte
-    expect(store.state.money - money).toBeCloseTo(20 * GOODS.bier.pricePerT, 6);
-    expect(ledgerTotals(store.state).bier).toBeCloseTo(20 * GOODS.bier.pricePerT, 6);
+    expect(store.state.money - money).toBeCloseTo(24 * GOODS.bier.pricePerT, 6);
+    expect(ledgerTotals(store.state).bier).toBeCloseTo(24 * GOODS.bier.pricePerT, 6);
     expect(store.state.gemeindeZuletzt.gaststaette).toBe('gast2'); // erste Fuhre gast1, zweite gast2
-    expect(store.state.mail.some((m) => m.text.includes('10,0 t Bier bei Gaststätte Eins abgeliefert'))).toBe(true);
+    expect(store.state.mail.some((m) => m.text.includes('12,0 t Bier bei Gaststätte Eins abgeliefert'))).toBe(true);
   });
 
   it('Abbruch vor dem Abholen lässt das Bier in der Brauerei', () => {
@@ -204,12 +226,6 @@ describe('eigene Brauerei', () => {
     expect(store.cancelJob(truck().id).ok).toBe(true);
     expect(beer()).toBe(10); // gleich zurückgebucht, die Ladung war noch nicht aufgenommen
     expect(truck().cargo.bier).toBe(0);
-  });
-
-  it('der Traktor mit Anhänger fährt kein Bier', () => {
-    own();
-    store.state.betriebe['brau']!.stock.bier = 30;
-    expect(store.startTransport('m3').ok).toBe(false);
   });
 });
 

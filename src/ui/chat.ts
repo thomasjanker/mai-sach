@@ -7,8 +7,8 @@ import { button, el } from './dom';
 import { icon } from './icons';
 
 export interface Chat {
-  /** Offen in den Startbildschirm setzen; `guest`: spielt noch nicht mit und nennt sich selbst. */
-  dock(slot: HTMLElement, guest: boolean): void;
+  /** Offen in den Startbildschirm setzen. */
+  dock(slot: HTMLElement): void;
   /** Zurück zum Symbol unten rechts. */
   undock(): void;
 }
@@ -23,11 +23,9 @@ export function createChat(conn: Connection, root: HTMLElement, prefs: Prefs): C
 
   const lines = el('div', { class: 'lines' });
   const input = el('input', { type: 'text', maxlength: CHAT.maxLength, placeholder: 'Nachricht …', autocomplete: 'off', 'aria-label': 'Nachricht' });
-  const nameInput = el('input', { type: 'text', class: 'chatname', maxlength: 20, placeholder: 'Dein Name', value: prefs.name, 'aria-label': 'Dein Name im Chat' });
-  nameInput.hidden = true;
   const form = el('form', {}, input, el('button', { type: 'submit' }, 'Senden'));
   const box = el('div', { id: 'chatbox', class: 'panel' },
-    el('div', { class: 'head' }, el('h3', {}, 'Chat'), button('✕', () => show(false))), lines, nameInput, form);
+    el('div', { class: 'head' }, el('h3', {}, 'Chat'), button('✕', () => show(false))), lines, form);
   box.hidden = true;
   const toggle = button(icon('chat'), () => show(box.hidden), { class: 'iconbtn', title: 'Chat' });
   toggle.id = 'chatbtn';
@@ -66,7 +64,7 @@ export function createChat(conn: Connection, root: HTMLElement, prefs: Prefs): C
     bis = l.zeit;
     if (!own) fremdBis = l.zeit;
     const time = new Date(l.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    lines.appendChild(el('div', { class: own ? 'line own' : 'line' }, el('div', { class: 'meta' }, `${l.name}${l.gast ? ' (Gast)' : ''} · ${time}`), el('div', {}, l.text)));
+    lines.appendChild(el('div', { class: own ? 'line own' : 'line' }, el('div', { class: 'meta' }, `${l.gast ? '(Gast)' : l.name} · ${time}`), el('div', {}, l.text)));
     while (lines.childElementCount > CHAT.keep) lines.firstElementChild!.remove();
   };
 
@@ -90,14 +88,7 @@ export function createChat(conn: Connection, root: HTMLElement, prefs: Prefs): C
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!input.value.trim()) return;
-    if (nameInput.hidden) conn.send({ t: 'chat', text: input.value });
-    else {
-      const name = nameInput.value.trim();
-      if (!name) return nameInput.focus();
-      prefs.name = name;
-      savePrefs(prefs);
-      conn.send({ t: 'chat', text: input.value, name });
-    }
+    conn.send({ t: 'chat', text: input.value });
     input.value = '';
   });
   input.addEventListener('keydown', (e) => {
@@ -109,14 +100,9 @@ export function createChat(conn: Connection, root: HTMLElement, prefs: Prefs): C
   window.addEventListener('pointerdown', (e) => {
     if (!chat.contains(e.target as Node) && !box.contains(e.target as Node)) input.blur();
   }, true);
-  nameInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') input.focus();
-  });
 
   return {
-    dock(slot, guest) {
-      nameInput.hidden = !guest;
-      if (box.parentElement === slot) return;
+    dock(slot) {
       docked = true;
       chat.hidden = true;
       slot.appendChild(box);
@@ -130,7 +116,6 @@ export function createChat(conn: Connection, root: HTMLElement, prefs: Prefs): C
       chat.prepend(box);
       box.classList.remove('dock');
       box.hidden = true;
-      nameInput.hidden = true;
       chat.hidden = false;
       mark();
     },

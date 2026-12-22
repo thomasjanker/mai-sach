@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BETRIEB_PRICE, CROPS, GOODS, MACHINES, SELL_FACTOR, START_MONEY } from '../config/balance';
+import { BETRIEB_PRICE, CROPS, GOODS, MACHINES, START_MONEY, WERT_FACTOR } from '../config/balance';
 import { createNewGame } from './newGame';
 import { scoreOf } from './score';
 import { GameStore } from './store';
@@ -9,7 +9,7 @@ describe('Vermögen', () => {
   it('zählt Geld, Maschinen und Saatgut eines neuen Spiels', () => {
     const map = makeTestMap();
     const store = new GameStore(createNewGame(map), map);
-    const machines = store.state.machines.reduce((a, m) => a + MACHINES[m.type].price * SELL_FACTOR, 0);
+    const machines = store.state.machines.reduce((a, m) => a + MACHINES[m.type].price * WERT_FACTOR, 0);
     const expected = START_MONEY + machines + 5 * CROPS.gerste.seedPricePerHa;
     expect(scoreOf(store).vermoegen).toBe(Math.round(expected));
   });
@@ -27,7 +27,7 @@ describe('Vermögen', () => {
     const store = new GameStore(createNewGame(map), map);
     const before = scoreOf(store).vermoegen;
     store.state.betriebe['back1'] = { stock: { brot: 4 }, open: true };
-    expect(scoreOf(store).vermoegen).toBe(Math.round(before + BETRIEB_PRICE.baeckerei * SELL_FACTOR + 4 * GOODS.brot.pricePerT));
+    expect(scoreOf(store).vermoegen).toBe(Math.round(before + BETRIEB_PRICE.baeckerei * WERT_FACTOR + 4 * GOODS.brot.pricePerT));
     expect(scoreOf(store).betriebe).toBe(1);
   });
 });

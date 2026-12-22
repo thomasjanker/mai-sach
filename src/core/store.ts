@@ -1,5 +1,5 @@
 import {
-  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, SELL_FACTOR, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
+  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
@@ -7,7 +7,7 @@ import { kaufSperre } from './betriebe';
 import { GEMEINDE, anteile, buyersOf, type Anteile } from './verteilung';
 import { formatDate, formatMonths } from './clock';
 import { plantPrice } from './energy';
-import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
+import { actionsForKind, anbauSperre, leaseYearEnd, newFieldState, rentPerYear } from './fields';
 import { formatEuro, formatEuroL } from './format';
 import { hofOf } from './hof';
 import { recordLedger, type LedgerKey } from './ledger';
@@ -159,7 +159,10 @@ export class GameStore {
   }
 
   // ---------- Einkauf ----------
+  /** Saatgut gibt es nur für Früchte, für die man die Maschinen hat. */
   buySeed(crop: CropId, ha: number): Result {
+    const locked = anbauSperre(this.state.machines, crop);
+    if (locked) return { ok: false, reason: locked };
     if (!Number.isInteger(ha) || ha < 1 || ha > 500) return { ok: false, reason: 'Menge muss zwischen 1 und 500 ha liegen' };
     const price = ha * CROPS[crop].seedPricePerHa;
     if (this.state.money - price < DISPO_LIMIT) return { ok: false, reason: 'Dispo-Rahmen reicht nicht aus' };
@@ -291,32 +294,6 @@ export class GameStore {
     return { ok: true };
   }
 
-  sellMachine(id: string): Result {
-    const idx = this.state.machines.findIndex((m) => m.id === id);
-    const m = this.state.machines[idx];
-    if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
-    if (m.status !== 'bereit') return { ok: false, reason: 'Maschine ist unterwegs' };
-    const spec = MACHINES[m.type];
-    const amount = Math.round(spec.price * SELL_FACTOR);
-    this.state.money += amount;
-    this.record('verkauf', amount);
-    this.state.machines.splice(idx, 1);
-    const freed: string[] = [];
-    for (const [fid, fs] of Object.entries(this.state.fields)) {
-      for (const [action, mid] of Object.entries(fs.assigned)) {
-        if (mid !== id) continue;
-        delete fs.assigned[action as ActionId];
-        freed.push(fid);
-      }
-    }
-    if (freed.length) this.emit('fields', { ids: freed, ownership: false } satisfies FieldsEvent);
-    if (this.selection?.type === 'machine' && this.selection.id === id) this.select(null);
-    this.addMail(`${spec.name} verkauft: +${formatEuro(amount)}`);
-    this.emit('money');
-    this.emit('machines');
-    return { ok: true };
-  }
-
   // ---------- Jobs ----------
   assignJob(machineId: string, fieldId: string, crop: CropId | null, action?: ActionId): Result {
     const r = startJob(this, machineId, fieldId, crop, action);
@@ -384,13 +361,15 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Festlegen, welche Frucht jedes Jahr auf dem Acker gesät wird (null = nichts). */
+  /** Festlegen, welche Frucht jedes Jahr auf dem Acker gesät wird (null = nichts); nur, wofür man die Maschinen hat. */
   setAnbau(fieldId: string, crop: CropId | null): Result {
     const def = this.fieldById.get(fieldId);
     const fs = this.state.fields[fieldId];
     if (!def || !fs?.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
     if (def.kind !== 'acker') return { ok: false, reason: 'Nur auf Äckern kann gesät werden' };
     if (crop !== null && !CROP_IDS.includes(crop)) return { ok: false, reason: 'Unbekannte Frucht' };
+    const locked = crop && anbauSperre(this.state.machines, crop);
+    if (locked) return { ok: false, reason: locked };
     fs.anbau = crop;
     this.emit('fields', { ids: [fieldId], ownership: false } satisfies FieldsEvent);
     dispatchAll(this);

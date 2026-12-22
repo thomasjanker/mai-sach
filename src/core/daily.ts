@@ -100,7 +100,7 @@ export function runDailyTick(store: GameStore, day: number): void {
   if (st.money < 0 && !st.overdrawnWarned) {
     st.overdrawnWarned = true;
     store.addMail(
-      'Dein Konto ist überzogen. Dispo bis 20.000 €: Saatgut kannst du weiter kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Tipp: Maschinen lassen sich für 50 % verkaufen.',
+      'Dein Konto ist überzogen. Dispo bis 20.000 €: Saatgut kannst du weiter kaufen, Maschinen und neue Pachten erst wieder mit Guthaben.',
     );
   } else if (st.money >= 0) st.overdrawnWarned = false;
 

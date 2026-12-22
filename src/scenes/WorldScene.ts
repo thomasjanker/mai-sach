@@ -180,6 +180,10 @@ export class WorldScene extends Phaser.Scene {
     let down: { x: number; y: number; sx: number; sy: number; moved: boolean } | null = null;
     // Zwei Finger (iPad): Abstand zoomt, die Mitte verschiebt. Ohne zweiten Zeiger kennt Phaser nur einen Finger.
     input.addPointer(1);
+    // Phaser zählt sonst auch Finger auf Fenstern und Knöpfen mit. Wird das berührte Element neu gezeichnet, bevor der Finger
+    // abhebt, erfährt Phaser davon nichts: Der Finger bliebe für immer liegen, und Verschieben würde zum Zoomen.
+    const touch = input.manager.touch;
+    if (touch) (touch.isTop ? window.top! : window).removeEventListener('touchstart', touch.onTouchStartWindow as EventListener);
     let pinch: { d: number; x: number; y: number } | null = null;
     const fingers = (): typeof pinch => {
       const a = input.pointer1, b = input.pointer2;

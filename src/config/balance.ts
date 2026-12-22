@@ -7,7 +7,7 @@ export const LANE_SPACING = 15; // m, Spurabstand bei Feldarbeit
 export const LEASE_YEAR_DAYS = 360; // Pachtjahr = Spieljahr; Jahrespacht und Kündigungstermin
 export const RENT_PER_HA_YEAR = { acker: 400, wiese: 250, wald: 150 };
 export const DISPO_LIMIT = -20000; // Kontostand-Untergrenze für Saatgutkauf und Pachtzahlung
-export const SELL_FACTOR = 0.5; // Maschinenverkauf zu 50 % des Kaufpreises
+export const WERT_FACTOR = 0.5; // im Vermögen zählt alles Gekaufte zum halben Kaufpreis
 export const OVERRIPE_AFTER_DAYS = 60; // so lange nach Reife voller Ertrag
 export const OVERRIPE_DECAY_DAYS = 60; // danach linearer Abfall über diese Dauer
 export const OVERRIPE_MIN_FACTOR = 0.3; // Ertrag sinkt höchstens auf 30 %
@@ -124,7 +124,7 @@ export const MACHINES: Record<
   maehdrescher: { name: 'Mähdrescher', price: 120000, actions: ['ernten'], haPerDay: 1.0, roadSpeed: 45, sprite: 'maehdrescher', tank: 220, fuelPerKm: 5 },
   roder: { name: 'Kartoffelroder', price: 70000, actions: ['roden'], haPerDay: 1.0, roadSpeed: 45, sprite: 'roder', tank: 180, fuelPerKm: 4 },
   traktor_maehwerk: { name: 'Traktor mit Mähwerk', price: 22000, actions: ['maehen'], haPerDay: 1.0, roadSpeed: 55, sprite: 'traktor_maehwerk', tank: 50, fuelPerKm: 1.2 },
-  harvester: { name: 'Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester', tank: 140, fuelPerKm: 3 },
+  harvester: { name: 'Forst-Harvester', price: 35000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester', tank: 140, fuelPerKm: 3 },
   lieferwagen: { name: 'Lieferwagen', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 60, sprite: 'lieferwagen', tank: 120, fuelPerKm: 2.4, loadT: 12, hauls: ['mais', 'heu', 'gerste', 'weizen', 'kartoffel', 'holz', 'bier', 'brot'] },
 };
 /** Fahrzeug, das beim Kauf eines Betriebs dabei ist. */

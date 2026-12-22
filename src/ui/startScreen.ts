@@ -45,7 +45,6 @@ export function showStartScreen(
     const holder = el('div', { class: 'startcard' });
     const slot = el('div', { class: 'startchat' });
     screen.appendChild(el('div', { class: 'startrow' }, holder, slot));
-    const dockChat = () => chat.dock(slot, !lobby().resume);
     // Technik und Quellen als Fenster über der Startseite; es hängt neben der Karte und übersteht deren Neuzeichnen
     const info = el('dialog', { class: 'panel infobox', 'aria-label': 'Technik und Quellen', onclick: (e: Event) => { if (e.target === info) info.close(); } },
       el('div', { class: 'about' },
@@ -164,12 +163,11 @@ export function showStartScreen(
     };
 
     const off = onLobby(() => {
-      dockChat();
       const closed = !lobby().resume && lobby().phase === 'laeuft'; // die Runde hat ohne uns begonnen
       if (view === 'menu' || (view === 'hofs' && closed)) showMenu();
       else if (view === 'hofs') showHofs();
     });
     showMenu();
-    dockChat();
+    chat.dock(slot);
   });
 }

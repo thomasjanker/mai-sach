@@ -1,5 +1,5 @@
 import {
-  CROPS, GRAS, LEASE_YEAR_DAYS, MACHINES, isGood, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
+  CROPS, GRAS, LEASE_YEAR_DAYS, MACHINES, MACHINE_IDS, isGood, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { formatMonths, monthOf } from './clock';
@@ -63,6 +63,19 @@ export function actionsForKind(kind: FieldDef['kind']): ActionId[] {
 /** Womit diese Frucht geerntet wird: Kartoffeln brauchen den Roder, alles andere den Mähdrescher. */
 export const harvestAction = (crop: CropId): 'ernten' | 'roden' => (crop === 'kartoffel' ? 'roden' : 'ernten');
 
+/** Maschine, die für den Anbau dieser Frucht noch fehlt: Man braucht eine zum Säen und eine zum Ernten. */
+export function missingMachine(machines: GameState['machines'], crop: CropId): MachineTypeId | null {
+  const can = (type: MachineTypeId, action: ActionId) => MACHINES[type].actions.includes(action);
+  const action = (['saeen', harvestAction(crop)] as const).find((a) => !machines.some((m) => can(m.type, a)));
+  return action ? MACHINE_IDS.find((id) => can(id, action))! : null;
+}
+
+/** Grund, warum diese Frucht mangels Maschine nicht angebaut werden kann (auch kein Saatgut dafür), sonst null. */
+export function anbauSperre(machines: GameState['machines'], crop: CropId): string | null {
+  const missing = missingMachine(machines, crop);
+  return missing && `Für ${CROPS[crop].name} fehlt dir: ${MACHINES[missing].name}`;
+}
+
 /** Aufgaben, die auf diesem gepachteten Feld anstehen können: Ernten und Roden nur, wenn Frucht, Anbau oder Zuordnung es verlangen. */
 export function relevantActions(kind: FieldDef['kind'], fs: Pick<FieldState, 'crop' | 'anbau' | 'assigned'>): ActionId[] {
   const crops = [fs.crop, fs.anbau].filter((c) => c !== null);
@@ -104,7 +117,7 @@ export type CheckResult = { ok: true } | { ok: false; reason: string };
 
 export function checkAction(
   def: FieldDef, fs: FieldState | undefined, machineType: MachineTypeId, action: ActionId, crop: CropId | null,
-  state: Pick<GameState, 'day' | 'seeds'>,
+  state: Pick<GameState, 'day' | 'seeds' | 'machines'>,
 ): CheckResult {
   if (!fs || !fs.owned) return { ok: false, reason: 'Feld gehört dir nicht' };
   const kindOk = action === 'maehen' ? def.kind === 'wiese' : action === 'abholzen' ? def.kind === 'wald' : action !== 'transport' && def.kind === 'acker';
@@ -114,6 +127,8 @@ export function checkAction(
   switch (action) {
     case 'saeen': {
       if (!crop) return { ok: false, reason: 'Keine Frucht gewählt' };
+      const locked = anbauSperre(state.machines, crop);
+      if (locked) return { ok: false, reason: locked };
       if (fs.crop !== null) return { ok: false, reason: 'Feld ist nicht brach' };
       const c = CROPS[crop];
       if (!c.sowMonths.includes(monthOf(day))) return { ok: false, reason: `Nicht in der Aussaatzeit (${formatMonths(c.sowMonths)})` };

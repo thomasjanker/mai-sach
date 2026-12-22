@@ -4,7 +4,7 @@ import type { Fahrten } from '../core/fahrten';
 import { getLanes } from '../core/lanes';
 import type { FieldDef } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
-import type { ChunkManager } from './chunks';
+import { dropCanvasTexture, type ChunkManager } from './chunks';
 
 const TARGET_COLOR: Record<ActionId, string> = {
   ernten: '#c9a97a', roden: '#a98a5c', saeen: '#b8935f', maehen: '#c8d89a', abholzen: '#b59b72', transport: '#b8935f',
@@ -118,7 +118,7 @@ export class FieldOverlays {
     o.closing = true;
     void this.chunks.invalidateRect({ minX: o.def.bbox[0], minY: o.def.bbox[1], maxX: o.def.bbox[2], maxY: o.def.bbox[3] }).then(() => {
       o.image.destroy();
-      this.scene.textures.remove(o.key);
+      dropCanvasTexture(this.scene.textures, o.key);
       if (this.overlays.get(o.machineId) === o) this.overlays.delete(o.machineId);
     });
   }

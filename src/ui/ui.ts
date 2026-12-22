@@ -1,12 +1,12 @@
 import {
   BETRIEB_FAHRZEUG, BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GEMUESEHOF, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PFERDEHOF, PRODUCT_IDS,
-  FUEL_PRICE_PER_L, RAW_GOOD_IDS, SELL_FACTOR, TANKSTELLE, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
+  FUEL_PRICE_PER_L, RAW_GOOD_IDS, TANKSTELLE, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
 } from '../config/balance';
 import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
-import { actionsForKind, checkAction, fieldStage, harvestAction, leaseYearEnd, relevantActions, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
+import { actionsForKind, checkAction, fieldStage, harvestAction, leaseYearEnd, missingMachine, relevantActions, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
 import { formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { seedShortages } from '../core/auto';
@@ -184,10 +184,14 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
 
   // ---------- Kartennavigation ----------
   const b = store.map.bounds;
-  const mini = document.createElement('canvas');
-  mini.width = 240;
-  mini.height = Math.round((240 * (b.maxY - b.minY)) / (b.maxX - b.minX));
-  mini.getContext('2d')!.drawImage(api.l0Canvas, 0, 0, mini.width, mini.height);
+  const miniW = 240;
+  const miniH = Math.round((miniW * (b.maxY - b.minY)) / (b.maxX - b.minX));
+  const draft = document.createElement('canvas');
+  draft.width = miniW;
+  draft.height = miniH;
+  draft.getContext('2d')!.drawImage(api.l0Canvas, 0, 0, miniW, miniH);
+  // Als Bild, nicht als Zeichenfläche: Safari auf dem iPad verwirft bei knappem Speicher den Inhalt von Zeichenflächen, ein Bild lädt es selbst nach
+  const mini = el('img', { src: draft.toDataURL(), width: miniW, height: miniH, alt: '', draggable: 'false' });
   const viewBox = el('div', { class: 'view' });
   const miniWrap = el('div', { class: 'mini' }, mini, viewBox);
   const miniMove = (ev: PointerEvent) => {
@@ -224,8 +228,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const x0 = Math.max(0, (v.minX - b.minX) / w), y0 = Math.max(0, (v.minY - b.minY) / h);
     const x1 = Math.min(1, (v.maxX - b.minX) / w), y1 = Math.min(1, (v.maxY - b.minY) / h);
     Object.assign(viewBox.style, {
-      left: `${x0 * mini.width}px`, top: `${y0 * mini.height}px`,
-      width: `${Math.max(4, (x1 - x0) * mini.width - 4)}px`, height: `${Math.max(4, (y1 - y0) * mini.height - 4)}px`,
+      left: `${x0 * miniW}px`, top: `${y0 * miniH}px`,
+      width: `${Math.max(4, (x1 - x0) * miniW - 4)}px`, height: `${Math.max(4, (y1 - y0) * miniH - 4)}px`,
     });
   };
   requestAnimationFrame(tickView);
@@ -267,7 +271,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     return m ? machineStatus(store, m) : '';
   };
 
-  /** Welche Frucht jedes Jahr auf dem Acker wächst. */
+  /** Welche Frucht jedes Jahr auf dem Acker wächst; wählbar ist nur, wofür die Maschinen da sind. */
   const cropSection = (fieldId: string): HTMLElement => {
     const fs = store.state.fields[fieldId]!;
     const select = el('select', { onchange: (e: Event) => {
@@ -275,7 +279,10 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       api.playSfx(r.ok ? 'confirm' : 'error');
       (e.target as HTMLSelectElement).blur();
       renderSelection();
-    } }, el('option', { value: '' }, 'nichts säen'), ...CROP_IDS.map((id) => el('option', { value: id, title: growTitle(id) }, CROPS[id].name)));
+    } }, el('option', { value: '' }, 'nichts säen'), ...CROP_IDS.map((id) => {
+      const missing = missingMachine(store.state.machines, id);
+      return el('option', { value: id, title: growTitle(id), disabled: !!missing }, CROPS[id].name + (missing ? ` (${MACHINES[missing].name} fehlt)` : ''));
+    }));
     select.value = fs.anbau ?? '';
     const box = el('div', { class: 'anbau' }, el('h4', {}, 'Anbau'), el('label', {}, 'Jedes Jahr:', select));
     if (fs.anbau) {
@@ -397,10 +404,6 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       const btns = el('div', { class: 'buttons' });
       if (m.status === 'anfahrt' || m.status === 'arbeit')
         btns.appendChild(button('Abbrechen', () => { const r = store.cancelJob(m.id); api.playSfx(r.ok ? 'confirm' : 'error'); }));
-      if (m.status === 'bereit')
-        btns.appendChild(button(`Verkaufen (+${formatEuro(spec.price * SELL_FACTOR)})`, () => {
-          if (confirm(`${spec.name} wirklich verkaufen?`)) { const r = store.sellMachine(m.id); api.playSfx(r.ok ? 'confirm' : 'error'); }
-        }));
       sel.appendChild(btns);
     } else if (s.type === 'abnehmer') {
       const b = store.abnehmerById(s.id);

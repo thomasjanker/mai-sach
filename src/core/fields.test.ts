@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ackerStage, checkAction, fieldStage, newFieldState, yieldFactor } from './fields';
+import { createNewGame } from './newGame';
 import { makeTestMap } from './testMap';
 import { emptyStock } from './stock';
 
@@ -39,7 +40,8 @@ describe('Feldzustände', () => {
 });
 
 describe('checkAction', () => {
-  const state = { day: 60, seeds: { weizen: 5, gerste: 0.5, raps: 0, mais: 0, kartoffel: 0 }, storage: emptyStock() };
+  const machines = createNewGame(makeTestMap()).machines;
+  const state = { day: 60, seeds: { weizen: 5, gerste: 0.5, raps: 0, mais: 0, kartoffel: 0 }, storage: emptyStock(), machines };
   const fs = newFieldState(60);
   it('Aussaatzeit', () => {
     expect(checkAction(acker, fs, 'traktor_saat', 'saeen', 'weizen', state)).toEqual({

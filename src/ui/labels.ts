@@ -8,6 +8,8 @@ import { formatMonths } from '../core/clock';
 import type { Abnehmer, FieldDef } from '../core/mapTypes';
 import type { GameStore } from '../core/store';
 import type { FieldStage, FieldState, MachineState, Stock } from '../core/types';
+import { spriteImage } from '../render/sprites';
+import { el } from './dom';
 
 export const KIND_LABEL = { acker: 'Acker', wiese: 'Wiese', wald: 'Wald' } as const;
 export const ACTION_LABEL: Record<ActionId, string> = {
@@ -46,6 +48,11 @@ export const cargoText = (c: Stock): string =>
 export const machineLabel = (m: { id: string; type: keyof typeof MACHINES }): string => `${MACHINES[m.type].name} Nr. ${m.id.slice(1)}`;
 
 export const machineName = (type: keyof typeof MACHINES): string => MACHINES[type].name;
+
+export function machinePreview(type: keyof typeof MACHINES): HTMLImageElement {
+  const { url, w, h } = spriteImage(MACHINES[type].sprite);
+  return el('img', { class: 'preview', src: url, width: w, height: h, alt: '', draggable: 'false' });
+}
 
 export function machineStatus(store: GameStore, m: MachineState): string {
   const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';

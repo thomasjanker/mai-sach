@@ -29,6 +29,13 @@ export const levelForZoom = (z: number): Level => (z < 0.3 ? 0 : z < 1.2 ? 1 : 2
 
 const overlaps = (a: Rect, b: Rect) => a.maxX >= b.minX && a.minX <= b.maxX && a.maxY >= b.minY && a.minY <= b.maxY;
 
+/** Entfernt eine Textur und gibt ihre Zeichenfläche sofort frei; Safari behält den Speicher sonst, bis er knapp wird. */
+export function dropCanvasTexture(textures: Phaser.Textures.TextureManager, key: string): void {
+  const canvas = textures.get(key).getSourceImage() as HTMLCanvasElement;
+  textures.remove(key);
+  canvas.width = canvas.height = 0;
+}
+
 export class ChunkManager {
   readonly l0Canvas: HTMLCanvasElement;
   private tiles = new Map<string, Tile>();
@@ -150,7 +157,7 @@ export class ChunkManager {
     }
     t.texKey = newKey;
     t.stale = false;
-    if (oldKey) this.scene.textures.remove(oldKey);
+    if (oldKey) dropCanvasTexture(this.scene.textures, oldKey);
   }
 
   private evict(level: 1 | 2): void {
@@ -161,7 +168,7 @@ export class ChunkManager {
     for (const t of list) {
       if (excess <= 0 || t.lastUsed === this.frame) break;
       t.image!.destroy();
-      if (t.texKey) this.scene.textures.remove(t.texKey);
+      if (t.texKey) dropCanvasTexture(this.scene.textures, t.texKey);
       this.tiles.delete(t.key);
       excess--;
     }

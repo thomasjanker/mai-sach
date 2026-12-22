@@ -40,7 +40,6 @@ describe('Wirtschaftsstatistik', () => {
     store.state.storage.weizen = 5;
     store.startTransport(bought.id);
     runUntil(() => bought.status === 'bereit');
-    expect(store.sellMachine(bought.id).ok).toBe(true);
 
     const t = ledgerTotals(store.state);
     expect(t.saatgut).toBe(-300);
@@ -48,7 +47,6 @@ describe('Wirtschaftsstatistik', () => {
     expect(t.pacht).toBeLessThan(0);
     expect(t.raps).toBe(1710);
     expect(t.weizen).toBe(5 * 260);
-    expect(t.verkauf).toBe(27500);
     expect(t.gerste + t.mais + t.heu + t.holz).toBe(0);
     expect(sumAll()).toBeCloseTo(store.state.money - 100000, 6);
   });

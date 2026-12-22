@@ -490,9 +490,8 @@ describe('Chat', () => {
     expect(w.say(a.id, ' \n ', 2000)).toBeNull();
     expect(w.say(a.id, 42, 2000)).toBeNull();
     expect(w.say('p99', 'hallo', 2000)).toBeNull();
-    expect(w.sayGuest('g-1', '  Zaungast ', 'hallo', 3000)).toEqual({ zeit: 3000, from: 'g-1', name: 'Zaungast', text: 'hallo', gast: true });
-    expect(w.sayGuest('g-1', '   ', 'hallo', 3000)).toBeNull();
-    expect(w.sayGuest('g-1', undefined, 'hallo', 3000)).toBeNull();
+    expect(w.sayGuest('g-1', ' hallo ', 3000)).toEqual({ zeit: 3000, from: 'g-1', name: '', text: 'hallo', gast: true });
+    expect(w.sayGuest('g-1', '   ', 3000)).toBeNull();
     expect(w.chat).toHaveLength(3);
   });
 

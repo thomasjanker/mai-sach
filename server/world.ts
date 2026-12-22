@@ -79,7 +79,7 @@ function eineFahrzeugklasse(state: GameState): void {
   }
   if (refund <= 0) return;
   state.money += refund;
-  recordLedger(state, 'verkauf', refund);
+  recordLedger(state, 'maschinen', refund);
   state.mail.unshift({
     id: state.nextMailId++, day: state.day, read: false,
     text: `Es gibt nur noch eine Größe je Fahrzeug, und Lieferwagen ersetzen die Laster. Für deine großen Maschinen und Laster bekommst du die Preisdifferenz zurück: +${formatEuro(refund)}.`,
@@ -142,6 +142,12 @@ export class World {
       if (data.version < 9) eineFahrzeugklasse(sp.state);
       sp.state.tankstellen ??= []; // Spielstände von vor den Tankstellen
       sp.state.tankwahl ??= null;
+      // Früher ließen sich Maschinen verkaufen: Der Erlös mindert jetzt die Ausgaben für Maschinen
+      for (const jahr of Object.values(sp.state.ledger) as Record<string, number>[]) {
+        if (jahr.verkauf === undefined) continue;
+        jahr.maschinen = (jahr.maschinen ?? 0) + jahr.verkauf;
+        delete jahr.verkauf;
+      }
       sp.state.speed = w.speed;
       // Die Karte kann sich geändert haben: Wer am Hof steht, steht am Hof der aktuellen Karte.
       const hof = hofOf(map, sp.state.hofId);
@@ -192,10 +198,9 @@ export class World {
     return p ? this.addChat(id, p.name, text, now) : null;
   }
 
-  /** Nachricht von jemandem, der (noch) nicht mitspielt: Er nennt sich selbst und ist als Gast gekennzeichnet. */
-  sayGuest(id: string, name: unknown, text: unknown, now: number): ChatLine | null {
-    const clean = oneLine(name, 20);
-    return clean ? this.addChat(id, clean, text, now, true) : null;
+  /** Nachricht von jemandem, der (noch) nicht mitspielt: ohne Namen, als Gast gekennzeichnet. */
+  sayGuest(id: string, text: unknown, now: number): ChatLine | null {
+    return this.addChat(id, '', text, now, true);
   }
 
   private addChat(from: string, name: string, text: unknown, now: number, gast?: true): ChatLine | null {

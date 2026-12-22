@@ -153,7 +153,7 @@ wss.on('connection', (ws) => {
         if (!sock.greeted) return;
         const line = sock.playerId
           ? world.say(sock.playerId, msg.text, Date.now())
-          : world.sayGuest(sock.guestId, msg.name, msg.text, Date.now());
+          : world.sayGuest(sock.guestId, msg.text, Date.now());
         if (line) for (const s of socks) if (s.greeted) send(s, { t: 'chat', line });
         break;
       }

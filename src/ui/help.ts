@@ -1,29 +1,38 @@
 import {
-  BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, DISPO_LIMIT, ENERGIE, FUEL_PRICE_PER_L, TANKSTELLE,
-  GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, RENT_PER_HA_YEAR, SELL_FACTOR,
+  BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, FUEL_PRICE_PER_L, TANKSTELLE,
+  GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS, OBSTHOF, PFERDEHOF, RENT_PER_HA_YEAR,
+  type ActionId, type MachineTypeId,
 } from '../config/balance';
+import { harvestAction } from '../core/fields';
 import { formatEuro, formatEuroL } from '../core/format';
+import { spriteImage } from '../render/sprites';
 import { el, svgNode } from './dom';
-import { betriebInfo } from './labels';
+import { ACTION_LABEL, betriebInfo, machinePreview } from './labels';
 
 const section = (title: string, ...items: (string | Node)[]): HTMLElement =>
   el('section', { class: 'help-section' }, el('h3', {}, title), ...items);
 const p = (text: string): HTMLElement => el('p', {}, text);
 const list = (...items: string[]): HTMLElement => el('ul', {}, ...items.map((t) => el('li', {}, t)));
-const table = (head: string[], rows: string[][]): HTMLElement =>
+const table = (head: string[], rows: (string | Node)[][]): HTMLElement =>
   el('table', { class: 'prices' },
     el('tr', {}, ...head.map((h) => el('th', {}, h))),
     ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', {}, c)))));
 
 const ct = (euro: number): string => `${(euro * 100).toFixed(0)} ct`;
 
-/** Schaubild der Warenketten mit Preisen; alle Werte aus der Konfiguration. */
+/** Schaubild der Warenketten mit Preisen und den Maschinen für jeden Schritt; alle Werte aus der Konfiguration. */
 function chainDiagram(): SVGSVGElement {
-  const svg = svgNode('svg', { viewBox: '0 0 1240 590', class: 'chains', role: 'img', 'aria-label': 'Schaubild der Warenketten mit Preisen' });
+  const svg = svgNode('svg', { viewBox: '0 0 1240 640', class: 'chains', role: 'img', 'aria-label': 'Schaubild der Warenketten mit Preisen und Maschinen' });
   const marker = svgNode('marker', { id: 'chain-arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
   marker.appendChild(svgNode('path', { d: 'M0 0L10 5L0 10Z', fill: '#4a3b28' }));
   const defs = svgNode('defs', {});
   defs.appendChild(marker);
+  const SPRITE_W = 56;
+  for (const id of MACHINE_IDS) {
+    const { url, w, h } = spriteImage(MACHINES[id].sprite);
+    const height = (SPRITE_W * h) / w;
+    defs.appendChild(svgNode('image', { id: `chain-${id}`, href: url, y: -height / 2, width: SPRITE_W, height }));
+  }
   svg.appendChild(defs);
 
   const text = (x: number, y: number, label: string, size: number, fill = '#4a3b28', anchor = 'middle') => {
@@ -41,52 +50,81 @@ function chainDiagram(): SVGSVGElement {
     text(lx, ly, label, 16, '#4a3b28', anchor);
   };
   const priced = (g: keyof typeof GOODS): string => `${GOODS[g].name} ${formatEuro(GOODS[g].pricePerT)}/t`;
+  /** Pfeil nach unten, rechts daneben der Preis und je Arbeitsschritt eine Zeile mit der Maschine. */
+  const steps = (x: number, y1: number, y2: number, good: keyof typeof GOODS, ...machines: [MachineTypeId, string][]) => {
+    arrow(x, y1, x, y2, priced(good), x + 8, y1 + 24);
+    machines.forEach(([id, verb], i) => {
+      const y = y1 + 50 + i * 38;
+      svg.appendChild(svgNode('use', { href: `#chain-${id}`, x: x + 8, y }));
+      text(x + 8 + SPRITE_W + 6, y + 5, verb, 16, '#8a7d68', 'start');
+    });
+  };
 
   box(250, 20, 770, 60, 'Acker');
   box(10, 20, 180, 60, 'Wiese');
-  box(10, 180, 180, 60, 'Pferdehof', formatEuro(BETRIEB_PRICE.pferdehof));
-  box(10, 330, 180, 60, 'Reitschüler');
-  box(250, 180, 170, 60, 'Biogasanlage', formatEuro(BETRIEB_PRICE.biogas));
-  box(470, 180, 150, 60, 'Bäckerei', formatEuro(BETRIEB_PRICE.baeckerei));
-  box(680, 180, 150, 60, 'Brauerei', formatEuro(BETRIEB_PRICE.brauerei));
-  box(870, 180, 150, 60, 'Gemüsehof', formatEuro(BETRIEB_PRICE.gemuesehof));
-  box(470, 330, 360, 60, 'Gaststätte', formatEuro(BETRIEB_PRICE.gaststaette));
-  box(870, 330, 150, 60, 'Kunden');
-  box(250, 330, 170, 60, 'Gasnetz');
-  box(470, 440, 360, 50, 'Gäste');
+  box(10, 230, 180, 60, 'Pferdehof', formatEuro(BETRIEB_PRICE.pferdehof));
+  box(10, 380, 180, 60, 'Reitschüler');
+  box(250, 230, 170, 60, 'Biogasanlage', formatEuro(BETRIEB_PRICE.biogas));
+  box(470, 230, 150, 60, 'Bäckerei', formatEuro(BETRIEB_PRICE.baeckerei));
+  box(680, 230, 150, 60, 'Brauerei', formatEuro(BETRIEB_PRICE.brauerei));
+  box(870, 230, 150, 60, 'Gemüsehof', formatEuro(BETRIEB_PRICE.gemuesehof));
+  box(470, 380, 360, 60, 'Gaststätte', formatEuro(BETRIEB_PRICE.gaststaette));
+  box(870, 380, 150, 60, 'Kunden');
+  box(250, 380, 170, 60, 'Gasnetz');
+  box(470, 490, 360, 50, 'Gäste');
   box(1060, 20, 160, 60, 'Wald');
-  box(1060, 180, 160, 60, 'Holzbetrieb', formatEuro(BETRIEB_PRICE.holzbetrieb));
-  box(1060, 330, 160, 60, 'Kunden');
-  box(10, 520, 180, 60, 'Solar / Wind', `ab ${formatEuro(ENERGIE.pricePerKw.solar)}/kW`);
-  box(330, 520, 150, 60, 'Stromnetz');
-  box(620, 520, 180, 60, 'Obsthof', formatEuro(BETRIEB_PRICE.obsthof));
-  box(1060, 520, 160, 60, 'Kunden');
+  box(1060, 230, 160, 60, 'Holzbetrieb', formatEuro(BETRIEB_PRICE.holzbetrieb));
+  box(1060, 380, 160, 60, 'Kunden');
+  box(10, 570, 180, 60, 'Solar / Wind', `ab ${formatEuro(ENERGIE.pricePerKw.solar)}/kW`);
+  box(330, 570, 150, 60, 'Stromnetz');
+  box(620, 570, 180, 60, 'Obsthof', formatEuro(BETRIEB_PRICE.obsthof));
+  box(1060, 570, 160, 60, 'Kunden');
 
-  arrow(280, 80, 280, 178, priced('mais'), 274, 135, 'end');
-  arrow(545, 80, 545, 178, priced('weizen'), 551, 135);
-  arrow(755, 80, 755, 178, priced('gerste'), 761, 135);
-  arrow(100, 80, 100, 178, priced('heu'), 94, 135, 'end');
-  arrow(100, 240, 100, 328, `Reiten ${formatEuro(PFERDEHOF.pricePerT)}/t Heu`, 106, 290);
-  arrow(545, 240, 545, 328, priced('brot'), 551, 290);
-  arrow(755, 240, 755, 328, priced('bier'), 761, 290);
-  arrow(650, 390, 650, 438, `Bier ${formatEuro(GASTSTAETTE.guestPricePerT.bier!)}/t · Brot ${formatEuro(GASTSTAETTE.guestPricePerT.brot!)}/t`, 656, 419);
+  steps(30, 80, 228, 'heu', ['traktor_maehwerk', 'mähen'], ['lieferwagen', 'liefern']);
+  steps(280, 80, 228, 'mais', ['traktor_saat', 'säen'], ['maehdrescher', 'ernten'], ['lieferwagen', 'liefern']);
+  steps(500, 80, 228, 'weizen', ['traktor_saat', 'säen'], ['maehdrescher', 'ernten'], ['lieferwagen', 'liefern']);
+  steps(710, 80, 228, 'gerste', ['traktor_saat', 'säen'], ['maehdrescher', 'ernten'], ['lieferwagen', 'liefern']);
+  steps(895, 80, 228, 'kartoffel', ['traktor_saat', 'säen'], ['roder', 'roden'], ['lieferwagen', 'liefern']);
+  steps(1080, 80, 228, 'holz', ['harvester', 'abholzen'], ['harvester', 'liefern']);
+  steps(500, 290, 378, 'brot', ['lieferwagen', 'liefern']);
+  steps(710, 290, 378, 'bier', ['lieferwagen', 'liefern']);
+  arrow(30, 290, 30, 378, `Reiten ${formatEuro(PFERDEHOF.pricePerT)}/t Heu`, 38, 340);
+  arrow(650, 440, 650, 488, `Bier ${formatEuro(GASTSTAETTE.guestPricePerT.bier!)}/t · Brot ${formatEuro(GASTSTAETTE.guestPricePerT.brot!)}/t`, 656, 469);
   const perKwh = (euro: number): string => `${euro.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €/kWh`;
-  arrow(190, 550, 328, 550, perKwh(ENERGIE.feedInPricePerKwh), 259, 540, 'middle');
-  arrow(800, 550, 1058, 550, `${Object.values(OBSTHOF.sorten).map((s) => s.name).join(', ')} ab Hof`, 929, 540, 'middle');
-  arrow(945, 80, 945, 178, priced('kartoffel'), 951, 110);
-  arrow(945, 240, 945, 328, `Hofladen ${formatEuro(GEMUESEHOF.pricePerT)}/t`, 939, 265, 'end');
-  arrow(335, 240, 335, 328, perKwh(BIOGAS.gasPricePerKwh), 341, 290);
+  arrow(190, 600, 328, 600, perKwh(ENERGIE.feedInPricePerKwh), 259, 590, 'middle');
+  arrow(800, 600, 1058, 600, `${Object.values(OBSTHOF.sorten).map((s) => s.name).join(', ')} ab Hof`, 929, 590, 'middle');
+  arrow(895, 290, 895, 378, `Hofladen ${formatEuro(GEMUESEHOF.pricePerT)}/t`, 903, 340);
+  arrow(280, 290, 280, 378, perKwh(BIOGAS.gasPricePerKwh), 288, 340);
   const { brennholz, moebel } = HOLZBETRIEB.produkte;
-  arrow(1140, 80, 1140, 178, priced('holz'), 1134, 150, 'end');
-  arrow(1140, 240, 1140, 328, `${brennholz.name} ${formatEuro(brennholz.pricePerT)}/t`, 1134, 278, 'end');
-  text(1134, 300, `${moebel.name} ${formatEuro(moebel.pricePerT)}/t`, 16, '#4a3b28', 'end');
+  arrow(1080, 290, 1080, 378, `${brennholz.name} ${formatEuro(brennholz.pricePerT)}/t`, 1088, 328);
+  text(1088, 350, `${moebel.name} ${formatEuro(moebel.pricePerT)}/t`, 16, '#4a3b28', 'start');
   return svg;
+}
+
+/** Wofür welche Maschine da ist, je Arbeit. */
+function machineTable(): HTMLElement {
+  const crops = (action: ActionId): string => CROP_IDS.filter((c) => harvestAction(c) === action).map((c) => CROPS[c].name).join(', ');
+  const waren: Record<ActionId, string> = {
+    saeen: CROP_IDS.map((c) => CROPS[c].name).join(', '),
+    ernten: crops('ernten'),
+    roden: crops('roden'),
+    maehen: 'Wiesen (Heu)',
+    abholzen: 'Wald; bringt das Holz gleich zum Holzbetrieb',
+    // Holz fährt der Harvester selbst
+    transport: MACHINES.lieferwagen.hauls!.filter((g) => g !== 'holz').map((g) => GOODS[g].name).join(', '),
+  };
+  return table(['', 'Maschine', 'Arbeit', 'Wofür'], MACHINE_IDS.map((id) => {
+    const m = MACHINES[id];
+    return [machinePreview(id), m.name, m.actions.map((a) => ACTION_LABEL[a]).join(', '), m.actions.map((a) => waren[a]).join('; ')];
+  }));
 }
 
 function chainSection(): HTMLElement {
   const goods = GOOD_IDS.map((g) => [GOODS[g].name, BUYERS[GOODS[g].buyer].plural, formatEuro(GOODS[g].pricePerT)]);
   return section('Warenketten und Preise',
     chainDiagram(),
+    p('Neben den Pfeilen steht, welche Maschine für welchen Schritt gebraucht wird:'),
+    machineTable(),
     list(
       'Mais → Biogasanlage → Biogas ins Gasnetz.',
       'Wiese → Heu → Pferdehof → Reitstunden.',
@@ -131,7 +169,7 @@ export function helpContent(): HTMLElement {
       p('Die Pacht läuft unbefristet. Die Jahrespacht wird jedes Jahr am Jahrestag der Pachtung abgebucht. Du kannst sie jederzeit kündigen: Im Auswahlfeld des Feldes oder im Rathaus unter „Meine Pachten“. Sie endet dann am nächsten Jahrestag der Pachtung, bis dahin kannst du das Feld weiter nutzen, und die Kündigung lässt sich zurücknehmen. Danach fällt das Feld an die Gemeinde zurück und was noch wächst, geht verloren. Auch wenn dein Konto für die Jahrespacht zu weit überzogen ist, wird die Pacht beendet.')),
     section('Säen und ernten',
       list(
-        'Im Saatgut-Laden kaufst du Saatgut je Hektar. Jede Frucht hat ihre eigene Aussaatzeit. Der Vorrat steht auf dem Knopf „Saatgut“ in der Bauernhofverwaltung. Der Knopf und das Scheunen-Symbol blinken rot, wenn ein Feld jetzt bestellt werden soll und das Saatgut dafür nicht reicht.',
+        'Im Saatgut-Laden kaufst du Saatgut je Hektar. Saatgut gibt es nur für Früchte, für die du die Erntemaschine hast: Für Kartoffeln brauchst du erst einen Kartoffelroder. Jede Frucht hat ihre eigene Aussaatzeit. Der Vorrat steht auf dem Knopf „Saatgut“ in der Bauernhofverwaltung. Der Knopf und das Scheunen-Symbol blinken rot, wenn ein Feld jetzt bestellt werden soll und das Saatgut dafür nicht reicht.',
         'Säen geht nur auf brachen Äckern und nur in der Aussaatzeit. Danach wächst die Frucht, bis sie erntereif ist. Du bekommst Post. Wie lange eine Frucht bis zur Reife braucht, siehst du als Mouse-Over in der Fruchtauswahl; im Feldpanel läuft die Restzeit mit.',
         'Ernte nicht zu spät: Überreife Frucht bringt weniger Ertrag.',
         'Kartoffeln legt die Sämaschine, ernten kann sie nur der Kartoffelroder. Alle anderen Früchte erntet der Mähdrescher.',
@@ -142,14 +180,14 @@ export function helpContent(): HTMLElement {
         'Im Maschinenhandel kaufst du Traktoren mit Sämaschine, Mähdrescher, Kartoffelroder, Traktoren mit Mähwerk, Forst-Harvester und Lieferwagen. Jedes Fahrzeug gibt es in einer Größe; schneller geht es mit mehreren. Bei jeder Maschine steht, wie viele du schon besitzt. Auf dem Hof stehen schon ein Traktor mit Sämaschine, ein Mähdrescher und ein Lieferwagen.',
         'Es gibt keine Handarbeit: Gesät, geerntet, gerodet, gemäht und abgeholzt wird nur von Maschinen, die du einem Feld dauerhaft zuordnest (Abschnitt „Automatik“). Mais, Heu, Gerste, Weizen und Kartoffeln fährt der Lieferwagen von selbst zu Biogasanlagen, Pferdehöfen, Brauerei, Bäckereien und Gemüsehöfen, so wie es deine Verteilung vorsieht.',
         'Die Maschine fährt über die Straßen zum Feld, arbeitet Spur für Spur und kehrt danach zum Hof zurück. Mit „Abbrechen“ im Auswahlfeld rechts holst du sie zurück.',
-        `Fahren und Arbeiten kosten nichts, nur das Tanken. Verkaufen kannst du eine Maschine nur am Hof, zum halben Preis (${Math.round(SELL_FACTOR * 100)} %).`,
+        'Fahren und Arbeiten kosten nichts, nur das Tanken. Verkaufen kannst du Maschinen nicht.',
       )),
     section('Automatik: Maschinen dauerhaft zuordnen',
       p('Säen und Ernten übernehmen die zugeordneten Maschinen. Wähle ein gepachtetes Feld an. Im Auswahlfeld rechts gibt es den Bereich „Automatik“.'),
       list(
         'Dort ordnest du dem Feld eine Maschine zu, die säen soll, und eine, die erntet (bei Kartoffeln den Kartoffelroder unter „Roden“). In der Liste steht bei jeder Maschine gleich die Auslastung (Balken und Prozent), so siehst du, welche noch Luft hat. Eine Maschine kann mehrere Felder betreuen, sie fährt dann zum nächsten Feld, auf dem etwas zu tun ist.',
         'Die Maschine fährt von selbst los, sobald geerntet, gemäht oder abgeholzt werden kann. Gesät wird, sobald ein Acker brach ist und die Aussaatzeit begonnen hat.',
-        'Bei Äckern wählst du im Auswahlfeld unter „Anbau“, welche Frucht dort jedes Jahr wächst. Gesät wird, sobald das Feld in ihrer Aussaatzeit brach ist. Auf jedem Acker wächst eine Frucht im Jahr; verschiedene Äcker können gleichzeitig verschiedene Früchte tragen.',
+        'Bei Äckern wählst du im Auswahlfeld unter „Anbau“, welche Frucht dort jedes Jahr wächst. Wählbar ist nur, wofür du die Maschinen hast: eine Sämaschine und zum Ernten einen Mähdrescher, für Kartoffeln einen Kartoffelroder. Gesät wird, sobald das Feld in ihrer Aussaatzeit brach ist. Auf jedem Acker wächst eine Frucht im Jahr; verschiedene Äcker können gleichzeitig verschiedene Früchte tragen.',
         'Das Saatgut musst du selbst kaufen. Fehlt es, bekommst du Post und die Aussaat wartet.',
         'Die Feldübersicht listet alle gepachteten Felder mit Zustand und zeigt, welche per Automatik bewirtschaftet werden und von welcher Maschine.',
         'Im Fuhrpark siehst du alle Maschinen mit ihrer Auslastung (Anteil der letzten 30 Tage, in denen sie im Einsatz war: Arbeit, Fahrt oder Tanken, statt am Hof zu stehen) und die Felder, die ihnen zugeordnet sind. Von dort kannst du ein Feld anzeigen oder die Zuordnung lösen. „Details“ (oder ein Klick auf das Bild) springt zur Maschine auf der Karte und öffnet ihr Auswahlfeld.',
@@ -186,7 +224,7 @@ export function helpContent(): HTMLElement {
     section('Energie und Strom',
       list(
         'In der Energieverwaltung (Blitz-Symbol links oben) gibt es „Strom“ (Erzeugung und Erlös) und „Kraftwerke“ (kaufen und ansehen).',
-        'Zum Start gehört dir kein Kraftwerk. Solarfelder und das Windkraftwerk stehen an echten Standorten in der Gemeinde und lassen sich kaufen (Kraftwerk auf der Karte anklicken). Solar liefert im Sommer viel, Wind eher im Winter. Die Anlagen sind für das Spiel verkleinert.',
+        'Zum Start gehört dir kein Kraftwerk. Solarfelder und das Windkraftwerk stehen an echten Standorten in der Gemeinde und lassen sich kaufen (hier, im Rathaus unter „Betriebe“ oder mit einem Klick auf der Karte). Solar liefert im Sommer viel, Wind eher im Winter. Die Anlagen sind für das Spiel verkleinert.',
         `Der erzeugte Strom wird jeden Tag an den Netzbetreiber verkauft: ${ct(ENERGIE.feedInPricePerKwh)} je kWh. Deine Betriebe brauchen keinen Strom.`,
       )),
     section('Tanken',
@@ -194,13 +232,13 @@ export function helpContent(): HTMLElement {
       p(`Tankstellen kannst du kaufen (${formatEuro(TANKSTELLE.price)}, im Rathaus unter „Betriebe“ oder mit einem Klick auf die Tankstelle). An deiner eigenen tankst du für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter. An jedem Liter, den Mitspieler oder Autofahrer aus dem Ort dort tanken, verdienst du ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)}.`)),
     section('Geld',
       p(`Du startest mit etwas Kapital. Das Konto darf bis ${formatEuro(-DISPO_LIMIT)} ins Minus (Dispo). Saatgut lässt sich dann noch kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Ist das Konto zu weit überzogen, wird die Pacht gekündigt.`),
-      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Reitstunden, Hofladen, Obst, Biogas, Brennholz und Möbeln, Strom, Tankstellen und Maschinenverkauf, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
+      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Reitstunden, Hofladen, Obst, Biogas, Brennholz und Möbeln, Strom und Tankstellen, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
     section('Mehrspieler und Auswertung',
       list(
         'Nach der Anmeldung landest du im Warteraum. Dort stehen alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben. Während eine Runde läuft, kann niemand neu dazukommen.',
         'Jeder Spieler hat einen eigenen Hof, eigene Felder und eigene Maschinen. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler; was ein Mitspieler besitzt, kannst du nicht pachten oder kaufen.',
         'Die Maschinen deiner Mitspieler siehst du blass auf der Karte, ihre Felder sind rot. Alles wird laufend abgeglichen.',
-        `Das Sprechblasen-Symbol unten rechts öffnet den Chat mit allen Mitspielern, im Warteraum und im Spiel. Bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann auch schreiben, wer noch nicht mitspielt (als „Gast“ gekennzeichnet). Eine Nachricht hat höchstens ${CHAT.maxLength} Zeichen; die letzten ${CHAT.keep} bleiben bis zum Ende der Runde erhalten.`,
+        `Das Sprechblasen-Symbol unten rechts öffnet den Chat mit allen Mitspielern, im Warteraum und im Spiel. Bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann auch schreiben, wer noch nicht mitspielt (ohne Namen, als „(Gast)“). Eine Nachricht hat höchstens ${CHAT.maxLength} Zeichen; die letzten ${CHAT.keep} bleiben bis zum Ende der Runde erhalten.`,
         'Im Fenster „Auswertung“ vergleichst du alle Spieler nach Vermögen (Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Tankstellen, Lager und Saatgut).',
         'Wer die Verbindung verliert, kann mit demselben Browser zurückkehren. Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe, Kraftwerke und Tankstellen werden wieder frei. Über „Spiel verlassen“ in den Einstellungen gibst du alles sofort frei.',
         'Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ die Runde beenden (mit zweifacher Rückfrage). Alle sehen, wer beendet hat, und die Schlusswertung. Danach beginnt eine neue Runde im Warteraum.',

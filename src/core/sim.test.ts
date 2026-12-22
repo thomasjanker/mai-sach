@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MACHINES } from '../config/balance';
 import { runDailyTick } from './daily';
 import { newFieldState } from './fields';
 import { createNewGame } from './newGame';
@@ -120,7 +119,7 @@ describe('Pacht', () => {
   });
 });
 
-describe('Einkauf/Verkauf', () => {
+describe('Einkauf', () => {
   it('Dispo-Rahmen für Saatgut', () => {
     store.state.money = -19950;
     expect(store.buySeed('gerste', 1)).toEqual({ ok: false, reason: 'Dispo-Rahmen reicht nicht aus' });
@@ -133,14 +132,6 @@ describe('Einkauf/Verkauf', () => {
     store.state.money = 50000;
     expect(store.buyMachine('traktor_maehwerk')).toEqual({ ok: true });
     expect(store.state.machines.at(-1)!.parkSlot).toBe(3); // Slot 2 belegt der Gratis-Lieferwagen
-  });
-  it('Verkauf nur am Hof, zu 50 %', () => {
-    store.assignJob('m1', 'a2', 'gerste');
-    expect(store.sellMachine('m1')).toEqual({ ok: false, reason: 'Maschine ist unterwegs' });
-    const money = store.state.money;
-    expect(store.sellMachine('m2')).toEqual({ ok: true });
-    expect(store.state.money).toBe(money + MACHINES.maehdrescher.price / 2);
-    expect(store.state.machines.find((m) => m.id === 'm2')).toBeUndefined();
   });
 });
 

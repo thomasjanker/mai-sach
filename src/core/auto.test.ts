@@ -104,11 +104,23 @@ describe('Zuordnung', () => {
     expect(store.setAnbau('a1', 'heu' as never).ok).toBe(false); // keine Ackerfrucht
   });
 
-  it('Verkauf entfernt die Zuordnung', () => {
-    store.assignMachine('a1', 'saeen', 'm1');
-    expect(store.fieldsOfMachine('m1').map((f) => f.id)).toEqual(['a1']);
-    expect(store.sellMachine('m1').ok).toBe(true);
-    expect(store.state.fields['a1']!.assigned).toEqual({});
+  it('angebaut wird nur, wofür man die Maschinen hat; auch Saatgut gibt es nur dafür', () => {
+    const fehlt = { ok: false, reason: 'Für Kartoffeln fehlt dir: Kartoffelroder' };
+    expect(store.setAnbau('a2', 'kartoffel')).toEqual(fehlt);
+    store.state.money = 1000;
+    expect(store.buySeed('kartoffel', 1)).toEqual(fehlt);
+    expect(store.state.money).toBe(1000);
+    store.state.seeds.kartoffel = 5;
+    store.state.day = 95; // April: Aussaatzeit
+    expect(store.assignJob('m1', 'a2', 'kartoffel').ok).toBe(false);
+    store.state.money = 1e6;
+    store.buyMachine('roder');
+    expect(store.buySeed('kartoffel', 1)).toEqual({ ok: true });
+    expect(store.setAnbau('a2', 'kartoffel')).toEqual({ ok: true });
+    store.assignMachine('a2', 'saeen', 'm1');
+    expect(machine('m1').job?.crop).toBe('kartoffel');
+    store.state.machines = store.state.machines.filter((m) => m.type !== 'traktor_saat');
+    expect(store.setAnbau('a1', 'gerste')).toEqual({ ok: false, reason: 'Für Gerste fehlt dir: Traktor mit Sämaschine' });
   });
 
   it('Kündigung der Pacht löscht Zuordnung und Fruchtwahl', () => {

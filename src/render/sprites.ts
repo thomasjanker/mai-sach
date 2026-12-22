@@ -3,9 +3,28 @@ import rough from 'roughjs';
 import type { RoughCanvas } from 'roughjs/bin/canvas';
 
 export const SPRITE_LENGTH_M = 28;
-const canvases = new Map<string, HTMLCanvasElement>();
 
-export const getSpriteCanvas = (key: string): HTMLCanvasElement | undefined => canvases.get(key);
+function paintSprite(key: string): HTMLCanvasElement {
+  const p = SPRITES[key]!;
+  const canvas = document.createElement('canvas');
+  canvas.width = p.w;
+  canvas.height = p.h;
+  p.paint(rough.canvas(canvas), p.w, p.h, canvas.getContext('2d')!);
+  return canvas;
+}
+
+const urls = new Map<string, string>();
+
+/**
+ * Bild einer Maschine für die Oberfläche, auch ohne laufendes Spiel (Anleitung auf der Startseite).
+ * Gemerkt wird die Bilddatei, nicht die Zeichenfläche: Safari auf dem iPad verwirft bei knappem Speicher den Inhalt von Zeichenflächen.
+ */
+export function spriteImage(key: string): { url: string; w: number; h: number } {
+  let url = urls.get(key);
+  if (!url) urls.set(key, (url = paintSprite(key).toDataURL()));
+  const { w, h } = SPRITES[key]!;
+  return { url, w, h };
+}
 
 const INK = '#2b2b2b';
 const GLASS = '#a9dcf2';
@@ -322,11 +341,7 @@ export const BADGE_TEXTURE_PX = 64;
 export function createSprites(scene: Phaser.Scene): void {
   createSelectionRing(scene);
   for (const [key, p] of Object.entries(SPRITES)) {
-    const canvas = document.createElement('canvas');
-    canvas.width = p.w;
-    canvas.height = p.h;
-    p.paint(rough.canvas(canvas), p.w, p.h, canvas.getContext('2d')!);
-    canvases.set(key, canvas);
+    const canvas = paintSprite(key);
     scene.textures.addCanvas(key, canvas);
     if (p.badge) scene.textures.addCanvas(badgeKey(key), makeBadge(canvas, p.badge));
   }

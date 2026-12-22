@@ -171,7 +171,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   const mailBtn = iconButton('post', 'Postfach', () => openWindow('post'));
   mailBtn.appendChild(badge);
   root.append(el('div', { id: 'iconbar' },
-    menuButtons.hof, menuButtons.verwaltung, menuButtons.energie,
+    menuButtons.verwaltung, menuButtons.hof, menuButtons.energie,
     iconButton('statistik', 'Statistik', () => openWindow('statistik')),
     iconButton('auswertung', 'Auswertung', () => openWindow('auswertung')),
     mailBtn), menu);

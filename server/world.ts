@@ -1,4 +1,4 @@
-import { GOODS, MP, START_DAY } from '../src/config/balance';
+import { CHAT, GOODS, MP, START_DAY } from '../src/config/balance';
 import { betriebAccepts, processDelivery } from '../src/core/betriebe';
 import { formatEuro } from '../src/core/format';
 import type { MapData } from '../src/core/mapTypes';
@@ -8,12 +8,12 @@ import { Simulation } from '../src/core/sim';
 import { GameStore } from '../src/core/store';
 import type { GameState, Result } from '../src/core/types';
 import type { Rival, WorldLink } from '../src/core/world';
-import { ACTION_OPS, type ActionOp, type LobbyMsg, type LobbyPlayer, type RankingRow } from '../src/net/protocol';
+import { ACTION_OPS, type ActionOp, type ChatLine, type LobbyMsg, type LobbyPlayer, type RankingRow } from '../src/net/protocol';
 
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
-export interface SavedWorld { version: 7; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[] }
+export interface SavedWorld { version: 7; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[]; chat?: ChatLine[] }
 
 export interface Player {
   id: string;
@@ -44,6 +44,8 @@ export class World {
   private readonly startSpeed: number;
   readonly maxPlayers: number;
   private players: Player[] = [];
+  /** Chat der laufenden Runde (Warteraum und Spiel), älteste zuerst. */
+  chat: ChatLine[] = [];
 
   constructor(readonly map: MapData, opts: Pick<WorldOptions, 'speed' | 'maxPlayers'>) {
     this.startSpeed = opts.speed ?? MP.speed;
@@ -60,6 +62,7 @@ export class World {
     w.dayFrac = data.dayFrac;
     w.nextPlayerId = data.nextPlayerId;
     w.speed = opts.speed ?? data.speed;
+    w.chat = data.chat ?? [];
     for (const sp of data.players) {
       sp.state.speed = w.speed;
       w.players.push({ ...w.makePlayer(sp.id, sp.token, sp.name, sp.state, false, opts.now), ready: sp.ready });
@@ -81,6 +84,7 @@ export class World {
       speed: this.speed,
       nextPlayerId: this.nextPlayerId,
       players: this.players.map((p) => ({ id: p.id, token: p.token, name: p.name, lastSeen: p.lastSeen, ready: p.ready, state: p.state })),
+      chat: this.chat,
     };
   }
 
@@ -99,6 +103,18 @@ export class World {
       resume: me ? lobbyPlayer(me) : null,
       expired: token !== null && !me,
     };
+  }
+
+  /** Chat-Nachricht eines Spielers aufnehmen: nur Text, eine Zeile; null, wenn nichts übrig bleibt. */
+  say(id: string, text: unknown, now: number): ChatLine | null {
+    const p = this.byId(id);
+    if (!p || typeof text !== 'string') return null;
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, CHAT.maxLength);
+    if (!clean) return null;
+    const line = { zeit: Math.max(now, (this.chat.at(-1)?.zeit ?? 0) + 1), from: id, name: p.name, text: clean };
+    this.chat.push(line);
+    if (this.chat.length > CHAT.keep) this.chat.shift();
+    return line;
   }
 
   join(rawName: string, hofId: string, now: number): JoinResult {
@@ -167,6 +183,7 @@ export class World {
     this.day = START_DAY;
     this.dayFrac = 0;
     this.speed = this.startSpeed;
+    this.chat = [];
   }
 
   /** Die laufende Runde für alle beenden; liefert, wer es war, und die Schlusswertung. */

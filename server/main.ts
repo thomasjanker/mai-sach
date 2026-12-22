@@ -110,6 +110,7 @@ wss.on('connection', (ws) => {
           }
           sock.playerId = p.id;
           world.setConnected(p.id, true, Date.now());
+          send(sock, { t: 'chatlog', you: p.id, lines: world.chat });
         }
         broadcastLobby();
         break;
@@ -122,6 +123,7 @@ wss.on('connection', (ws) => {
           sock.token = r.player.token;
           console.log(`Beitritt: ${r.player.name} (${r.player.state.hofId})`);
           send(sock, { t: 'joined', token: r.player.token, playerId: r.player.id });
+          send(sock, { t: 'chatlog', you: r.player.id, lines: world.chat });
           broadcastLobby();
         } else {
           send(sock, { t: 'error', reason: r.reason });
@@ -144,6 +146,12 @@ wss.on('connection', (ws) => {
       case 'speed': {
         if (!sock.playerId) return;
         if (world.setSpeed(sock.playerId, Number(msg.speed))) broadcastLobby();
+        break;
+      }
+      case 'chat': {
+        if (!sock.playerId) return;
+        const line = world.say(sock.playerId, msg.text, Date.now());
+        if (line) for (const s of socks) if (s.playerId) send(s, { t: 'chat', line });
         break;
       }
       case 'endAll': {

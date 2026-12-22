@@ -1,5 +1,5 @@
 import {
-  BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CROPS, DISPO_LIMIT, ENERGIE,
+  BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, DISPO_LIMIT, ENERGIE,
   GASTSTAETTE, GOODS, GOOD_IDS, HOLZBETRIEB, RENT_PER_HA_YEAR, SELL_FACTOR,
 } from '../config/balance';
 import { formatEuro } from '../core/format';
@@ -108,7 +108,7 @@ export function helpContent(): HTMLElement {
         'Karte verschieben: mit gedrückter linker Maustaste ziehen oder mit den Pfeiltasten bzw. W, A, S, D.',
         'Zoomen: Mausrad, die Tasten + und − oder die Knöpfe an der kleinen Karte.',
         'Das Karten-Symbol unten links klappt die kleine Karte auf und zu. Sie zeigt die ganze Gemeinde: Ein Klick darauf springt dorthin, „Hof“ zentriert deinen Hof.',
-        'Links oben liegen die Symbole für Bauernhofverwaltung (Scheune), Verwaltung (Säulenhaus), Energieverwaltung (Blitz), Statistik, Auswertung und Postfach. Ein Klick auf Scheune, Säulenhaus oder Blitz klappt das Menü auf, ein zweiter wieder zu.',
+        'Links oben liegen die Symbole für Verwaltung (Säulenhaus), Bauernhofverwaltung (Scheune), Energieverwaltung (Blitz), Statistik, Auswertung und Postfach. Ein Klick auf Säulenhaus, Scheune oder Blitz klappt das Menü auf, ein zweiter wieder zu.',
         'Die Zeit läuft für alle gleich schnell und lässt sich nicht anhalten. Wie schnell (4×, 6× oder 8×), stellt ihr im Warteraum ein. Ist kein Spieler verbunden, steht die Welt still.',
         'Esc schließt Fenster, Menüs und die Auswahl.',
       )),
@@ -125,7 +125,7 @@ export function helpContent(): HTMLElement {
       )),
     section('Maschinen',
       list(
-        'Im Maschinenhandel kaufst du Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk und Forst-Harvester, jeweils in klein und groß. Auf dem Hof stehen schon ein kleiner Traktor, ein kleiner Mähdrescher und ein Traktor mit Anhänger.',
+        'Im Maschinenhandel kaufst du Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk und Forst-Harvester, jeweils in klein und groß; bei jeder Maschine steht, wie viele du schon besitzt. Auf dem Hof stehen schon ein kleiner Traktor, ein kleiner Mähdrescher und ein Traktor mit Anhänger.',
         'Es gibt keine Handarbeit: Gesät, geerntet, gemäht und abgeholzt wird nur von Maschinen, die du einem Feld dauerhaft zuordnest (Abschnitt „Automatik“). Mais, Gras, Gerste und Weizen fährt der Traktor mit Anhänger von selbst zu Biogasanlagen, Brauerei und Bäckereien, so wie es deine Verteilung vorsieht.',
         'Die Maschine fährt über die Straßen zum Feld, arbeitet Spur für Spur und kehrt danach zum Hof zurück. Mit „Abbrechen“ im Auswahlfeld rechts holst du sie zurück.',
         `Fahren und Arbeiten kosten nichts, nur das Tanken. Verkaufen kannst du eine Maschine nur am Hof, zum halben Preis (${Math.round(SELL_FACTOR * 100)} %).`,
@@ -182,6 +182,7 @@ export function helpContent(): HTMLElement {
         'Nach der Anmeldung landest du im Warteraum. Dort stehen alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben. Während eine Runde läuft, kann niemand neu dazukommen.',
         'Jeder Spieler hat einen eigenen Hof, eigene Felder und eigene Maschinen. Jedes Feld, jeder Betrieb und jedes Kraftwerk gehört immer nur einem Spieler; was ein Mitspieler besitzt, kannst du nicht pachten oder kaufen.',
         'Die Maschinen deiner Mitspieler siehst du blass auf der Karte, ihre Felder sind rot. Alles wird laufend abgeglichen.',
+        `Das Sprechblasen-Symbol unten rechts öffnet den Chat mit allen Mitspielern, im Warteraum und im Spiel. Bei neuen Nachrichten blinkt es. Eine Nachricht hat höchstens ${CHAT.maxLength} Zeichen; die letzten ${CHAT.keep} bleiben bis zum Ende der Runde erhalten.`,
         'Im Fenster „Auswertung“ vergleichst du alle Spieler nach Vermögen (Geld plus Wert von Maschinen, Kraftwerken, Betrieben, Lager und Saatgut).',
         'Wer die Verbindung verliert, kann mit demselben Browser zurückkehren. Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe und Kraftwerke werden wieder frei. Über „Spiel verlassen“ in den Einstellungen gibst du alles sofort frei.',
         'Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ die Runde beenden (mit zweifacher Rückfrage). Alle sehen, wer beendet hat, und die Schlusswertung. Danach beginnt eine neue Runde im Warteraum.',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BETRIEB_PRICE, MP, START_DAY } from '../src/config/balance';
+import { BETRIEB_PRICE, CHAT, MP, START_DAY } from '../src/config/balance';
 import { ledgerTotals } from '../src/core/ledger';
 import { blockierteWaren, nextTarget } from '../src/core/verteilung';
 import type { MapData } from '../src/core/mapTypes';
@@ -464,5 +464,30 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const { w, b } = gerste(50);
     w.act(b.id, 1, 'setVerteilung', ['gerste', {}]);
     expect(blockierteWaren(b.store)).toEqual([]);
+  });
+});
+
+describe('Chat', () => {
+  it('eine Zeile Text mit Absender, gekürzt; Leeres und Unbekannte werden abgelehnt', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    expect(w.say(a.id, '  Servus\n\n  beinand  ', 1000)).toEqual({ zeit: 1000, from: a.id, name: 'Anna', text: 'Servus beinand' });
+    expect(w.say(a.id, 'x'.repeat(CHAT.maxLength + 5), 1000)).toMatchObject({ zeit: 1001, text: 'x'.repeat(CHAT.maxLength) });
+    expect(w.say(a.id, ' \n ', 2000)).toBeNull();
+    expect(w.say(a.id, 42, 2000)).toBeNull();
+    expect(w.say('p99', 'hallo', 2000)).toBeNull();
+    expect(w.chat).toHaveLength(2);
+  });
+
+  it('behält die letzten Nachrichten über das Speichern, bis die Runde endet', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    for (let i = 0; i <= CHAT.keep; i++) w.say(a.id, `n${i}`, i);
+    const w2 = World.load(mapWithHoefe(), JSON.parse(JSON.stringify(w.serialize())), { now: 0 });
+    expect(w2.chat).toHaveLength(CHAT.keep);
+    expect([w2.chat[0]!.text, w2.chat.at(-1)!.text]).toEqual(['n1', `n${CHAT.keep}`]);
+    start(w2);
+    w2.endAll(a.id);
+    expect(w2.chat).toEqual([]);
   });
 });

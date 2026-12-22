@@ -10,6 +10,7 @@ import { Connection, attachRemote, leave, watchConnection } from './net/client';
 import type { LobbyMsg, ServerMsg } from './net/protocol';
 import { loadPrefs, savePrefs } from './net/prefs';
 import { WorldScene } from './scenes/WorldScene';
+import { createChat } from './ui/chat';
 import { showStartScreen } from './ui/startScreen';
 import { createUI } from './ui/ui';
 import { showWaitingRoom } from './ui/waitingRoom';
@@ -17,7 +18,7 @@ import { showWaitingRoom } from './ui/waitingRoom';
 type StateMsg = Extract<ServerMsg, { t: 'state' }>;
 
 async function main(): Promise<void> {
-  const ui = document.getElementById('ui')!;
+  const ui = document.getElementById('app')!; // Bildschirme und Spieloberfläche; der Chat liegt daneben und bleibt
   ui.innerHTML = '<div class="loading">Karte von Maisach wird geladen …</div>';
   await document.fonts.load('22px "Patrick Hand"');
   const res = await fetch(import.meta.env.BASE_URL + 'map/maisach.json');
@@ -40,6 +41,7 @@ async function main(): Promise<void> {
     ui.append(box);
     return;
   }
+  createChat(conn, document.getElementById('ui')!, prefs); // vor dem „hello“, damit der bisherige Chat ankommt
 
   // Lobby und Spielstand können vor dem Start eintreffen: sofort mitschreiben
   let lobby: LobbyMsg | null = null;

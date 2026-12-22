@@ -90,6 +90,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
   const { store } = ctx;
   const msg = el('div', { class: 'err' });
   const buys: { btn: HTMLButtonElement; price: number }[] = [];
+  const owned = new Map<MachineTypeId, HTMLElement>();
   const tbody = el('tbody');
   for (const id of MACHINE_IDS) {
     if (id === 'laster' && !ownsVerarbeiter(store.state, store.map)) continue; // gibt es erst mit eigener Bäckerei oder Brauerei
@@ -103,18 +104,25 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
     }
     const btn = button(`Kaufen (${formatEuro(spec.price)})`, () => feedback(ctx, msg, store.buyMachine(id as MachineTypeId)));
     buys.push({ btn, price: spec.price });
+    const count = el('div');
+    owned.set(id, count);
     tbody.appendChild(el('tr', {},
       el('td', {}, preview),
-      el('td', {}, el('div', {}, spec.name), el('div', { class: 'muted' }, `${spec.actions.map((a) => ACTION_LABEL[a]).join(', ')} · ${spec.haPerDay} ha/Tag · Tank ${spec.tank} l${spec.loadT ? ` · Ladung ${spec.loadT} t` : ''}`)),
+      el('td', {}, el('div', {}, spec.name), el('div', { class: 'muted' }, `${spec.actions.map((a) => ACTION_LABEL[a]).join(', ')} · ${spec.haPerDay} ha/Tag · Tank ${spec.tank} l${spec.loadT ? ` · Ladung ${spec.loadT} t` : ''}`), count),
       el('td', {}, btn)));
   }
   const refresh = () => {
     for (const b of buys) b.btn.disabled = store.state.money < b.price;
+    for (const [type, count] of owned) {
+      const n = store.state.machines.filter((m) => m.type === type).length;
+      count.textContent = `Im Besitz: ${n}`;
+      count.className = n ? 'good' : 'muted';
+    }
   };
   refresh();
   const body = el('div', {}, el('table', {}, tbody), msg,
     el('p', { class: 'muted' }, 'Maschinen verlangen Guthaben ≥ Preis. Verkauf zum halben Preis.'));
-  return { title: 'Maschinenhandel', body, dispose: subs(store, [['money', refresh]]) };
+  return { title: 'Maschinenhandel', body, dispose: subs(store, [['money', refresh], ['machines', refresh]]) };
 }
 
 // ---------------- Rathaus ----------------

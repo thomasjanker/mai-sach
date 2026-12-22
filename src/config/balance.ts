@@ -152,3 +152,6 @@ export const ENERGIE = {
 
 /** Mehrspieler: Geschwindigkeit (im Warteraum wählbar, `speed` ist der Vorgabewert), Spielerzahl, Zeit bis zum Ausscheiden, Takt von Simulation und Zustandsübertragung. */
 export const MP = { maxPlayers: 10, idleMinutes: 30, speed: 4, speeds: [4, 6, 8], snapshotMs: 250, tickMs: 100 } as const;
+
+/** Chat: höchste Länge einer Nachricht; so viele Nachrichten behält der Server für die laufende Runde. */
+export const CHAT = { maxLength: 300, keep: 100 };

@@ -128,15 +128,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; tou
     radial-gradient(ellipse at 50% 40%, rgba(255, 250, 230, 0.9), rgba(239, 230, 207, 0) 70%),
     repeating-linear-gradient(100deg, #cfdc9a 0 38px, #d9e3a8 38px 76px, #e6dcae 76px 112px, #c7d690 112px 150px);
 }
-#start .card { width: 460px; max-width: 94vw; margin: auto 24px; padding: 26px 30px 24px; text-align: center; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
+#start .card { position: relative; width: 460px; max-width: 94vw; margin: auto 24px; padding: 26px 30px 24px; text-align: center; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
 #start .crest-big { display: block; height: 128px; width: auto; margin: 0 auto 8px; filter: drop-shadow(2px 3px 0 rgba(74, 59, 40, 0.25)); }
 #start h1 { margin: 0; font-size: 56px; line-height: 1; }
 #start .sub { margin: 6px 0 22px; color: #8a7d68; }
 #start .menu { display: flex; flex-direction: column; gap: 12px; }
 #start .author { margin-top: 18px; font-size: 15px; color: #8a7d68; }
 #start .author a { color: #4a3b28; }
-#start .about { margin-top: 16px; padding-top: 6px; border-top: 2px dashed #b9a98a; text-align: left; font-size: 14px; line-height: 1.3; color: #6a5d48; overflow-wrap: anywhere; }
-#start .about h3 { margin: 8px 0 2px; font-size: 18px; color: #4a3b28; }
+#start .card .infobtn { position: absolute; top: 12px; right: 12px; }
+#start .infobox { width: 520px; max-width: 94vw; padding: 0; color: inherit; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
+#start .infobox::backdrop { background: rgba(74, 59, 40, 0.45); }
+#start .about { padding: 16px 22px 20px; font-size: 15px; line-height: 1.3; color: #6a5d48; overflow-wrap: anywhere; }
+#start .about .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #4a3b28; border-bottom: 2px dashed #b9a98a; padding-bottom: 6px; }
+#start .about h2 { margin: 0; font-size: 28px; }
+#start .about h3 { margin: 10px 0 2px; font-size: 19px; color: #4a3b28; }
 #start .about ul { margin: 0 0 6px; padding-left: 18px; }
 #start .about a { color: #4a3b28; }
 #start .menu button { font-size: 24px; padding: 8px 14px; }
@@ -265,7 +270,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; tou
 /* Auf der Startseite steht der Chat offen neben der Karte, auf schmalen Bildschirmen darunter. */
 #start .startrow { margin: auto; display: flex; justify-content: center; align-items: flex-start; gap: 16px; padding: 0 12px; max-width: 100%; }
 #start .startrow .card { margin: 0; max-width: 100%; }
-#start .startcard { min-width: 0; }
+#start .startcard { min-width: 0; max-width: 100%; }
 #start .startchat { flex: none; width: 320px; }
 #chatbox.dock { position: static; width: 100%; height: 460px; max-width: none; max-height: calc(100vh - 48px); }
 #chatbox.dock .head button { display: none; }

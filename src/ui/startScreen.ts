@@ -5,6 +5,7 @@ import type { Chat } from './chat';
 import { QUELLEN, TECHNIK } from './credits';
 import { button, el, svgNode } from './dom';
 import { helpContent } from './help';
+import { icon } from './icons';
 
 export type StartChoice = { kind: 'weiter' } | { kind: 'neu'; name: string; hofId: string };
 
@@ -45,6 +46,14 @@ export function showStartScreen(
     const slot = el('div', { class: 'startchat' });
     screen.appendChild(el('div', { class: 'startrow' }, holder, slot));
     const dockChat = () => chat.dock(slot, !lobby().resume);
+    // Technik und Quellen als Fenster über der Startseite; es hängt neben der Karte und übersteht deren Neuzeichnen
+    const info = el('dialog', { class: 'panel infobox', 'aria-label': 'Technik und Quellen', onclick: (e: Event) => { if (e.target === info) info.close(); } },
+      el('div', { class: 'about' },
+        el('div', { class: 'head' }, el('h2', {}, 'Technik und Quellen'), button('✕', () => info.close(), { title: 'Schließen' })),
+        el('h3', {}, 'Technik'), el('ul', {}, ...TECHNIK.map((t) => el('li', {}, t))),
+        el('h3', {}, 'Quellen'), el('ul', {}, ...QUELLEN.map((t) => el('li', {}, t))),
+        el('div', {}, 'Quellcode (GPL-3.0): ', link('https://github.com/thomasjanker/mai-sach', 'github.com/thomasjanker/mai-sach'))));
+    screen.appendChild(info);
     const done = (c: StartChoice) => {
       off();
       chat.undock();
@@ -78,6 +87,7 @@ export function showStartScreen(
       menu.appendChild(button('Anleitung', showHelp));
       const others = l.players.map((p) => `${p.name} (${hofName(p.hofId)})`);
       holder.replaceChildren(el('div', { class: 'panel card' },
+        button(icon('info'), () => info.showModal(), { title: 'Technik und Quellen', class: 'iconbtn infobtn' }),
         el('img', { class: 'crest-big', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }),
         el('h1', {}, 'Maisacher Leben'),
         el('div', { class: 'sub' }, 'Wirtschaft in Maisach'),
@@ -88,11 +98,7 @@ export function showStartScreen(
         el('div', { class: 'author' },
           el('div', {}, 'Von Fabian Janker'),
           el('div', {}, 'Entwickelt mit ', link('https://claude.com/', 'Claude'), ' und ', link('https://omp.sh/', 'oh my pi')),
-          el('div', {}, 'Sponsor: ', link('https://janker-solutions.de/', 'Janker Solutions'))),
-        el('div', { class: 'about' },
-          el('h3', {}, 'Technik'), el('ul', {}, ...TECHNIK.map((t) => el('li', {}, t))),
-          el('h3', {}, 'Quellen'), el('ul', {}, ...QUELLEN.map((t) => el('li', {}, t))),
-          el('div', {}, 'Quellcode (GPL-3.0): ', link('https://github.com/thomasjanker/mai-sach', 'github.com/thomasjanker/mai-sach')))));
+          el('div', {}, 'Sponsor: ', link('https://janker-solutions.de/', 'Janker Solutions')))));
       const field = holder.querySelector<HTMLInputElement>('.namefield');
       if (slot.contains(document.activeElement)) return; // beim Chatten nicht in das Namensfeld springen
       field?.focus();

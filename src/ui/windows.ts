@@ -132,12 +132,15 @@ export function townHallWindow(ctx: Ctx): WindowContent {
   const { store, api } = ctx;
   let tab: 'verfuegbar' | 'meine' | 'betriebe' = 'verfuegbar';
   let filter: FieldKind | 'alle' = 'alle';
+  let betriebFilter: BuyerKind | 'tankstelle' | 'alle' = 'alle';
   let page = 0;
   const hof = store.hof;
-  // Preis aufsteigend, bei gleichem Preis das nähere Feld zuerst
+  const distance = (f: { cx: number; cy: number }) => Math.hypot(f.cx - hof.x, f.cy - hof.y);
+  const km = (m: number) => `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+  // vom eigenen Hof aus: das nächste Feld zuerst, bei gleicher Entfernung das günstigere
   const sorted = store.map.fields
-    .map((f) => ({ f, d: Math.hypot(f.cx - hof.x, f.cy - hof.y), rent: rentPerYear(f) }))
-    .sort((a, b) => a.rent - b.rent || a.d - b.d);
+    .map((f) => ({ f, d: distance(f), rent: rentPerYear(f) }))
+    .sort((a, b) => a.d - b.d || a.rent - b.rent);
   const msg = el('div', { class: 'err' });
   const content = el('div');
   const body = el('div', {}, content, msg);
@@ -159,7 +162,12 @@ export function townHallWindow(ctx: Ctx): WindowContent {
 
   const betriebeTab = () => {
     shownBetriebe = betriebSig();
+    const sel = el('select', { onchange: (e: Event) => { betriebFilter = (e.target as HTMLSelectElement).value as typeof betriebFilter; render(); } },
+      el('option', { value: 'alle' }, 'Alle'), ...BUYER_KINDS.map((k) => el('option', { value: k }, BUYERS[k].plural)), el('option', { value: 'tankstelle' }, 'Tankstellen'));
+    sel.value = betriebFilter;
+    content.appendChild(el('div', { class: 'filters' }, 'Art:', sel));
     for (const kind of BUYER_KINDS) {
+      if (betriebFilter !== 'alle' && betriebFilter !== kind) continue;
       const price = BETRIEB_PRICE[kind];
       const poor = store.state.money < price;
       const locked = kaufSperre(store.state, store.map, kind);
@@ -182,6 +190,7 @@ export function townHallWindow(ctx: Ctx): WindowContent {
       if (locked) content.appendChild(el('p', { class: 'muted' }, `${locked}.`));
       content.appendChild(el('table', {}, tb));
     }
+    if (betriebFilter !== 'alle' && betriebFilter !== 'tankstelle') return;
     const price = TANKSTELLE.price;
     const poor = store.state.money < price;
     const tb = el('tbody');
@@ -224,7 +233,7 @@ export function townHallWindow(ctx: Ctx): WindowContent {
         tb.appendChild(el('tr', {},
           el('td', {}, el('div', {}, f.name), el('div', { class: 'muted' }, `${KIND_LABEL[f.kind]}${f.street ? ' · ' + f.street : ''}`)),
           el('td', { class: 'num' }, `${formatHa(f.areaHa)} ha`),
-          el('td', { class: 'num' }, `${(d / 1000).toFixed(1).replace('.', ',')} km`),
+          el('td', { class: 'num' }, km(d)),
           el('td', { class: 'num' }, `${formatEuro(rentPerYear(f))}/Jahr`),
           el('td', {}, el('div', { class: 'btnrow' },
             button('Zeigen', () => show(f.id)),
@@ -242,13 +251,17 @@ export function townHallWindow(ctx: Ctx): WindowContent {
         button('›', () => { page++; render(); }, { disabled: page >= pages - 1 })));
     } else {
       const tb = el('tbody');
-      const owned = Object.entries(store.state.fields).filter(([, fs]) => fs.owned);
-      for (const [id, fs] of owned) {
-        const def = store.fieldById.get(id);
-        if (!def) continue;
+      const owned = Object.entries(store.state.fields)
+        .flatMap(([id, fs]) => {
+          const def = fs.owned ? store.fieldById.get(id) : undefined;
+          return def ? [{ id, fs, def, d: distance(def) }] : [];
+        })
+        .sort((a, b) => a.d - b.d);
+      for (const { id, fs, def, d } of owned) {
         tb.appendChild(el('tr', {},
           el('td', {}, el('div', {}, def.name), fs.endsAt !== null ? el('div', { class: 'neg small' }, `gekündigt zum ${formatDate(fs.endsAt)}`) : null),
           el('td', { class: 'num' }, `${formatHa(def.areaHa)} ha`),
+          el('td', { class: 'num' }, km(d)),
           el('td', {}, stageLabel(def, fieldStage(def, fs, day), fs)),
           el('td', { class: 'num' }, `${formatEuro(rentPerYear(def))}/Jahr`),
           el('td', {}, el('div', { class: 'btnrow' },

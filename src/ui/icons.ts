@@ -1,6 +1,6 @@
 import { svgNode } from './dom';
 
-/** Gezeichnete Symbole (24×24, nur Linien) für die eingeklappten Menüs und den Chat. */
+/** Gezeichnete Symbole (24×24, nur Linien) für die eingeklappten Menüs, den Chat und die Startseite. */
 const PATHS = {
   hof: 'M3 21V10l9-6 9 6v11H3z M9 21v-7h6v7 M9 14l6 7 M15 14l-6 7',
   verwaltung: 'M3 9l9-6 9 6H3z M5 9v9 M10 9v9 M14 9v9 M19 9v9 M3 18h18v3H3v-3z',
@@ -9,6 +9,7 @@ const PATHS = {
   auswertung: 'M7 3h10v6a5 5 0 0 1-10 0V3z M7 5H4c0 3 1 5 3.500 5.500 M17 5h3c0 3-1 5-3.500 5.500 M12 14v4 M9 18h6v3H9v-3z',
   post: 'M3 6h18v13H3V6z M3 7l9 7 9-7',
   chat: 'M3 4h18v12H11l-5 5v-5H3V4z M7 8h10 M7 12h6',
+  info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v6 M12 7.500v0.500',
   karte: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z M9 4v14 M15 6v14',
 };
 export type IconName = keyof typeof PATHS;

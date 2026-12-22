@@ -36,12 +36,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #topbar .date { min-width: 190px; text-align: center; font-size: 20px; }
 #topbar .money { font-size: 22px; font-weight: bold; min-width: 130px; text-align: right; }
 
-#leftbar { position: absolute; top: 60px; left: 8px; width: 150px; padding: 10px; display: flex; flex-direction: column; gap: 6px; border-radius: 15px 40px 15px 40px / 40px 15px 40px 15px; }
-#leftbar button { width: 100%; padding: 5px 10px; font-size: 20px; text-align: left; }
+#iconbar { position: absolute; top: 60px; left: 8px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+#ui button.iconbtn { width: 48px; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.icon { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#iconbar .badge { position: absolute; top: -6px; right: -8px; margin: 0; }
+#menu { position: absolute; top: 60px; left: 66px; width: 176px; padding: 10px; display: flex; flex-direction: column; gap: 6px; border-radius: 15px 40px 15px 40px / 40px 15px 40px 15px; }
+#menu h3 { margin: 0; font-size: 17px; text-align: center; }
+#menu button { width: 100%; padding: 5px 10px; font-size: 20px; text-align: left; }
+#menu[hidden], #nav[hidden] { display: none; }
 .badge { display: inline-block; min-width: 22px; padding: 0 6px; margin-left: 6px; background: #b8322a; color: #fff; border-radius: 12px; text-align: center; font-size: 15px; }
 .badge:empty { display: none; }
 
-#nav { position: absolute; left: 8px; bottom: 8px; width: 264px; padding: 12px; border-radius: 15px 40px 15px 40px / 40px 15px 40px 15px; }
+#ui #navtoggle { position: absolute; left: 8px; bottom: 8px; pointer-events: auto; }
+#nav { position: absolute; left: 66px; bottom: 8px; width: 264px; padding: 12px; border-radius: 15px 40px 15px 40px / 40px 15px 40px 15px; }
 #nav .mini { position: relative; width: 240px; border: 2px solid #4a3b28; cursor: crosshair; line-height: 0; background: #efe6cf; }
 #nav canvas { width: 240px; display: block; }
 #nav .view { position: absolute; border: 2px solid #d02020; pointer-events: none; }
@@ -167,10 +174,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 #selpanel .plan select { flex: 1; max-width: 190px; padding: 1px 4px; }
 
 /* Saatgut-Vorrat in der Menüleiste */
-#leftbar .stock { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; margin-top: 2px; font-size: 13px; color: #6a5d48; }
-#leftbar .stock .cell { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-#leftbar .stock i { display: inline-block; width: 9px; height: 9px; border: 1.5px solid #4a3b28; border-radius: 3px; flex: none; }
-#leftbar .stock .cell.short { color: #b8322a; font-weight: bold; }
+#menu .stock { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; margin-top: 2px; font-size: 13px; color: #6a5d48; }
+#menu .stock .cell { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+#menu .stock i { display: inline-block; width: 9px; height: 9px; border: 1.5px solid #4a3b28; border-radius: 3px; flex: none; }
+#menu .stock .cell.short { color: #b8322a; font-weight: bold; }
 #ui button.blink { animation: seedblink 0.9s ease-in-out infinite; border-color: #b8322a; }
 @keyframes seedblink { 0%, 100% { background: #f7f0dc; } 50% { background: #f3a79b; } }
 
@@ -223,15 +230,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; }
 .tabs.small button { padding: 0 8px; font-size: 15px; }
 
 /* Lager */
-#leftbar .stock.one { grid-template-columns: 1fr; }
+#menu .stock.one { grid-template-columns: 1fr; }
 .good { color: #2d6a1f; }
 #selpanel .targets { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 #selpanel .targets .setting { padding: 0; font-size: 16px; }
 
 /* Energie */
-#leftbar .modes { display: flex; flex-direction: column; gap: 4px; }
-#leftbar button.modetab { font-size: 14px; padding: 4px 2px; text-align: center; background: #efe6cf; border-style: dashed; }
-#leftbar button.modetab.active { background: #e0cf9c; border-style: solid; font-weight: bold; }
 #selpanel label.share { display: grid; grid-template-columns: 1fr 52px; gap: 0 8px; align-items: center; }
 #selpanel label.share .name { grid-column: 1 / 3; font-size: 16px; }
 #selpanel label.share input[type=range] { width: 100%; }

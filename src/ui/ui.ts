@@ -14,6 +14,7 @@ import type { GameStore } from '../core/store';
 import type { FieldKind } from '../core/mapTypes';
 import type { GameApi } from '../game';
 import { button, el, setClickHook } from './dom';
+import { icon, type IconName } from './icons';
 import { ACTION_LABEL, KIND_LABEL, betriebInfo, cargoText, fuelText, growTitle, machineLabel, machineStatus, stageLabel } from './labels';
 import { checkPlan, occupancy, planIndex, planYears } from '../core/plan';
 import { utilization } from '../core/usage';
@@ -80,7 +81,19 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   refreshRival();
   refreshBar();
 
-  // ---------- Linke Leiste ----------
+  // ---------- Linke Leiste: Symbole, die Menüs klappen beim Klick auf ----------
+  /** Knopf, der nur ein Symbol zeigt; der Name steht im Mouse-Over. */
+  const iconButton = (name: IconName, label: string, onClick: () => void): HTMLButtonElement => {
+    const b = button(icon(name), onClick, { class: 'iconbtn', title: label });
+    b.setAttribute('aria-label', label);
+    return b;
+  };
+  type MenuId = 'hof' | 'energie';
+  let openMenu: MenuId | null = null;
+  const menuButtons: Record<MenuId, HTMLButtonElement> = {
+    hof: iconButton('hof', 'Bauernhofverwaltung', () => showMenu(openMenu === 'hof' ? null : 'hof')),
+    energie: iconButton('energie', 'Energieverwaltung', () => showMenu(openMenu === 'energie' ? null : 'energie')),
+  };
   const badge = el('span', { class: 'badge' });
   const stockCells = new Map<CropId, HTMLElement>();
   const stockGrid = el('span', { class: 'stock' }, ...CROP_IDS.map((id) => {
@@ -113,6 +126,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     }
     const names = (ids: string[]) => ids.map((f) => store.fieldById.get(f)?.name ?? f).join(', ');
     seedBtn.classList.toggle('blink', short.length > 0);
+    menuButtons.hof.classList.toggle('blink', short.length > 0); // auch bei zugeklapptem Menü sichtbar
     seedBtn.title = short.length
       ? short.map((s) => `Saatgut fehlt: ${CROPS[s.crop].name} für ${names(s.fieldIds)} (${formatHa(s.need)} ha nötig, ${formatHa(s.have)} ha vorhanden)`).join('\n')
       : CROP_IDS.map((id) => `${CROPS[id].name}: ${formatHa(store.state.seeds[id])} ha`).join('\n');
@@ -130,32 +144,40 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   };
   store.on('energy', refreshPower);
   refreshPower();
-  const leftbar = el('div', { id: 'leftbar', class: 'panel' });
-  let mode: 'hof' | 'energie' = 'hof';
-  const mailBtn = button(el('span', {}, 'Postfach', badge), () => openWindow('post'));
-  const renderLeftbar = () => {
-    const tab = (id: typeof mode, label: string) => button(label, () => { mode = id; renderLeftbar(); }, { class: `modetab${mode === id ? ' active' : ''}` });
-    leftbar.replaceChildren(
-      el('div', { class: 'modes' }, tab('hof', 'Bauernhofverwaltung'), tab('energie', 'Energie')),
-      ...(mode === 'hof'
-        ? [
-          seedBtn,
-          storageBtn,
-          button('Maschinen', () => openWindow('maschinen')),
-          button('Felder', () => openWindow('felder')),
-          button('Fuhrpark', () => openWindow('fuhrpark')),
-          button('Rathaus', () => openWindow('rathaus')),
-        ]
-        : [
-          powerBtn,
-          button('Kraftwerke', () => openWindow('kraftwerke')),
-        ]),
-      button('Statistik', () => openWindow('statistik')),
-      button('Auswertung', () => openWindow('auswertung')),
-      mailBtn);
+  const menu = el('div', { id: 'menu', class: 'panel' });
+  menu.hidden = true;
+  const menus: Record<MenuId, { title: string; items: HTMLElement[] }> = {
+    hof: {
+      title: 'Bauernhofverwaltung',
+      items: [
+        seedBtn,
+        storageBtn,
+        button('Maschinen', () => openWindow('maschinen')),
+        button('Felder', () => openWindow('felder')),
+        button('Fuhrpark', () => openWindow('fuhrpark')),
+        button('Rathaus', () => openWindow('rathaus')),
+      ],
+    },
+    energie: { title: 'Energieverwaltung', items: [powerBtn, button('Kraftwerke', () => openWindow('kraftwerke'))] },
   };
-  renderLeftbar();
-  root.appendChild(leftbar);
+  /** Ein Menü aufklappen (das andere schließt sich) oder mit null beide zuklappen. */
+  function showMenu(id: MenuId | null): void {
+    openMenu = id;
+    menu.hidden = !id;
+    for (const [key, b] of Object.entries(menuButtons)) {
+      b.classList.toggle('active', key === id);
+      b.setAttribute('aria-expanded', String(key === id));
+    }
+    if (id) menu.replaceChildren(el('h3', {}, menus[id].title), ...menus[id].items);
+  }
+  showMenu(null);
+  const mailBtn = iconButton('post', 'Postfach', () => openWindow('post'));
+  mailBtn.appendChild(badge);
+  root.append(el('div', { id: 'iconbar' },
+    menuButtons.hof, menuButtons.energie,
+    iconButton('statistik', 'Statistik', () => openWindow('statistik')),
+    iconButton('auswertung', 'Auswertung', () => openWindow('auswertung')),
+    mailBtn), menu);
   const refreshBadge = () => {
     const n = store.unreadCount();
     badge.textContent = n > 0 ? String(n) : '';
@@ -184,11 +206,22 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   miniWrap.addEventListener('pointermove', (ev) => {
     if (miniWrap.hasPointerCapture(ev.pointerId)) miniMove(ev);
   });
-  root.appendChild(el('div', { id: 'nav', class: 'panel' }, miniWrap,
+  const nav = el('div', { id: 'nav', class: 'panel' }, miniWrap,
     el('div', { class: 'buttons' },
       button('+', () => api.zoomBy(1.4)), button('−', () => api.zoomBy(1 / 1.4)),
-      button('Hof', () => api.centerOn(store.hof.x, store.hof.y, 1.5)))));
+      button('Hof', () => api.centerOn(store.hof.x, store.hof.y, 1.5))));
+  const navButton = iconButton('karte', 'Karte', () => showNav(nav.hidden));
+  navButton.id = 'navtoggle';
+  function showNav(open: boolean): void {
+    nav.hidden = !open;
+    navButton.classList.toggle('active', open);
+    navButton.setAttribute('aria-expanded', String(open));
+  }
+  showNav(false);
+  root.append(nav, navButton);
   const tickView = () => {
+    requestAnimationFrame(tickView);
+    if (nav.hidden) return;
     const v = api.getView();
     const w = b.maxX - b.minX, h = b.maxY - b.minY;
     const x0 = Math.max(0, (v.minX - b.minX) / w), y0 = Math.max(0, (v.minY - b.minY) / h);
@@ -197,7 +230,6 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       left: `${x0 * mini.width}px`, top: `${y0 * mini.height}px`,
       width: `${Math.max(4, (x1 - x0) * mini.width - 4)}px`, height: `${Math.max(4, (y1 - y0) * mini.height - 4)}px`,
     });
-    requestAnimationFrame(tickView);
   };
   requestAnimationFrame(tickView);
 
@@ -719,7 +751,9 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     if (e.key !== 'Escape') return;
     if (closePopup()) return;
     if (closeWindow()) return;
-    if (store.selection) store.select(null);
+    if (store.selection) { store.select(null); return; }
+    showMenu(null);
+    showNav(false);
   });
 }
 

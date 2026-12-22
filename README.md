@@ -9,7 +9,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 
 ![Fuhrpark mit Auslastung jeder Maschine](docs/screenshot-fuhrpark.jpg)
 
-![Energie-Ansicht: Solarfeld mit Stromverteilung und Fenster Strom](docs/screenshot-energie.jpg)
+![Energieverwaltung: Solarfeld mit Stromverteilung und Fenster Strom](docs/screenshot-energie.jpg)
 
 ![Mehrspieler: Fenster Auswertung mit dem Vergleich aller Spieler, am unteren Rand rot das Feld eines Mitspielers](docs/screenshot-mehrspieler.jpg)
 
@@ -17,7 +17,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 
 - **Hof wählen:** Beim Beitritt gibst du deinen Namen ein und suchst dir einen freien von 18 Höfen aus, je Dorf und Weiler einer, mit Liste und Übersichtskarte (vergebene Höfe sind gesperrt). Jeder Hof hat zwei Startäcker in der Nähe.
 - **Warteraum:** Danach listet ein Startbildschirm live alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben; während einer laufenden Runde kann niemand neu dazukommen.
-- **Felder pachten:** Im Rathaus (Knopf im Menü oder Symbol auf der Karte in Maisach) findest du rund 450 große Felder der Gemeinde: Acker (ocker), Wiese (hellgrün) und Wald (dunkelgrün). Ein Feld endet an Straßen, Gewässern und Bahn oder dort, wo eine andere Art beginnt; benachbarte Flurstücke gleicher Art sind zusammengefasst, nur Feldwege trennen nicht. Die Pacht läuft unbefristet, die Jahrespacht wird jährlich abgebucht. Gekündigt wird zum Ende des Pachtjahres.
+- **Felder pachten:** Im Rathaus (Knopf in der Bauernhofverwaltung oder Symbol auf der Karte in Maisach) findest du rund 450 große Felder der Gemeinde: Acker (ocker), Wiese (hellgrün) und Wald (dunkelgrün). Ein Feld endet an Straßen, Gewässern und Bahn oder dort, wo eine andere Art beginnt; benachbarte Flurstücke gleicher Art sind zusammengefasst, nur Feldwege trennen nicht. Die Pacht läuft unbefristet, die Jahrespacht wird jährlich abgebucht. Gekündigt wird zum Ende des Pachtjahres.
 - **Säen und ernten:** Saatgut kaufen, zur Aussaatzeit säen, bis zur Erntereife warten und rechtzeitig ernten. Überreife Frucht bringt weniger Ertrag. Wiesen werden gemäht, Wald wird abgeholzt.
 - **Maschinen:** Kleine und große Traktoren mit Sämaschine, Mähdrescher, Traktoren mit Mähwerk, Forst-Harvester und der Traktor mit Anhänger. Sie fahren über das echte Straßennetz zum Feld und arbeiten es Spur für Spur ab. Fahren und Arbeiten kosten nichts, Geld geht nur beim Tanken weg.
 - **Automatik:** Ordne einem Feld dauerhaft Maschinen zu. Sie fahren von selbst los, sobald gesät, geerntet, gemäht oder abgeholzt werden kann. Für Äcker legst du in einem Kuchendiagramm nach Monaten fest, was gesät wird (Fruchtwechsel). Ein geplanter Monat belegt das Feld gleich bis zur Ernte. Optional gilt der Plan über drei Jahre (Fruchtfolge), jedes Jahr mit eigenem Anbau, reihum wiederholt.
@@ -31,10 +31,11 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
   | Gerste → Brauerei → Gaststätte | 1 t Gerste → 3 t Bier (200 kWh) | Gaststätte 450 €/t, Gäste der eigenen 900 €/t (bis 0,4 t je Tag) |
 
   Brot und Bier holt der Kühllaster von selbst im eigenen Betrieb ab und bringt sie zu den Gaststätten.
-- **Energie:** Links oben schaltest du das Menü zwischen „Bauernhofverwaltung“ und „Energie“ um. Eigene Bäckereien und die eigene Brauerei brauchen Strom. Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, sehr teuer ist der Wind; zum Start gehört dir keines. Am Kraftwerk stellst du ein, wer wie viel Strom bekommt, auch Betriebe von Mitspielern (20 ct je kWh); der Rest geht ins Stromlager (erweiterbar, mit Verlust). Fehlender Strom kommt zu 30 ct je kWh aus dem Netz, Überschuss wird für 8 ct eingespeist.
+- **Menüs:** Links oben liegen Symbole für Bauernhofverwaltung, Energieverwaltung, Statistik, Auswertung und Postfach, unten links eines für die kleine Karte. Bauernhof-, Energie- und Kartenmenü klappen erst beim Klick auf.
+- **Energie:** Eigene Bäckereien und die eigene Brauerei brauchen Strom. Solarfelder und ein Windkraftwerk stehen an echten Standorten der Gemeinde (OpenStreetMap) und sind kaufbar, sehr teuer ist der Wind; zum Start gehört dir keines. Am Kraftwerk stellst du ein, wer wie viel Strom bekommt, auch Betriebe von Mitspielern (20 ct je kWh); der Rest geht ins Stromlager (erweiterbar, mit Verlust). Fehlender Strom kommt zu 30 ct je kWh aus dem Netz, Überschuss wird für 8 ct eingespeist.
 - **Düngen:** Dünger aus dem Lager bringt den Ertrag eines wachsenden Ackers um 25 % nach oben. Der zugeordnete Traktor mit Anhänger düngt von selbst.
 - **Übersichten:** Die Feldübersicht zeigt alle gepachteten Felder mit Zustand und ob sie per Automatik laufen. Der Fuhrpark listet alle Maschinen mit Status, Tankstand, Ladung und zugeordneten Feldern; „Details“ springt zur Maschine auf der Karte. Das Lager zeigt Ernten und Dünger am Hof und die Vorräte in deinen Betrieben.
-- **Saatgut:** Der Vorrat steht im Menü. Der Knopf „Saatgut“ blinkt, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
+- **Saatgut:** Der Vorrat steht in der Bauernhofverwaltung. Der Knopf „Saatgut“ und das Scheunen-Symbol blinken, wenn laut Anbauplan ein Feld bestellt werden soll und das Saatgut nicht reicht.
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zur nächsten der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter.
 - **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen verkaufst du zum halben Preis. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Strom) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Strom) je Spieljahr.
 - **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird nur mit einem Namen; der Browser merkt sich den Spieler. Jedes Feld, jeder Betrieb und jedes Kraftwerk gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus Verkaufswert von Maschinen, Kraftwerken und Betrieben sowie Wert der Lager und des Saatguts), die Kopfzeile nennt den besten Konkurrenten.
@@ -47,13 +48,14 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 | Aktion | Bedienung |
 | --- | --- |
 | Karte verschieben | Ziehen mit linker Maustaste, Pfeiltasten oder W A S D |
-| Zoomen | Mausrad, `+` / `−` oder die Knöpfe unten links |
+| Zoomen | Mausrad, `+` / `−` oder die Knöpfe an der kleinen Karte |
+| Kleine Karte | Karten-Symbol unten links |
 | Maschine einem Feld zuordnen | Maschine anklicken, dann ein eigenes Feld anklicken, „Dauerhaft zuordnen“ |
 | Betrieb ansehen oder kaufen | Biogasanlage, Brauerei, Bäckerei oder Gaststätte auf der Karte anklicken |
-| Strom verteilen, Kraftwerk kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken (Menü „Energie“) |
+| Strom verteilen, Kraftwerk kaufen | Solarfeld oder Windkraftwerk auf der Karte anklicken |
 | Automatik, Anbauplan, Kündigung | Eigenes Feld anklicken, rechts im Auswahlfeld |
 | Lieferziele des Anhängers | Traktor anklicken, rechts die Anlagen abhaken (mehrere: abwechselnd) |
-| Spieler vergleichen | Knopf „Auswertung“ links im Menü |
+| Spieler vergleichen | Pokal-Symbol („Auswertung“) links |
 | Fenster, Auswahl schließen | Esc |
 
 ## Entwicklung

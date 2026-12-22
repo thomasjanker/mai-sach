@@ -35,7 +35,7 @@ export const GOODS: Record<GoodId, { name: string; short: string; buyer: BuyerKi
   gras: { name: 'Gras', short: 'Gr', buyer: 'biogas', pricePerT: 150, color: '#8fc45a' },
   gerste: { name: 'Gerste', short: 'G', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
   weizen: { name: 'Weizen', short: 'W', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
-  bier: { name: 'Bier', short: 'Bi', buyer: 'gaststaette', pricePerT: 450, color: '#e8a317' },
+  bier: { name: 'Bier', short: 'Bi', buyer: 'gaststaette', pricePerT: 300, color: '#e8a317' },
   brot: { name: 'Brot', short: 'Br', buyer: 'gaststaette', pricePerT: 400, color: '#b5763a' },
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
@@ -57,7 +57,7 @@ export const BUYER_KINDS = Object.keys(BUYERS) as BuyerKind[];
 /** Kaufbare Betriebe: Kaufpreis und Verarbeitung. */
 export type VerarbeiterKind = 'baeckerei' | 'brauerei';
 /** Biogasanlage: Mais und Gras werden zu Biogas (kWh je t), das ins Gasnetz eingespeist und vom Netzbetreiber bezahlt wird. */
-export const BIOGAS = { price: 60000, kwhPerT: { mais: 1000, gras: 600 } as Partial<Record<GoodId, number>>, gasPricePerKwh: 0.3 };
+export const BIOGAS = { price: 40000, kwhPerT: { mais: 1000, gras: 600 } as Partial<Record<GoodId, number>>, gasPricePerKwh: 0.3 };
 export const VERARBEITUNG: Record<VerarbeiterKind, { price: number; input: GoodId; product: GoodId; productPerT: number }> = {
   baeckerei: { price: 80000, input: 'weizen', product: 'brot', productPerT: 1.3 },
   brauerei: { price: 250000, input: 'gerste', product: 'bier', productPerT: 3 },
@@ -66,8 +66,8 @@ export const VERARBEITUNG: Record<VerarbeiterKind, { price: number; input: GoodI
 export const GASTSTAETTE = {
   price: 40000,
   capT: 10,
-  perDay: { bier: 0.4, brot: 0.3 } as Partial<Record<GoodId, number>>,
-  guestPricePerT: { bier: 900, brot: 800 } as Partial<Record<GoodId, number>>,
+  perDay: { bier: 0.1, brot: 0.08 } as Partial<Record<GoodId, number>>,
+  guestPricePerT: { bier: 600, brot: 800 } as Partial<Record<GoodId, number>>,
 };
 export const BETRIEB_PRICE: Record<BuyerKind, number> = {
   biogas: BIOGAS.price,
@@ -90,7 +90,7 @@ export type MachineTypeId =
   | 'harvester_klein'
   | 'harvester'
   | 'traktor_anhaenger'
-  | 'kuehllaster';
+  | 'laster';
 export const MACHINES: Record<
   MachineTypeId,
   { name: string; price: number; actions: ActionId[]; haPerDay: number; roadSpeed: number; sprite: string; tank: number; fuelPerKm: number; loadT?: number; hauls?: GoodId[] }
@@ -104,7 +104,7 @@ export const MACHINES: Record<
   harvester_klein: { name: 'Kleiner Forst-Harvester', price: 110000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester_klein', tank: 140, fuelPerKm: 3 },
   harvester: { name: 'Großer Forst-Harvester', price: 210000, actions: ['abholzen'], haPerDay: 0.4, roadSpeed: 35, sprite: 'harvester', tank: 240, fuelPerKm: 5.5 },
   traktor_anhaenger: { name: 'Traktor mit Anhänger', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 50, sprite: 'traktor_anhaenger', tank: 100, fuelPerKm: 2.2, loadT: 12, hauls: ['mais', 'gras', 'gerste', 'weizen'] },
-  kuehllaster: { name: 'Kühllaster', price: 90000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 70, sprite: 'kuehllaster', tank: 150, fuelPerKm: 2.8, loadT: 10, hauls: ['bier', 'brot'] },
+  laster: { name: 'Laster', price: 90000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 70, sprite: 'laster', tank: 150, fuelPerKm: 2.8, loadT: 10, hauls: ['bier', 'brot'] },
 };
 /** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */
 export const FUEL_WORK_FACTOR = 2;
@@ -127,7 +127,7 @@ export const ENERGIE = {
   /** Preis, den der Netzbetreiber zahlt. */
   feedInPricePerKwh: 0.3,
   /** Kaufpreise: € je kW Spielleistung. */
-  pricePerKw: { solar: 1500, wind: 12500 } as Record<EnergieKind, number>,
+  pricePerKw: { solar: 1500, wind: 3000 } as Record<EnergieKind, number>,
   /** Ertrag je kWp und Monat (Maisach, PVGIS-Referenz), Januar bis Dezember. */
   solarKwhPerKwpMonth: [48, 69, 105, 126, 130, 137, 140, 131, 112, 85, 52, 45],
   /** Auslastung der Windanlage je Monat. */

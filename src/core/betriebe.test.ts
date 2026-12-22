@@ -26,12 +26,12 @@ function runUntil(cond: () => boolean, maxSteps = 40000) {
   expect(cond()).toBe(true);
 }
 
-/** Eigene Bäckerei samt Kühllaster, der nur gast1 beliefert. */
+/** Eigene Bäckerei samt Laster, der nur gast1 beliefert. */
 const bakeryWithTruck = () => {
   own('back1');
   store.state.money = 1e6;
-  expect(store.buyMachine('kuehllaster')).toEqual({ ok: true });
-  const truck = store.state.machines.find((m) => m.type === 'kuehllaster')!;
+  expect(store.buyMachine('laster')).toEqual({ ok: true });
+  const truck = store.state.machines.find((m) => m.type === 'laster')!;
   store.setDeliverTargets(truck.id, ['gast1']);
   store.state.betriebe['back1']!.stock.brot = 13;
   return truck;
@@ -50,7 +50,7 @@ describe('eigene Betriebe', () => {
     expect(store.state.betriebe['back1']!.stock.brot).toBeCloseTo(13, 6);
   });
 
-  it('der Kühllaster bringt das Brot zur Gaststätte, dort zahlt die Gemeinde', () => {
+  it('der Laster bringt das Brot zur Gaststätte, dort zahlt die Gemeinde', () => {
     const truck = bakeryWithTruck();
     const money = store.state.money;
     expect(store.startTransport(truck.id)).toEqual({ ok: true });
@@ -77,9 +77,9 @@ describe('eigene Betriebe', () => {
     store.state.betriebe['gast1']!.stock.bier = 1;
     const money = store.state.money;
     runDailyTick(store, store.state.day);
-    expect(store.state.money - money).toBeCloseTo(0.4 * 900, 6);
-    expect(store.state.betriebe['gast1']!.stock.bier).toBeCloseTo(0.6, 6);
-    expect(ledgerTotals(store.state).gaeste).toBeCloseTo(0.4 * 900, 6);
+    expect(store.state.money - money).toBeCloseTo(0.1 * 600, 6);
+    expect(store.state.betriebe['gast1']!.stock.bier).toBeCloseTo(0.9, 6);
+    expect(ledgerTotals(store.state).gaeste).toBeCloseTo(0.1 * 600, 6);
   });
 
   it('eine volle Gaststätte wird nicht mehr beliefert', () => {

@@ -48,9 +48,9 @@ function chainDiagram(): SVGSVGElement {
   box(470, 180, 150, 60, 'Bäckerei', formatEuro(BETRIEB_PRICE.baeckerei));
   box(680, 180, 150, 60, 'Brauerei', formatEuro(BETRIEB_PRICE.brauerei));
   box(890, 180, 130, 60, 'Solar / Wind', `ab ${formatEuro(ENERGIE.pricePerKw.solar)}/kW`);
-  box(470, 330, 360, 50, `Gaststätte (${formatEuro(BETRIEB_PRICE.gaststaette)})`);
-  box(890, 330, 130, 50, 'Stromnetz');
-  box(250, 330, 170, 50, 'Gasnetz');
+  box(470, 330, 360, 60, 'Gaststätte', formatEuro(BETRIEB_PRICE.gaststaette));
+  box(890, 330, 130, 60, 'Stromnetz');
+  box(250, 330, 170, 60, 'Gasnetz');
   box(470, 440, 360, 50, 'Gäste');
 
   arrow(280, 80, 280, 178, priced('mais'), 274, 135, 'end');
@@ -59,7 +59,7 @@ function chainDiagram(): SVGSVGElement {
   arrow(120, 210, 248, 210, priced('gras'), 185, 200, 'middle');
   arrow(545, 240, 545, 328, priced('brot'), 551, 290);
   arrow(755, 240, 755, 328, priced('bier'), 761, 290);
-  arrow(650, 380, 650, 438, `Bier ${formatEuro(GASTSTAETTE.guestPricePerT.bier!)}/t · Brot ${formatEuro(GASTSTAETTE.guestPricePerT.brot!)}/t`, 656, 415);
+  arrow(650, 390, 650, 438, `Bier ${formatEuro(GASTSTAETTE.guestPricePerT.bier!)}/t · Brot ${formatEuro(GASTSTAETTE.guestPricePerT.brot!)}/t`, 656, 419);
   const perKwh = (euro: number): string => `${euro.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €/kWh`;
   arrow(955, 240, 955, 328, perKwh(ENERGIE.feedInPricePerKwh), 949, 290, 'end');
   arrow(335, 240, 335, 328, perKwh(BIOGAS.gasPricePerKwh), 341, 290);
@@ -147,9 +147,9 @@ export function helpContent(): HTMLElement {
       list(
         'Biogasanlagen, Bäckereien, die Brauerei und Gaststätten kannst du kaufen: im Rathaus unter „Betriebe“ oder mit einem Klick auf den Betrieb in der Karte. Jeder Betrieb gehört nur einem Spieler.',
         `In deiner Biogasanlage wird aus Mais und Gras Biogas, das sofort ins Gasnetz eingespeist und bezahlt wird (${ct(BIOGAS.gasPricePerKwh)} je kWh). In deiner Bäckerei wird aus Weizen Brot, in deiner Brauerei aus Gerste Bier; dabei bringt die Ware selbst kein Geld, erst das verkaufte Produkt.`,
-        'Brot und Bier fährt der Kühllaster: Er holt sie von selbst in deinem Betrieb ab und bringt sie zu den Gaststätten, die du in seinem Auswahlfeld ankreuzt. Zur Brauerei gehört ein Kühllaster, weitere (oder der erste für die Bäckerei) gibt es beim Maschinenhändler.',
+        'Brot und Bier fährt der Laster: Er holt sie von selbst in deinem Betrieb ab und bringt sie zu den Gaststätten, die du in seinem Auswahlfeld ankreuzt. Zur Brauerei gehört ein Laster, weitere (oder der erste für die Bäckerei) gibt es beim Maschinenhändler.',
         `In deiner eigenen Gaststätte kaufen die Gäste jeden Tag aus dem Vorrat und bringen mehr als eine Gaststätte, die dir nicht gehört. Je Ware passen ${GASTSTAETTE.capT} t ins Lager, ein volles Lager nimmt nichts mehr an.`,
-        'Im Auswahlfeld deines Betriebs schaltest du „Lieferungen von Mitspielern annehmen“ ein oder aus. Lieferungen von Mitspielern bezahlst du zum festen Preis von deinem Konto und verarbeitest die Ware selbst.',
+        'Im Auswahlfeld deines Betriebs schaltest du „Lieferungen von Mitspielern annehmen“ ein oder aus. Lieferungen von Mitspielern bezahlst du zum festen Preis von deinem Konto und verarbeitest die Ware selbst. Reicht dein Guthaben nicht, nimmt der Betrieb sie nicht an.',
       )),
     section('Energie und Strom',
       list(

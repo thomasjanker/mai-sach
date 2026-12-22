@@ -238,13 +238,13 @@ const trailerTractor: Painter = (rc, w, h, ctx) => {
   ctx.restore();
 };
 
-/** Kühllaster: hinten der weiße Kühlkoffer mit blauem Streifen, vorn das Fahrerhaus. */
-const coolTruck: Painter = (rc, w, h, ctx) => {
+/** Laster: hinten der weiße Koffer mit blauem Streifen, vorn das Fahrerhaus. */
+const truck: Painter = (rc, w, h, ctx) => {
   const cy = h / 2;
   halo(ctx, 2, 3, w - 4, h - 6);
   for (const [x, o, seed] of [[0.1, 'top', 70], [0.1, 'bottom', 71], [0.32, 'top', 72], [0.32, 'bottom', 73], [0.72, 'top', 74], [0.72, 'bottom', 75]] as const)
     tire(rc, ctx, w * x, o === 'top' ? 1 : h - 1 - h * 0.18, w * 0.2, h * 0.18, '#d8d8d8', o, seed);
-  box(rc, w * 0.02, cy - h * 0.36, w * 0.62, h * 0.72, '#eef5f9', 76); // Kühlkoffer
+  box(rc, w * 0.02, cy - h * 0.36, w * 0.62, h * 0.72, '#eef5f9', 76); // Koffer
   ctx.save();
   ctx.fillStyle = '#2b8fd9';
   ctx.fillRect(w * 0.04, cy - 4, w * 0.58, 8); // Streifen
@@ -318,7 +318,7 @@ const SPRITES: Record<string, SpriteSpec> = {
     paint: harvester({ body: '#4c9a4a', crane: '#ffd60a', rim: '#ffd60a' }),
   },
   traktor_anhaenger: { w: 150, h: 56, beacon: [150 * 0.48 + 78 * 0.27, 28], badge: '#bcd6f0', scale: 1.35, paint: trailerTractor },
-  kuehllaster: { w: 150, h: 56, beacon: [150 * 0.82, 28], badge: '#cfe6f2', scale: 1.35, paint: coolTruck },
+  laster: { w: 150, h: 56, beacon: [150 * 0.82, 28], badge: '#cfe6f2', scale: 1.35, paint: truck },
   harvester: { w: 112, h: 64, beacon: [112 * 0.58, 32], badge: '#d7bf93', paint: harvester({ body: '#f2b81c', crane: '#ee6a1f', rim: '#d93a2b' }) },
   hof_flagge: {
     w: 48, h: 64,

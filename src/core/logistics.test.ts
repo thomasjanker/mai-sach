@@ -170,12 +170,12 @@ describe('eigene Brauerei', () => {
   const price = BETRIEB_PRICE.brauerei;
   const rich = () => { store.state.money = price + 1000; };
   const own = () => { rich(); expect(store.buyBetrieb('brau')).toEqual({ ok: true }); };
-  const truck = () => store.state.machines.find((m) => m.type === 'kuehllaster')!;
+  const truck = () => store.state.machines.find((m) => m.type === 'laster')!;
   const beer = () => store.state.betriebe['brau']!.stock.bier ?? 0;
 
-  it('kostet Geld, bringt einen Kühllaster mit und lässt sich nur einmal kaufen', () => {
+  it('kostet Geld, bringt einen Laster mit und lässt sich nur einmal kaufen', () => {
     expect(store.buyBetrieb('brau')).toEqual({ ok: false, reason: 'Nicht genug Geld' });
-    expect(store.buyMachine('kuehllaster').ok).toBe(false); // ohne Verarbeiter kein Kühllaster
+    expect(store.buyMachine('laster').ok).toBe(false); // ohne Verarbeiter kein Laster
     own();
     expect(store.state.betriebe['brau']).toEqual({ stock: {}, open: true });
     expect(store.state.money).toBe(1000);
@@ -186,7 +186,7 @@ describe('eigene Brauerei', () => {
 
   it('macht aus gelieferter Gerste Bier statt Geld', () => {
     own();
-    store.state.machines = store.state.machines.filter((m) => m.type !== 'kuehllaster'); // sonst holt er das Bier gleich ab
+    store.state.machines = store.state.machines.filter((m) => m.type !== 'laster'); // sonst holt er das Bier gleich ab
     const money = store.state.money;
     store.state.storage.gerste = 6;
     runDailyTick(store, store.state.day); // die Automatik schickt den Traktor mit Anhänger los
@@ -197,11 +197,11 @@ describe('eigene Brauerei', () => {
     expect(store.state.mail.some((m) => m.text.includes('6,0 t Gerste an deine Brauerei Test geliefert'))).toBe(true);
   });
 
-  it('der Kühllaster holt das Bier in der Brauerei ab und bringt es abwechselnd zu den Gaststätten', () => {
+  it('der Laster holt das Bier in der Brauerei ab und bringt es abwechselnd zu den Gaststätten', () => {
     own();
     const money = store.state.money;
     store.state.betriebe['brau']!.stock.bier = 20; // zwei Fuhren zu 10 t
-    runDailyTick(store, store.state.day); // die Automatik schickt den Kühllaster los
+    runDailyTick(store, store.state.day); // die Automatik schickt den Laster los
     expect(truck().job).toMatchObject({ pickup: 'brau', target: 'gast1', good: 'bier' }); // erst zur Brauerei, noch ohne Ladung
     expect(truck().cargo.bier).toBe(0);
     let loadedOnTheWay = false;

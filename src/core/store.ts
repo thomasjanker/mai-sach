@@ -3,7 +3,7 @@ import {
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
-import { deliveryAccepted, ownsVerarbeiter } from './betriebe';
+import { available, deliveryAccepted, ownsVerarbeiter } from './betriebe';
 import { formatDate, yearOf } from './clock';
 import { plantPrice } from './energy';
 import { actionsForKind, leaseYearEnd, newFieldState, rentPerYear } from './fields';
@@ -30,13 +30,13 @@ function betriebWelcome(kind: BuyerKind): string {
     return `Mais und Gras, die du dort ablieferst, werden zu Biogas (${BIOGAS.kwhPerT.mais} kWh je t Mais, ${BIOGAS.kwhPerT.gras} kWh je t Gras), das ins Gasnetz eingespeist wird: ${Math.round(BIOGAS.gasPricePerKwh * 100)} ct je kWh.`;
   }
   if (kind === 'gaststaette') {
-    return `Bring Brot und Bier mit dem Kühllaster dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;
+    return `Bring Brot und Bier mit dem Laster dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;
   }
   const v = VERARBEITUNG[kind];
   return `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT} t je t) und bringt erst beim Verkauf in den Gaststätten Geld. `
     + (kind === 'brauerei'
-      ? 'Ein Kühllaster war dabei: Er holt das Bier von selbst hier ab.'
-      : 'Zum Ausliefern brauchst du einen Kühllaster, den es beim Maschinenhändler gibt.');
+      ? 'Ein Laster war dabei: Er holt das Bier von selbst hier ab.'
+      : 'Zum Ausliefern brauchst du einen Laster, den es beim Maschinenhändler gibt.');
 }
 
 export class GameStore {
@@ -170,7 +170,7 @@ export class GameStore {
 
   buyMachine(type: MachineTypeId): Result {
     const spec = MACHINES[type];
-    if (type === 'kuehllaster' && !ownsVerarbeiter(this.state, this.map)) return { ok: false, reason: 'Kühllaster gibt es erst mit einer eigenen Bäckerei oder Brauerei' };
+    if (type === 'laster' && !ownsVerarbeiter(this.state, this.map)) return { ok: false, reason: 'Laster gibt es erst mit einer eigenen Bäckerei oder Brauerei' };
     if (this.state.money < spec.price) return { ok: false, reason: 'Nicht genug Geld' };
     this.state.money -= spec.price;
     this.record('maschinen', -spec.price);
@@ -181,7 +181,7 @@ export class GameStore {
     return { ok: true };
   }
 
-  /** Einen Betrieb (Biogasanlage, Bäckerei, Brauerei, Gaststätte) kaufen; zur Brauerei gehört ein Kühllaster. */
+  /** Einen Betrieb (Biogasanlage, Bäckerei, Brauerei, Gaststätte) kaufen; zur Brauerei gehört ein Laster. */
   buyBetrieb(id: string): Result {
     const b = this.abnehmerById(id);
     if (!b) return { ok: false, reason: 'Betrieb nicht gefunden' };
@@ -193,7 +193,7 @@ export class GameStore {
     this.state.money -= price;
     this.record('betriebe', -price);
     this.state.betriebe[id] = { stock: {}, open: true };
-    if (b.kind === 'brauerei') this.addMachine('kuehllaster');
+    if (b.kind === 'brauerei') this.addMachine('laster');
     this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b.kind)}`);
     this.emit('money');
     this.emit('machines');
@@ -276,7 +276,8 @@ export class GameStore {
   /** Nächster Abnehmer für eine Ware: je Art abwechselnd, nach dem zuletzt belieferten der nächste ausgewählte, danach wieder von vorn. */
   nextDeliveryTarget(m: MachineState, good: GoodId): Abnehmer | null {
     const kind = GOODS[good].buyer;
-    const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id) && deliveryAccepted(this, b, good));
+    const load = Math.min(MACHINES[m.type].loadT ?? 0, available(this, good));
+    const chosen = this.map.abnehmer.filter((b) => b.kind === kind && m.deliverTo.includes(b.id) && deliveryAccepted(this, b, good, load));
     if (!chosen.length) return null;
     const last = chosen.findIndex((b) => b.id === m.lastDelivery[kind]);
     return chosen[(last + 1) % chosen.length]!;

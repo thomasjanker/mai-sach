@@ -28,6 +28,8 @@ export interface Rival {
   fields: string[];
   betriebe: RivalBetrieb[];
   plants: string[];
+  /** Konto; ein Betrieb nimmt nur an, was sein Besitzer bezahlen kann. */
+  money: number;
   score: Score;
 }
 

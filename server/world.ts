@@ -13,7 +13,7 @@ import { ACTION_OPS, type ActionOp, type LobbyMsg, type LobbyPlayer, type Rankin
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
-export interface SavedWorld { version: 3; phase: Phase; day: number; dayFrac: number; nextPlayerId: number; players: SavedPlayer[] }
+export interface SavedWorld { version: 4; phase: Phase; day: number; dayFrac: number; nextPlayerId: number; players: SavedPlayer[] }
 
 export interface Player {
   id: string;
@@ -51,7 +51,7 @@ export class World {
   /** Welt aus dem Speicherstand; die Ausfallzeit des Servers zählt nicht als Abwesenheit. */
   static load(map: MapData, data: SavedWorld | null, opts: WorldOptions): World {
     const w = new World(map, opts);
-    if (data?.version !== 3) return w; // ältere Speicherstände werden verworfen
+    if (data?.version !== 4) return w; // ältere Speicherstände werden verworfen
     w.phase = data.phase;
     w.day = data.day;
     w.dayFrac = data.dayFrac;
@@ -70,7 +70,7 @@ export class World {
 
   serialize(): SavedWorld {
     return {
-      version: 3,
+      version: 4,
       phase: this.phase,
       day: this.day,
       dayFrac: this.dayFrac,
@@ -203,6 +203,7 @@ export class World {
       name: p.name,
       hofId: p.state.hofId,
       awayMinutes: p.connected ? null : Math.floor((now - p.lastSeen) / 60000),
+      money: p.state.money,
       machines: p.state.machines.map((m) => ({ id: m.id, type: m.type, x: m.x, y: m.y, heading: m.heading })),
       fields: Object.entries(p.state.fields).filter(([, fs]) => fs.owned).map(([fid]) => fid),
       betriebe: Object.entries(p.state.betriebe).map(([bid, bs]) => ({ id: bid, open: bs.open, stock: bs.stock })),
@@ -231,7 +232,7 @@ export class World {
         if (!owner) return null;
         const self = this.byId(id)!;
         const b = owner.store.abnehmerById(aid)!;
-        const accepts = betriebAccepts(b, owner.state.betriebe[aid]!, good, true);
+        const accepts = betriebAccepts(b, owner.state.betriebe[aid]!, good, { money: owner.state.money, tonnes: t });
         if (!accepts.ok) return accepts;
         const paid = t * GOODS[good].pricePerT;
         owner.state.money -= paid;

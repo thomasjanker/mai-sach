@@ -31,7 +31,7 @@ const MIME: Record<string, string> = {
 
 const map = JSON.parse(readFileSync(join(ROOT, 'public/map/maisach.json'), 'utf8')) as MapData;
 const saved = existsSync(WORLD_FILE) ? (JSON.parse(readFileSync(WORLD_FILE, 'utf8')) as SavedWorld) : null;
-if (saved && saved.version !== 3) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
+if (saved && saved.version !== 4) console.log('Alter Speicherstand verworfen, neue Runde im Warteraum');
 const world = World.load(map, saved, { speed: SPEED, now: Date.now() });
 
 function saveWorld(): void {

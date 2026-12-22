@@ -99,7 +99,7 @@ export interface EnergieState {
 }
 
 export interface BetriebState {
-  /** Bäckerei/Brauerei: fertiges Brot bzw. Bier, das auf den Kühllaster wartet; Gaststätte: Vorrat für die Gäste (t). */
+  /** Bäckerei/Brauerei: fertiges Brot bzw. Bier, das auf den Laster wartet; Gaststätte: Vorrat für die Gäste (t). */
   stock: Partial<Record<GoodId, number>>;
   /** Lieferungen von Mitspielern annehmen (sie werden dann bezahlt). */
   open: boolean;

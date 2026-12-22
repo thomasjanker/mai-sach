@@ -92,7 +92,7 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
   const buys: { btn: HTMLButtonElement; price: number }[] = [];
   const tbody = el('tbody');
   for (const id of MACHINE_IDS) {
-    if (id === 'kuehllaster' && !ownsVerarbeiter(store.state, store.map)) continue; // gibt es erst mit eigener Bäckerei oder Brauerei
+    if (id === 'laster' && !ownsVerarbeiter(store.state, store.map)) continue; // gibt es erst mit eigener Bäckerei oder Brauerei
     const spec = MACHINES[id as MachineTypeId];
     const preview = el('canvas', { class: 'preview' });
     const src = getSpriteCanvas(spec.sprite);

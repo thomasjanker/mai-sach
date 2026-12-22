@@ -159,7 +159,7 @@ export function chooseGood(store: GameStore, m: MachineState, minT: number): Goo
 
 /**
  * Ware zum nächsten Abnehmer fahren.
- * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Kühllaster fährt erst dorthin und lädt, dann weiter zum Abnehmer.
+ * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Laster fährt erst dorthin und lädt, dann weiter zum Abnehmer.
  */
 export function startTransport(store: GameStore, machineId: string): Result {
   const st = store.state;

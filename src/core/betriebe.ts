@@ -11,20 +11,25 @@ import type { BetriebState, GameState, Result } from './types';
 const n = (v: number): string => Math.round(v).toLocaleString('de-DE');
 const de1 = (v: number): string => v.toFixed(1).replace('.', ',');
 
-/** Nimmt der Betrieb eines Spielers diese Ware an (von ihm selbst oder von einem Mitspieler)? */
-export function betriebAccepts(b: Abnehmer, bs: Pick<BetriebState, 'open' | 'stock'>, good: GoodId, fromRival: boolean): Result {
-  if (fromRival && !bs.open) return { ok: false, reason: 'nimmt keine Lieferungen von Mitspielern an' };
+/**
+ * Nimmt der Betrieb eines Spielers diese Ware an? `rival` ist gesetzt, wenn ein Mitspieler liefert:
+ * Ladung in t und Konto des Besitzers, der sie bezahlen muss.
+ */
+export function betriebAccepts(b: Abnehmer, bs: Pick<BetriebState, 'open' | 'stock'>, good: GoodId, rival?: { money: number; tonnes: number }): Result {
+  if (rival && !bs.open) return { ok: false, reason: 'nimmt keine Lieferungen von Mitspielern an' };
+  if (rival && rival.money < rival.tonnes * GOODS[good].pricePerT) return { ok: false, reason: 'kann die Lieferung nicht bezahlen' };
   // Geprüft wird vor der Fahrt: eine Ladung darf die Lagergrenze überschreiten.
   if (b.kind === 'gaststaette' && (bs.stock[good] ?? 0) >= GASTSTAETTE.capT) return { ok: false, reason: `Lager für ${GOODS[good].name} ist voll` };
   return { ok: true };
 }
 
-/** Kann man die Ware dorthin liefern? Unverkaufte Betriebe nehmen immer an. */
-export function deliveryAccepted(store: GameStore, b: Abnehmer, good: GoodId): boolean {
+/** Kann man so viele Tonnen der Ware dorthin liefern? Unverkaufte Betriebe nehmen immer an. */
+export function deliveryAccepted(store: GameStore, b: Abnehmer, good: GoodId, tonnes: number): boolean {
   const own = store.state.betriebe[b.id];
-  if (own) return betriebAccepts(b, own, good, false).ok;
-  const rival = store.world.betriebOwner(b.id)?.betriebe.find((x) => x.id === b.id);
-  return rival ? betriebAccepts(b, rival, good, true).ok : true;
+  if (own) return betriebAccepts(b, own, good).ok;
+  const holder = store.world.betriebOwner(b.id);
+  if (!holder) return true;
+  return betriebAccepts(b, holder.betriebe.find((x) => x.id === b.id)!, good, { money: holder.money, tonnes }).ok;
 }
 
 /** Verarbeitung von t Tonnen im Betrieb dieses Spielers (er muss ihm gehören); liefert den Meldungstext. */
@@ -46,7 +51,7 @@ export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: 
   } else {
     const v = VERARBEITUNG[b.kind];
     stock[v.product] = (stock[v.product] ?? 0) + t * v.productPerT;
-    text = `${de1(t * v.productPerT)} t ${GOODS[v.product].name} warten dort auf den Kühllaster.`;
+    text = `${de1(t * v.productPerT)} t ${GOODS[v.product].name} warten dort auf den Laster.`;
   }
   store.emit('storage');
   return text;
@@ -97,7 +102,7 @@ export function runGuestsDay(store: GameStore): void {
   store.emit('storage');
 }
 
-/** Hat der Spieler eine eigene Bäckerei oder Brauerei (und damit etwas für einen Kühllaster)? */
+/** Hat der Spieler eine eigene Bäckerei oder Brauerei (und damit etwas für einen Laster)? */
 export const ownsVerarbeiter = (state: GameState, map: Pick<MapData, 'abnehmer'>): boolean =>
   map.abnehmer.some((b) => (b.kind === 'baeckerei' || b.kind === 'brauerei') && b.id in state.betriebe);
 

@@ -279,6 +279,37 @@ describe('Geschäfte zwischen Mitspielern', () => {
     expect(a.state.mail[0]!.text).toMatch(/^Bernd hat 6,0 t Weizen an deine Bäckerei Eins geliefert/);
   });
 
+  it('wer die Ladung nicht bezahlen kann, wird nicht beliefert', () => {
+    const { w, a, b } = two();
+    w.act(a.id, 1, 'buyBetrieb', ['back1']);
+    b.state.storage.weizen = 6; // kostet 1.560 €
+    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1', 'back2']]);
+    const next = () => b.store.nextDeliveryTarget(b.state.machines.find((m) => m.id === 'm3')!, 'weizen')!.id;
+    a.state.money = 1559;
+    expect(next()).toBe('back2');
+    a.state.money = 1560;
+    expect(next()).toBe('back1');
+  });
+
+  it('reicht das Geld bei der Ankunft nicht mehr, kommt die Ladung zurück; genau passend wird bezahlt', () => {
+    const { w, a, b } = two();
+    w.act(a.id, 1, 'buyBetrieb', ['back1']);
+    start(w);
+    w.act(b.id, 1, 'setDeliverTargets', ['m3', ['back1']]);
+    b.state.storage.weizen = 1.5; // 390 €; zu wenig für die Automatik
+    expect(w.act(b.id, 2, 'startTransport', ['m3'])).toEqual({ ok: true });
+    a.state.money = 100;
+    driveHome(w, b);
+    expect(a.state.money).toBe(100);
+    expect(b.state.storage.weizen).toBeCloseTo(1.5, 6);
+    expect(b.state.mail[0]!.text).toContain('Bäckerei Eins kann die Lieferung nicht bezahlen');
+    a.state.money = 390;
+    expect(w.act(b.id, 3, 'startTransport', ['m3'])).toEqual({ ok: true });
+    driveHome(w, b);
+    expect(a.state.money).toBeCloseTo(0, 6);
+    expect(b.state.storage.weizen).toBe(0);
+  });
+
   it('abgeschaltete Annahme: der Betrieb wird übersprungen', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);

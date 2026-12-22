@@ -454,7 +454,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
               ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) => {
                 const holder = store.world.betriebOwner(b.id);
                 const owner = store.state.betriebe[b.id] ? ' (deine)' : holder ? ` (${holder.name})` : '';
-                const refused = carried.every((g) => !deliveryAccepted(store, b, g)) ? ' – nimmt nichts an' : '';
+                const refused = carried.every((g) => !deliveryAccepted(store, b, g, spec.loadT ?? 0)) ? ' – nimmt nichts an' : '';
                 return el('label', { class: 'setting' },
                   el('input', {
                     type: 'checkbox', checked: m.deliverTo.includes(b.id),
@@ -519,13 +519,13 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         buyShown = { button: buy, price };
         refreshBuy();
         sel.appendChild(el('div', { class: 'buttons' }, buy));
-        if (b.kind === 'brauerei') sel.appendChild(el('div', { class: 'muted' }, 'Ein Kühllaster ist im Preis enthalten.'));
+        if (b.kind === 'brauerei') sel.appendChild(el('div', { class: 'muted' }, 'Ein Laster ist im Preis enthalten.'));
         sel.appendChild(msg);
       }
       sel.appendChild(el('div', { class: 'muted' }, b.kind !== 'gaststaette'
         ? `Traktoren mit Anhänger bringen ${BUYERS[b.kind].goods.map((g) => GOODS[g].name).join(' und ')} aus dem Lager von selbst hierher, wenn du ${b.label} im Auswahlfeld des Traktors als Ziel wählst.`
         : ownsVerarbeiter(store.state, store.map)
-          ? 'Der Kühllaster bringt Brot und Bier aus deinen Betrieben hierher, wenn du die Gaststätte im Auswahlfeld des Kühllasters als Ziel wählst.'
+          ? 'Der Laster bringt Brot und Bier aus deinen Betrieben hierher, wenn du die Gaststätte im Auswahlfeld des Lasters als Ziel wählst.'
           : 'Brot und Bier gibt es erst mit einer eigenen Bäckerei oder Brauerei.'));
     } else if (s.type === 'kraftwerk') {
       const k = store.kraftwerkById(s.id);

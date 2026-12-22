@@ -61,6 +61,7 @@ describe('Besitz', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
+    start(w);
     a.state.money = 1e6;
     expect(w.act(a.id, 1, 'leaseField', ['w1'])).toEqual({ ok: true });
     expect(w.act(b.id, 1, 'leaseField', ['w1'])).toEqual({ ok: false, reason: 'Gepachtet von Anna' });
@@ -69,6 +70,7 @@ describe('Besitz', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
+    start(w);
     a.state.money = BETRIEB_PRICE.brauerei + 1e6;
     b.state.money = BETRIEB_PRICE.brauerei + 1e6;
     expect(w.act(a.id, 1, 'buyBetrieb', ['brau'])).toEqual({ ok: true });
@@ -76,15 +78,22 @@ describe('Besitz', () => {
     expect(w.act(a.id, 2, 'buyKraftwerk', ['wind1'])).toEqual({ ok: true });
     expect(w.act(b.id, 2, 'buyKraftwerk', ['wind1'])).toEqual({ ok: false, reason: 'Das Kraftwerk gehört Anna' });
   });
-  it('wer ausscheidet, gibt Hof und Felder frei', () => {
+  it('wer ausscheidet, gibt seine Felder frei', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
+    start(w);
     a.state.money = 1e6;
     w.act(a.id, 1, 'leaseField', ['w1']);
     w.remove(a.id);
     expect(w.act(b.id, 1, 'leaseField', ['w1'])).toEqual({ ok: true });
     expect(w.lobby(null).players.map((p) => p.hofId)).toEqual(['zweidorf']);
+  });
+  it('wer den Warteraum verlässt, gibt seinen Hof frei', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    join(w, 'Bernd', 'zweidorf');
+    w.remove(a.id);
     expect(w.join('Carl', 'testdorf', 0).ok).toBe(true);
   });
   it('Startfelder eines Mitspielers werden nicht doppelt vergeben, Kraftwerke hat am Start niemand', () => {
@@ -146,10 +155,32 @@ describe('Aktionen und Übertragung', () => {
     expect(w.act(a.id, 1, 'setSpeed' as never, [1])).toEqual({ ok: false, reason: 'Unbekannte Aktion' });
     expect(a.state.speed).toBe(4);
   });
-  it('kaputte Argumente werfen nicht', () => {
+  it('kaputte Argumente werden abgelehnt und ändern nichts', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
-    expect(w.act(a.id, 1, 'buyMachine', ['gibtsnicht'])).toEqual({ ok: false, reason: 'Ungültige Aktion' });
+    start(w);
+    const vorher = JSON.stringify(a.state);
+    const abgelehnt = { ok: false, reason: 'Ungültige Aktion' };
+    // Namen, die jedes Objekt von Haus aus kennt, sind keine Maschine, Frucht oder Kennung
+    for (const name of ['gibtsnicht', '__proto__', 'constructor', 'toString', null, 1, {}, ['traktor_saat']]) {
+      expect(w.act(a.id, 1, 'buyMachine', [name])).toEqual(abgelehnt);
+      expect(w.act(a.id, 1, 'buySeed', [name, 5])).toEqual(abgelehnt);
+      expect(w.act(a.id, 1, 'setBetriebOpen', [name, true])).toEqual(abgelehnt);
+      expect(w.act(a.id, 1, 'leaseField', [name])).toEqual(abgelehnt);
+    }
+    expect(w.act(a.id, 1, 'buySeed', ['weizen', '5'])).toEqual(abgelehnt);
+    expect(w.act(a.id, 1, 'verteilungGesehen', [null])).toEqual(abgelehnt);
+    expect(JSON.stringify(a.state)).toBe(vorher);
+    expect('open' in {}).toBe(false);
+  });
+  it('vor dem Start der Runde geht keine Aktion', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    expect(w.act(a.id, 1, 'buyMachine', ['traktor_maehwerk'])).toEqual({ ok: false, reason: 'Die Runde hat noch nicht begonnen' });
+    expect(a.state.machines).toHaveLength(3);
+  });
+  it('Steuerzeichen im Namen werden zu Leerzeichen', () => {
+    expect(join(newWorld(), 'A\nRunde\u001b[2J\u202eX', 'testdorf').name).toBe('A Runde [2J X');
   });
   it('Zustand ohne Wegpunkte, Mitspieler mit Vermögen, Bestätigung der letzten Aktion', () => {
     const w = newWorld();
@@ -191,10 +222,10 @@ describe('Speichern', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf', 5);
     const b = join(w, 'Bernd', 'zweidorf', 5);
+    start(w);
     b.state.money = 1e6;
     w.act(b.id, 1, 'leaseField', ['w1']);
     a.state.money = 12345;
-    start(w);
     for (let i = 0; i < 700; i++) w.tick(0.1);
     const data = JSON.parse(JSON.stringify(w.serialize()));
     const w2 = World.load(mapWithHoefe(), data, { speed: 40, now: 999 });
@@ -287,6 +318,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const w = newWorld();
     const a = join(w, 'Anna', 'testdorf');
     const b = join(w, 'Bernd', 'zweidorf');
+    start(w);
     a.state.money = 1e6;
     b.state.money = 1e6;
     return { w, a, b };
@@ -301,7 +333,6 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
     w.act(a.id, 2, 'setVerteilung', ['brot', {}]); // das Brot bleibt zum Nachzählen liegen
-    start(w);
     const annaBefore = a.state.money;
     const berndBefore = b.state.money;
     b.state.storage.weizen = 6;
@@ -324,7 +355,6 @@ describe('Geschäfte zwischen Mitspielern', () => {
     w.act(b.id, 3, 'setVerteilung', ['holz', { holz1: 100 }]);
     const h = () => b.state.machines.find((m) => m.type === 'harvester')!;
     expect(w.act(b.id, 4, 'assignMachine', ['w1', 'abholzen', h().id])).toEqual({ ok: true });
-    start(w);
     for (let i = 0; i < 100000 && h().job?.action !== 'transport'; i++) w.tick(0.1);
     expect(h().job).toMatchObject({ target: 'holz1', good: 'holz' });
     return h;
@@ -334,7 +364,6 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyTankstelle', ['station1']);
     expect(w.act(b.id, 1, 'buyTankstelle', ['station1'])).toEqual({ ok: false, reason: 'Die Tankstelle gehört Anna' });
-    start(w);
     const t = trailer(b) as unknown as { fuel: number; status: string };
     t.fuel = 0;
     b.state.storage.mais = 5;
@@ -395,7 +424,6 @@ describe('Geschäfte zwischen Mitspielern', () => {
   it('reicht das Geld bei der Ankunft nicht mehr, kommt die Ladung zurück; genau passend wird bezahlt', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
-    start(w);
     w.act(b.id, 1, 'setVerteilung', ['weizen', { back1: 100 }]);
     b.state.storage.weizen = 1.5; // 390 €; zu wenig für die Automatik
     expect(w.act(b.id, 2, 'startTransport', ['m3'])).toEqual({ ok: true });
@@ -422,7 +450,6 @@ describe('Geschäfte zwischen Mitspielern', () => {
   it('während der Fahrt abgeschaltet: die Ladung kommt zurück, niemand zahlt', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['back1']);
-    start(w);
     const annaBefore = a.state.money;
     const berndBefore = b.state.money;
     b.state.storage.weizen = 1.5; // zu wenig für die Automatik
@@ -439,7 +466,6 @@ describe('Geschäfte zwischen Mitspielern', () => {
   it('Mais in die Biogasanlage der Mitspielerin: sie bezahlt die Ware und bekommt das Gasgeld', () => {
     const { w, a, b } = two();
     w.act(a.id, 1, 'buyBetrieb', ['nord']);
-    start(w);
     const annaBefore = a.state.money;
     b.state.storage.mais = 10;
     w.act(b.id, 1, 'setVerteilung', ['mais', { nord: 100 }]);

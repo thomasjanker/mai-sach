@@ -12,6 +12,7 @@ import { GameStore } from '../src/core/store';
 import type { GameState, Result } from '../src/core/types';
 import type { Rival, WorldLink } from '../src/core/world';
 import { ACTION_OPS, type ActionOp, type ChatLine, type LobbyMsg, type LobbyPlayer, type RankingRow } from '../src/net/protocol';
+import { aktionsPruefer } from './aktionen';
 
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
@@ -104,8 +105,9 @@ export interface WorldOptions { speed?: number; now: number; maxPlayers?: number
 
 export type JoinResult = { ok: true; player: Player } | { ok: false; reason: string };
 
-/** Eingabe als eine Zeile Text, höchstens `max` Zeichen. */
-const oneLine = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+/** Eingabe als eine Zeile Text ohne Steuerzeichen (auch keine, die die Schreibrichtung umkehren), höchstens `max` Zeichen. */
+const oneLine = (v: unknown, max: number): string =>
+  (typeof v === 'string' ? v.replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim().slice(0, max) : '');
 
 const lobbyPlayer = (p: Player): LobbyPlayer => ({ name: p.name, hofId: p.state.hofId, ready: p.ready, online: p.connected });
 
@@ -118,6 +120,7 @@ export class World {
   private readonly startSpeed: number;
   readonly maxPlayers: number;
   private players: Player[] = [];
+  private readonly pruefeArgs: ReturnType<typeof aktionsPruefer>;
   /** Chat der laufenden Runde (Warteraum und Spiel), älteste zuerst. */
   chat: ChatLine[] = [];
 
@@ -125,6 +128,7 @@ export class World {
     this.startSpeed = opts.speed ?? MP.speed;
     this.speed = this.startSpeed;
     this.maxPlayers = opts.maxPlayers ?? MP.maxPlayers;
+    this.pruefeArgs = aktionsPruefer(map);
   }
 
   /** Welt aus dem Speicherstand; die Ausfallzeit des Servers zählt nicht als Abwesenheit. */
@@ -214,7 +218,7 @@ export class World {
 
   join(rawName: string, hofId: string, now: number): JoinResult {
     if (this.phase === 'laeuft') return { ok: false, reason: 'Gerade läuft eine Runde. Neue Spieler können erst mitspielen, wenn sie beendet ist.' };
-    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    const name = oneLine(rawName, 21); // eins mehr als erlaubt, damit zu lange Namen auffallen
     if (name.length < 1 || name.length > 20) return { ok: false, reason: 'Bitte einen Namen mit 1 bis 20 Zeichen eingeben' };
     if (this.players.length >= this.maxPlayers) return { ok: false, reason: `Das Spiel ist voll (${this.maxPlayers} Spieler)` };
     const lower = name.toLowerCase();
@@ -304,9 +308,12 @@ export class World {
     if (!p) return { ok: false, reason: 'Unbekannter Spieler' };
     p.lastSeq = Math.max(p.lastSeq, seq);
     if (!(ACTION_OPS as readonly string[]).includes(op) || !Array.isArray(args)) return { ok: false, reason: 'Unbekannte Aktion' };
+    if (this.phase !== 'laeuft') return { ok: false, reason: 'Die Runde hat noch nicht begonnen' };
+    const gueltig = this.pruefeArgs(op, args);
+    if (!gueltig) return { ok: false, reason: 'Ungültige Aktion' };
     try {
       const fn = (p.store as unknown as Record<string, (...a: unknown[]) => Result | void>)[op]!;
-      return fn.apply(p.store, args) ?? { ok: true };
+      return fn.apply(p.store, gueltig) ?? { ok: true };
     } catch (err) {
       console.error(`Aktion ${op} von ${p.name} fehlgeschlagen:`, err);
       return { ok: false, reason: 'Ungültige Aktion' };

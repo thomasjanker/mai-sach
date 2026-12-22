@@ -95,6 +95,8 @@ HTTPS übernimmt nginx auf der VM (einmalig eingerichtet, nicht Teil von `npm ru
 
 Spiel-Passwort: auf der VM in `/etc/maisacher-leben.env` die Zeile `GAME_PASSWORD=…` eintragen (`chmod 600`) und den Dienst neu starten. Ohne diese Datei ist das Spiel für jeden offen, der die Adresse kennt. Wer schon mitspielt, wird bei einem neuen Passwort nicht erneut gefragt.
 
+Schutz bei Betrieb im Internet: Der Server prüft jede Aktion gegen feste Listen (`server/aktionen.ts`), nimmt nach fünf falschen Passwörtern je Adresse nur noch eins alle zwei Minuten an, bremst den Chat und trennt Verbindungen, die sich nicht binnen zehn Sekunden anmelden. nginx begrenzt Anfragen und Verbindungen je Adresse und reicht die Adresse als `X-Real-IP` weiter; ein anderer Proxy muss das auch tun. Der systemd-Dienst ist abgeschottet und darf nur `/var/lib/maisacher-leben` beschreiben. Sicherheitsupdates der VM spielt `unattended-upgrades` ein; Node aktualisiert erst das nächste `npm run deploy`.
+
 ### Aufbau
 
 ```

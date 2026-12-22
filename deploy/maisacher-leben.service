@@ -14,5 +14,36 @@ EnvironmentFile=-/etc/maisacher-leben.env
 ExecStart=/opt/maisacher-leben/node_modules/.bin/tsx server/main.ts
 Restart=on-failure
 
+# Abschottung: Der Dienst darf nur seinen Datenordner beschreiben und sieht vom Rest der VM so wenig wie möglich
+StateDirectory=maisacher-leben
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+InaccessiblePaths=-/etc/ssl/acme -/var/lib/acme
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RemoveIPC=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# Ein Fehler oder Angriff soll nicht die ganze VM lahmlegen
+MemoryMax=1G
+TasksMax=100
+
 [Install]
 WantedBy=multi-user.target

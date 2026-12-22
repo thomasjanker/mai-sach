@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { MP } from '../src/config/balance';
 import type { MapData } from '../src/core/mapTypes';
 import type { ClientMsg, ServerMsg } from '../src/net/protocol';
+import { Bremse, Eimer } from './bremse';
 import { SAVE_VERSIONS, World, type SavedWorld } from './world';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -73,10 +74,36 @@ const http = createServer((req, res) => {
 
 // ---------- WebSocket ----------
 /** guestId: Absenderkennung im Chat, solange man noch nicht mitspielt. */
-interface Sock { ws: WebSocket; greeted: boolean; playerId: string | null; token: string | null; guestId: string }
+interface Sock { ws: WebSocket; ip: string; alive: boolean; greeted: boolean; playerId: string | null; token: string | null; guestId: string }
 const socks = new Set<Sock>();
+
+/** Schutz vor Missbrauch aus dem Internet; Menschen kommen an keine dieser Grenzen. Je Adresse, ein ganzer Haushalt kann sich eine teilen. */
+const GRENZEN = { verbindungenJeAdresse: 20, unangemeldet: 100, anmeldefristMs: 10_000 } as const;
+const falschePasswoerter = new Bremse(5, 1 / 120); // 5 Fehlversuche, danach einer alle 2 Minuten
+const chatBremse = new Bremse(8, 1);
+
+/** Adresse des Besuchers. X-Real-IP zählt nur vom nginx auf diesem Rechner, sonst könnte jeder eine erfinden. */
+const adresse = (req: IncomingMessage): string => {
+  const direkt = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  const echt = req.headers['x-real-ip'];
+  return (direkt === '127.0.0.1' || direkt === '::1') && typeof echt === 'string' ? echt : direkt;
+};
+/** Noch Platz für eine Verbindung von dieser Adresse? */
+const platzFrei = (ip: string): boolean => {
+  let gleiche = 0;
+  let fremde = 0;
+  for (const s of socks) {
+    if (s.ip === ip) gleiche++;
+    if (!s.greeted) fremde++;
+  }
+  return gleiche < GRENZEN.verbindungenJeAdresse && fremde < GRENZEN.unangemeldet;
+};
+
 // maxPayload: die größte echte Nachricht ist wenige hundert Byte; ohne Grenze nimmt ws 100 MB an.
-const wss = new WebSocketServer({ server: http, path: '/ws', perMessageDeflate: true, maxPayload: 16 * 1024 });
+const wss = new WebSocketServer({
+  server: http, path: '/ws', perMessageDeflate: true, maxPayload: 16 * 1024,
+  verifyClient: ({ req }, done) => done(platzFrei(adresse(req)), 503),
+});
 
 const send = (s: Sock, msg: ServerMsg): void => {
   if (s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify(msg));
@@ -86,11 +113,18 @@ const broadcastLobby = (): void => {
   for (const s of socks) if (s.greeted) send(s, world.lobby(s.token));
 };
 
-wss.on('connection', (ws) => {
-  const sock: Sock = { ws, greeted: false, playerId: null, token: null, guestId: `g-${crypto.randomUUID()}` };
+wss.on('connection', (ws, req) => {
+  const sock: Sock = { ws, ip: adresse(req), alive: true, greeted: false, playerId: null, token: null, guestId: `g-${crypto.randomUUID()}` };
   socks.add(sock);
+  const frist = setTimeout(() => { if (!sock.greeted) ws.terminate(); }, GRENZEN.anmeldefristMs);
+  const nachrichten = new Eimer(60, 20, Date.now());
+  ws.on('pong', () => { sock.alive = true; });
 
   ws.on('message', (raw) => {
+    if (!nachrichten.nimm(Date.now())) {
+      ws.terminate();
+      return;
+    }
     let msg: ClientMsg;
     try {
       msg = JSON.parse(raw.toString()) as ClientMsg;
@@ -101,12 +135,20 @@ wss.on('connection', (ws) => {
     if (msg.t !== 'hello' && !sock.greeted) return; // ohne Anmeldung (samt Passwort) geht nichts
     switch (msg.t) {
       case 'hello': {
+        if (sock.greeted) return;
         const token = typeof msg.token === 'string' ? msg.token : null;
         const p = token ? world.byToken(token) : undefined;
         // Wer schon mitspielt, hat sich mit seiner Anmeldemarke ausgewiesen
-        if (PASSWORD && !p && msg.pass !== PASSWORD) {
-          send(sock, { t: 'locked' });
-          return;
+        if (PASSWORD && !p) {
+          const now = Date.now();
+          const gesperrt = falschePasswoerter.leer(sock.ip, now); // dann zählt auch das richtige nicht, sonst ließe sich weiterraten
+          if (gesperrt || msg.pass !== PASSWORD) {
+            if (msg.pass) falschePasswoerter.nimm(sock.ip, now); // ein leeres ist nur die erste Nachfrage
+            send(sock, { t: 'locked', gesperrt });
+            ws.close();
+            return;
+          }
+          falschePasswoerter.vergiss(sock.ip);
         }
         sock.token = token;
         sock.greeted = true;
@@ -161,6 +203,7 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'chat': {
+        if (!chatBremse.nimm(sock.ip, Date.now())) return;
         const line = sock.playerId
           ? world.say(sock.playerId, msg.text, Date.now())
           : world.sayGuest(sock.guestId, msg.text, Date.now());
@@ -200,9 +243,10 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
+    clearTimeout(frist);
     socks.delete(sock);
     if (sock.playerId) world.setConnected(sock.playerId, false, Date.now());
-    broadcastLobby();
+    if (sock.greeted) broadcastLobby();
   });
   ws.on('error', () => ws.terminate());
 });
@@ -223,6 +267,14 @@ setInterval(() => {
 }, MP.snapshotMs);
 
 setInterval(() => {
+  // Abgerissene Verbindungen (Gerät aus, Netz weg) erkennen: Wer auf den letzten Ping nicht geantwortet hat, ist weg
+  for (const s of socks) {
+    if (!s.alive) { s.ws.terminate(); continue; }
+    s.alive = false;
+    s.ws.ping();
+  }
+  falschePasswoerter.aufraeumen(Date.now());
+  chatBremse.aufraeumen(Date.now());
   for (const name of world.expire(Date.now())) console.log(`Ausgeschieden (${MP.idleMinutes} min getrennt): ${name}`);
   broadcastLobby();
 }, 60_000);

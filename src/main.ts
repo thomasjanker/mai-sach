@@ -61,10 +61,10 @@ async function main(): Promise<void> {
   });
   // Anmelden; verlangt der Server ein Spiel-Passwort, so lange fragen, bis es stimmt
   conn.send(hello(prefs));
-  let wrong = prefs.pass !== '';
-  while ((await conn.next('lobby', 'locked')).t === 'locked') {
-    prefs.pass = await askPassword(ui, wrong);
-    wrong = true;
+  let fehler = prefs.pass ? 'Das Passwort stimmt nicht' : null;
+  for (let m = await conn.next('lobby', 'locked'); m.t === 'locked'; m = await conn.next('lobby', 'locked')) {
+    prefs.pass = await askPassword(ui, m.gesperrt ? 'Zu viele falsche Passwörter. Bitte warte ein paar Minuten.' : fehler);
+    fehler = 'Das Passwort stimmt nicht';
     await conn.reopen().catch(() => location.reload()); // die Verbindung kann beim Warten abgerissen sein
     conn.send(hello(prefs));
   }

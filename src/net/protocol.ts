@@ -31,8 +31,8 @@ export interface LobbyMsg { t: 'lobby'; phase: 'warten' | 'laeuft'; players: Lob
 export type ServerMsg =
   | LobbyMsg
   | { t: 'joined'; token: string; playerId: string }
-  /** Antwort auf „hello“: Das Spiel-Passwort fehlt oder stimmt nicht. */
-  | { t: 'locked' }
+  /** Antwort auf „hello“: Das Spiel-Passwort fehlt oder stimmt nicht; gesperrt: nach zu vielen Fehlversuchen zählt vorerst keines. */
+  | { t: 'locked'; gesperrt: boolean }
   /** Bisheriger Chat der Runde, beim (Wieder-)Anmelden; `you` ist die eigene Kennung. */
   | { t: 'chatlog'; you: string; lines: ChatLine[] }
   | { t: 'chat'; line: ChatLine }

@@ -1,0 +1,12 @@
+[Unit]
+Description=Docker-Images von Spiel, Traefik und CrowdSec auffrischen
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/maisacher-leben
+ExecStart=/usr/bin/docker compose pull --ignore-buildable --quiet
+ExecStart=/usr/bin/docker compose build --pull --quiet
+ExecStart=/usr/bin/docker compose up -d --wait
+ExecStart=/usr/bin/docker image prune -f

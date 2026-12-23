@@ -1,0 +1,65 @@
+http:
+  routers:
+    spiel:
+      rule: Host(`maisacher-leben.de`)
+      entryPoints: [websecure]
+      service: spiel
+      middlewares: [verbindungen, anfragen, nur-https, komprimieren]
+      tls: &tls
+        certResolver: letsencrypt
+        domains:
+          - main: maisacher-leben.de
+            sans: [www.maisacher-leben.de]
+    # Karte, Musik und Programm sind groß: Dauerabrufe sollen die Leitung nicht auslasten
+    spiel-gross:
+      rule: Host(`maisacher-leben.de`) && (PathPrefix(`/map/`) || PathPrefix(`/audio/`) || PathPrefix(`/assets/`))
+      entryPoints: [websecure]
+      service: spiel
+      middlewares: [verbindungen, anfragen, grosse, nur-https, komprimieren]
+      tls: *tls
+    # Eine einzige Adresse, weil der Browser die Anmeldung je Adresse merkt
+    www:
+      rule: Host(`www.maisacher-leben.de`)
+      entryPoints: [websecure]
+      service: spiel
+      middlewares: [anfragen, ohne-www]
+      tls: *tls
+
+  services:
+    spiel:
+      loadBalancer:
+        servers:
+          - url: http://spiel:8080
+
+  # Grenzen je Anschluss (bei IPv6 das /64-Netz); ein ganzer Haushalt kann sich einen teilen, deshalb großzügig
+  middlewares:
+    verbindungen:
+      inFlightReq:
+        amount: 150
+        sourceCriterion: { ipStrategy: { ipv6Subnet: 64 } }
+    anfragen:
+      rateLimit:
+        average: 20
+        burst: 200
+        sourceCriterion: { ipStrategy: { ipv6Subnet: 64 } }
+    grosse:
+      rateLimit:
+        average: 1
+        burst: 120
+        sourceCriterion: { ipStrategy: { ipv6Subnet: 64 } }
+    nur-https:
+      headers: { stsSeconds: 15552000 }
+    komprimieren:
+      compress:
+        includedContentTypes: [text/html, text/css, text/javascript, application/json, image/svg+xml]
+    ohne-www:
+      redirectRegex:
+        regex: ^https://www\.maisacher-leben\.de/(.*)
+        replacement: https://maisacher-leben.de/${1}
+        permanent: true
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true

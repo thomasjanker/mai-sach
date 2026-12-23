@@ -17,6 +17,7 @@ import type { GameApi } from '../game';
 import { QUELLEN } from './credits';
 import { append, button, el } from './dom';
 import { helpContent } from './help';
+import { legalLinks } from './legal';
 import { usageView } from './usage';
 import { verteilungForm } from './verteilung';
 import { ACTION_LABEL, KIND_LABEL, betriebInfo, cargoText, fuelText, machineLabel, machinePreview, machineStatus, stageLabel } from './labels';
@@ -340,7 +341,7 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       if (confirm('Spiel für alle beenden? Die Runde endet sofort für alle Spieler.')
         && confirm('Wirklich? Alle Höfe, Felder, Maschinen und Betriebe werden gelöscht, und alle sehen, dass du beendet hast.')) ctx.endAll();
     })),
-    el('div', { class: 'credits' }, ...QUELLEN.map((q) => el('div', {}, q))));
+    el('div', { class: 'credits' }, ...QUELLEN.map((q) => el('div', {}, q)), legalLinks()));
   append(body, []);
   return { title: 'Einstellungen', body };
 }

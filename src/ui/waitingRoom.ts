@@ -3,6 +3,7 @@ import type { MapData } from '../core/mapTypes';
 import type { LobbyMsg } from '../net/protocol';
 import { button, el } from './dom';
 import { helpContent } from './help';
+import { legalLinks } from './legal';
 
 const zahl = (v: number): string => v.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 
@@ -53,7 +54,8 @@ export function showWaitingRoom(
           button('Anleitung', showHelp),
           button('Spiel verlassen', () => {
             if (confirm('Wirklich aus dem Warteraum gehen? Dein Hof wird wieder frei.')) actions.leave();
-          }))));
+          })),
+        legalLinks()));
     };
 
     const showHelp = () => {

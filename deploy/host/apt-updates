@@ -1,0 +1,7 @@
+// Tägliche Sicherheitsupdates, auch für Docker und die CrowdSec-Sperre. Neue Kernel wirken erst nach einem Neustart.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Docker,label=Docker CE";
+	"origin=packagecloud.io/crowdsec/crowdsec,label=crowdsec";
+};

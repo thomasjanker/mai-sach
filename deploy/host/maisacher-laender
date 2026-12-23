@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Lädt die IP-Netze der erlaubten Länder und setzt sie in die Firewall ein. Klappt etwas nicht, bleibt der alte Stand.
+set -euo pipefail
+. /etc/maisacher/laender.conf # LAENDER="de at ch"
+
+tmp="$(mktemp -d /etc/maisacher/neu.XXXXXX)"
+trap 'rm -rf "$tmp"' EXIT
+
+lade() { # Adresse mit @ als Platzhalter für das Land, erlaubtes Zeilenmuster, Mindestzahl
+  local land
+  for land in $LAENDER; do
+    curl -fsS --retry 3 --max-time 60 "${1/@/$land}"
+    echo
+  done | tr -d '\r' | sed '/^$/d' > "$tmp/liste"
+  if grep -qvE "$2" "$tmp/liste" || [ "$(wc -l < "$tmp/liste")" -lt "$3" ]; then
+    echo "Länderliste unvollständig oder fehlerhaft: $1" >&2
+    return 1
+  fi
+  paste -sd, "$tmp/liste"
+}
+
+v4="$(lade https://www.ipdeny.com/ipblocks/data/aggregated/@-aggregated.zone '^[0-9]+(\.[0-9]+){3}/[0-9]+$' 500)"
+v6="$(lade https://www.ipdeny.com/ipv6/ipaddresses/aggregated/@-aggregated.zone '^[0-9a-f:]+/[0-9]+$' 100)"
+printf 'define LAENDER4 = { %s }\ndefine LAENDER6 = { %s }\n' "$v4" "$v6" > "$tmp/laender.nft"
+
+sed "s|/etc/maisacher/laender.nft|$tmp/laender.nft|" /etc/maisacher/firewall.nft > "$tmp/firewall.nft"
+nft -c -f "$tmp/firewall.nft"
+mv "$tmp/laender.nft" /etc/maisacher/laender.nft
+nft -f /etc/maisacher/firewall.nft
+echo "Länder $LAENDER eingesetzt: $(tr , '\n' <<< "$v4" | wc -l) IPv4- und $(tr , '\n' <<< "$v6" | wc -l) IPv6-Netze"

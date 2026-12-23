@@ -6,6 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { MP } from '../src/config/balance';
 import type { MapData } from '../src/core/mapTypes';
 import type { ClientMsg, ServerMsg } from '../src/net/protocol';
+import { anschluss } from './adresse';
 import { Bremse, Eimer } from './bremse';
 import { SAVE_VERSIONS, World, type SavedWorld } from './world';
 
@@ -16,8 +17,10 @@ const DATA_DIR = resolve(process.env.DATA_DIR ?? join(ROOT, 'data/server'));
 /** Nur gesetzt, wenn die Umgebung eine Geschwindigkeit vorgibt; sonst gilt die Wahl im Warteraum. */
 const SPEED = process.env.SPEED ? Number(process.env.SPEED) : undefined;
 const WORLD_FILE = join(DATA_DIR, 'world.json');
-/** Ohne Wert ist das Spiel offen (Entwicklung); auf der VM steht es in /etc/maisacher-leben.env. */
+/** Ohne Wert ist das Spiel offen (Entwicklung); auf dem Server steht es in /opt/maisacher-leben/.env. */
 const PASSWORD = process.env.GAME_PASSWORD ?? '';
+/** Nur setzen, wenn der Server ausschließlich über einen Proxy erreichbar ist: Dann nennt X-Real-IP den Besucher. */
+const HINTER_PROXY = process.env.TRUST_PROXY === '1';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -118,11 +121,10 @@ const GRENZEN = { verbindungenJeAdresse: 20, unangemeldet: 100, anmeldefristMs: 
 const falschePasswoerter = new Bremse(5, 1 / 120); // 5 Fehlversuche, danach einer alle 2 Minuten
 const chatBremse = new Bremse(8, 1);
 
-/** Adresse des Besuchers. X-Real-IP zählt nur vom nginx auf diesem Rechner, sonst könnte jeder eine erfinden. */
+/** Anschluss des Besuchers. */
 const adresse = (req: IncomingMessage): string => {
-  const direkt = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
   const echt = req.headers['x-real-ip'];
-  return (direkt === '127.0.0.1' || direkt === '::1') && typeof echt === 'string' ? echt : direkt;
+  return anschluss(HINTER_PROXY && typeof echt === 'string' ? echt : req.socket.remoteAddress ?? '');
 };
 /** Noch Platz für eine Verbindung von dieser Adresse? */
 const platzFrei = (ip: string): boolean => {

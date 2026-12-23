@@ -1,0 +1,32 @@
+# Grundeinstellungen; Änderungen brauchen einen Neustart von Traefik (macht deploy.sh).
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint: { to: websecure, scheme: https, permanent: true }
+    transport:
+      respondingTimeouts: { readTimeout: 10s }
+  websecure:
+    address: ":443"
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      storage: /acme/acme.json
+      httpChallenge: { entryPoint: web } # Port 80 ist deshalb für alle Länder offen
+
+providers:
+  file: { directory: /etc/traefik/dynamic }
+
+log: { level: INFO }
+accessLog: # liest CrowdSec
+  filePath: /logs/access.log
+  format: json
+  fields:
+    headers:
+      names: { User-Agent: keep }

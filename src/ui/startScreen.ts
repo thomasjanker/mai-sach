@@ -6,6 +6,7 @@ import { QUELLEN, TECHNIK } from './credits';
 import { button, el, svgNode } from './dom';
 import { helpContent } from './help';
 import { icon } from './icons';
+import { legalLinks } from './legal';
 
 export type StartChoice = { kind: 'weiter' } | { kind: 'neu'; name: string; hofId: string };
 
@@ -97,7 +98,8 @@ export function showStartScreen(
         others.length ? el('div', { class: 'players muted' }, `Schon dabei: ${others.join(', ')}`) : null,
         el('div', { class: 'author' },
           el('div', {}, 'Von Fabian Janker'),
-          el('div', {}, 'Sponsor: ', link('https://janker-solutions.de/', 'Janker Solutions')))));
+          el('div', {}, 'Sponsor: ', link('https://janker-solutions.de/', 'Janker Solutions')),
+          legalLinks())));
       const field = holder.querySelector<HTMLInputElement>('.namefield');
       if (slot.contains(document.activeElement)) return; // beim Chatten nicht in das Namensfeld springen
       field?.focus();

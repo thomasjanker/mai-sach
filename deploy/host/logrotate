@@ -1,0 +1,12 @@
+/opt/maisacher-leben/logs/access.log {
+	daily
+	maxsize 50M
+	rotate 7
+	compress
+	delaycompress
+	missingok
+	notifempty
+	postrotate
+		/usr/bin/docker compose --project-directory /opt/maisacher-leben kill -s USR1 traefik >/dev/null 2>&1 || true
+	endscript
+}

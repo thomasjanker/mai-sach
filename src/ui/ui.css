@@ -136,6 +136,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; tou
 #start .menu { display: flex; flex-direction: column; gap: 12px; }
 #start .author { margin-top: 18px; font-size: 15px; color: #8a7d68; }
 #start .author a { color: #4a3b28; }
+.legal { margin-top: 14px; font-size: 15px; color: #8a7d68; }
+.legal a { color: #4a3b28; }
 #start .card .infobtn { position: absolute; top: 12px; right: 12px; }
 #start .infobox { width: 520px; max-width: 94vw; padding: 0; color: inherit; border-radius: 40px 15px 40px 15px / 15px 40px 15px 40px; }
 #start .infobox::backdrop { background: rgba(74, 59, 40, 0.45); }

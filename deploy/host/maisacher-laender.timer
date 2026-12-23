@@ -1,0 +1,10 @@
+[Unit]
+Description=Ländernetze der Firewall täglich auffrischen
+
+[Timer]
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

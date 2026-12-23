@@ -1,0 +1,45 @@
+# Eingangsfilter des Servers. Er greift vor Docker (prerouting), denn Docker leitet seine Ports sonst an der Firewall vorbei.
+# Die Ländernetze DACH4/DACH6 schreibt maisacher-laender; die Sperren von CrowdSec stehen in eigenen Tabellen.
+include "/etc/maisacher/laender.nft"
+
+table inet wache
+delete table inet wache
+table inet wache {
+	set laender4 {
+		type ipv4_addr
+		flags interval
+		auto-merge
+		elements = $LAENDER4
+	}
+	set laender6 {
+		type ipv6_addr
+		flags interval
+		auto-merge
+		elements = $LAENDER6
+	}
+
+	chain eingang {
+		type filter hook prerouting priority -150; policy accept;
+
+		iifname != "ens3" accept
+		ct state established,related accept
+		ct state invalid counter drop
+
+		# Netzbetrieb: Ping, IPv6-Nachbarn, Adresse per DHCP
+		icmp type echo-request limit rate 20/second accept
+		meta l4proto ipv6-icmp accept
+		udp sport 67 udp dport 68 accept
+		ip6 saddr fe80::/10 udp dport 546 accept
+
+		# SSH (Port aus sshd.conf) aus allen Ländern; gegen Rateversuche hilft CrowdSec
+		tcp dport 2228 accept
+		# Port 80 aus allen Ländern: Let's Encrypt prüft von mehreren aus. Dort gibt es nur diese Prüfung und die Umleitung auf HTTPS
+		tcp dport 80 accept
+		# Das Spiel nur aus den erlaubten Ländern
+		tcp dport 443 ip saddr @laender4 accept
+		tcp dport 443 ip6 saddr @laender6 accept
+		tcp dport 443 counter drop comment "Land gesperrt"
+
+		counter drop
+	}
+}

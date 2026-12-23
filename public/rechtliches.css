@@ -1,0 +1,8 @@
+body { margin: 0; padding: 24px 16px; background: #efe6cf; color: #4a3b28; font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 20px 28px 28px; background: #fbf6ea; border: 2px solid #4a3b28; border-radius: 16px; overflow-wrap: anywhere; }
+h1 { margin: 8px 0 4px; font-size: 30px; }
+h2 { margin: 26px 0 4px; font-size: 20px; }
+p, ul { margin: 6px 0; }
+ul { padding-left: 22px; }
+a { color: #2f5fa8; }
+nav { font-size: 15px; }

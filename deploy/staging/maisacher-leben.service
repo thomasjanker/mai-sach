@@ -9,9 +9,11 @@ WorkingDirectory=/opt/maisacher-leben
 Environment=PATH=/opt/node/bin:/usr/bin:/bin
 Environment=PORT=8080
 Environment=DATA_DIR=/var/lib/maisacher-leben
+# nginx auf derselben VM nennt den Besucher. Port 8080 ist zusätzlich im Heimnetz offen, das genügt zum Testen
+Environment=TRUST_PROXY=1
 # Spiel-Passwort (GAME_PASSWORD=…); liegt nur auf der VM, das Ausrollen rührt es nicht an
 EnvironmentFile=-/etc/maisacher-leben.env
-ExecStart=/opt/maisacher-leben/node_modules/.bin/tsx server/main.ts
+ExecStart=/opt/node/bin/node server/main.mjs
 Restart=on-failure
 
 # Abschottung: Der Dienst darf nur seinen Datenordner beschreiben und sieht vom Rest der VM so wenig wie möglich

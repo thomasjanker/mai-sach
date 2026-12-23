@@ -1,0 +1,17 @@
+[Unit]
+Description=Firewall mit Ländersperre
+# Steht, bevor das Netz da ist. Bewusst nicht nftables.service: Der löscht beim Neuladen auch die Regeln von Docker und CrowdSec.
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/maisacher/firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/maisacher/firewall.nft
+ExecStop=/usr/sbin/nft delete table inet wache
+
+[Install]
+WantedBy=sysinit.target

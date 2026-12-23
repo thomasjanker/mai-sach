@@ -1,0 +1,8 @@
+# Anmeldeversuche per SSH aus dem Systemprotokoll
+source: journalctl
+journalctl_filter: ["_SYSTEMD_UNIT=ssh.service"]
+labels: { type: syslog }
+---
+# Zugriffe auf die Webseite
+filenames: [/var/log/traefik/access.log]
+labels: { type: traefik }

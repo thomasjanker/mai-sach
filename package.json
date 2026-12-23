@@ -15,7 +15,6 @@
     "dev:server": "tsx watch server/main.ts",
     "build:server": "vite build -c vite.server.config.ts",
     "deploy": "bash deploy/deploy.sh",
-    "deploy:staging": "bash deploy/staging/deploy.sh",
     "map:build": "tsx scripts/build-map.ts",
     "audio:fetch": "tsx scripts/fetch-audio.ts"
   },

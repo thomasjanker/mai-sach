@@ -1,9 +1,0 @@
-[Unit]
-Description=nginx mit neuem Zertifikat neu laden
-
-[Service]
-Type=oneshot
-# Die Dateien kommen nacheinander an
-ExecStartPre=/bin/sleep 10
-ExecStart=/usr/sbin/nginx -t
-ExecStart=/bin/systemctl reload nginx

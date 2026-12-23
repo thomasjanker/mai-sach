@@ -18,12 +18,12 @@ const PORT = Number(process.env.PORT ?? 8080);
 const DATA_DIR = resolve(process.env.DATA_DIR ?? join(ROOT, 'data/server'));
 /** Nur gesetzt, wenn die Umgebung eine Geschwindigkeit vorgibt; sonst gilt die Wahl im Warteraum. */
 const SPEED = process.env.SPEED ? Number(process.env.SPEED) : undefined;
-/** Nur gesetzt, wenn die Umgebung ein anderes Startguthaben vorgibt (Staging, zum Ausprobieren). */
+/** Nur gesetzt, wenn die Umgebung ein anderes Startguthaben vorgibt (zum Ausprobieren). */
 const STARTGELD = process.env.STARTGELD ? Number(process.env.STARTGELD) : undefined;
 const WORLD_FILE = join(DATA_DIR, 'world.json');
 /** Nur setzen, wenn der Server ausschließlich über einen Proxy erreichbar ist: Dann nennt X-Real-IP den Besucher. */
 const HINTER_PROXY = process.env.TRUST_PROXY === '1';
-/** Ohne die Variable ist das Spiel offen (Entwicklung, Staging); sonst kommt nur hinein, wer in DATA_DIR/einladungen.txt steht. */
+/** Ohne die Variable ist das Spiel offen (Entwicklung); sonst kommt nur hinein, wer in DATA_DIR/einladungen.txt steht. */
 const einladungen = process.env.NUR_MIT_EINLADUNG === '1' ? new Einladungen(join(DATA_DIR, 'einladungen.txt')) : null;
 
 const MIME: Record<string, string> = {

@@ -83,29 +83,10 @@ npm run map:build    # Karte neu aus OSM erzeugen (public/map/maisach.json); --o
 npm run audio:fetch  # CC0-Audio laden (public/audio/)
 npm run build && npm run server   # Server auf Port 8080 (liefert dist/ aus; Umgebung PORT, DATA_DIR, NUR_MIT_EINLADUNG, STARTGELD, SPEED – z. B. SPEED=40 zum Testen; gilt als Startwert statt 4×)
 npm run dev:server   # Server mit Neustart bei Änderungen; zusammen mit npm run dev (Vite leitet /ws an Port 8080 weiter)
-npm run deploy:staging   # zum Testen auf die Staging-VM im Heimnetz ausrollen
 npm run deploy       # auf den Server ausrollen: https://maisacher-leben.de
 ```
 
 Voraussetzung ist Node.js 22 oder neuer. Zum Entwickeln laufen `npm run dev` und `npm run dev:server` nebeneinander; der Browser öffnet `http://localhost:5173`. Mehrere Spieler testest du mit Tabs unter verschiedenen Adressen (`127.0.0.1` und `localhost`), weil sie ihre Anmeldung im `localStorage` getrennt halten.
-
-### Ausrollen
-
-Neue Versionen gehen zuerst mit `npm run deploy:staging` auf die Staging-VM und danach mit `npm run deploy` auf den Server. Beide bekommen dasselbe Paket: `dist/`, die Karte und den Server als eine Datei (`npm run build:server`). Die Spielwelten bleiben dabei unberührt. Eine unlesbare Spielwelt legt der Server als `world.json.kaputt-…` zur Seite und beginnt neu.
-
-**Server** (`https://maisacher-leben.de`, Debian 13): `npm run deploy` überträgt alles per SSH nach `/opt/maisacher-leben` und startet die Container (Standard `janker@maisacher-leben.de`, Port 2228, mit sudo ohne Passwort, Schlüssel `~/.ssh/id_omp`; `DEPLOY_HOST`, `SSH_PORT` und `SSH_KEY` überschreiben das). Von Hand: `ssh -p 2228 janker@maisacher-leben.de`. Einen frischen Server, der noch auf Port 22 hört, richtet `SSH_PORT=22 npm run deploy -- --einrichten` vollständig ein (`deploy/host/einrichten.sh`).
-
-- **Container** (`deploy/compose.yaml`): das Spiel ohne eigenen Zugang zum Internet, Traefik als Reverse Proxy mit Zertifikaten von Let's Encrypt (`deploy/traefik/`) und CrowdSec. Spielwelt: `data/world.json`, Einladungen: `data/einladungen.txt`.
-- **Einladungen** (auf dem Server): `einladung NAME` legt eine an und gibt den Link zum Verschicken aus, `einladung` zeigt die Liste. Ändern und löschen mit `sudo nano /opt/maisacher-leben/data/einladungen.txt` (je Zeile Link und Name); der laufende Server liest die Datei selbst neu, eine gelöschte Zeile sperrt binnen einer Minute. Der Name steht vorausgefüllt im Namensfeld. Wer seinen Link weitergibt, teilt seinen Hof.
-- **Firewall** (`deploy/host/firewall.nft`): offen sind nur SSH, Port 80 (Zertifikatsprüfung und Umleitung auf HTTPS) und 443. Port 443 ist nur aus den Ländern in `/etc/maisacher/laender.conf` erreichbar; nach einer Änderung `sudo maisacher-laender` aufrufen. Port 80 muss für alle Länder offen bleiben, sonst kann Let's Encrypt das Zertifikat nicht verlängern. Die Netze der Länder frischt ein Timer täglich auf (Quelle: ipdeny.com).
-- **CrowdSec** liest das SSH-Protokoll und die Zugriffe auf Traefik und sperrt Angreifer in der Firewall. Sperren ansehen: `sudo docker compose exec crowdsec cscli decisions list`, aufheben: `… cscli decisions delete --ip ADRESSE` (jeweils in `/opt/maisacher-leben`).
-- **Updates:** Debian, Docker und die CrowdSec-Sperre täglich über `unattended-upgrades`, die Images jeden Montag um 4:30 Uhr. Neue Kernel wirken erst nach einem Neustart.
-
-**Staging** (VM im Heimnetz, `http://192.168.11.10:8080`): systemd-Dienst statt Docker, Dateien in `deploy/staging/`. Spielwelt: `/var/lib/maisacher-leben/world.json`. Zum Ausprobieren braucht es dort keine Einladung, und jeder neue Spieler startet mit 100.000.000 € (`STARTGELD` in der Unit). Deshalb nimmt nginx dort nur Adressen aus dem Heimnetz an, und Port 8080 darf nicht nach außen weitergeleitet werden. HTTPS macht dort nginx mit dem Wildcard-Zertifikat, das die OPNsense per SFTP nach `/etc/ssl/acme/` lädt; `acme-reload.path` lädt nginx danach neu. nginx und die Reload-Dienste sind einmalig eingerichtet und nicht Teil des Ausrollens; nach einer Änderung an `deploy/staging/nginx-maisach.conf` die Datei nach `/etc/nginx/sites-available/maisach` kopieren und `nginx -t && systemctl reload nginx` ausführen.
-
-**Schutz im Spiel:** Der Server prüft jede Aktion gegen feste Listen (`server/aktionen.ts`), lässt auf dem Server nur mit gültiger Einladung hinein (`NUR_MIT_EINLADUNG=1`; der Code ist zu lang zum Raten und steht hinter dem `#`, also in keinem Zugriffsprotokoll), bremst den Chat und trennt Verbindungen, die sich nicht binnen zehn Sekunden anmelden, zu viel schicken oder nichts abholen. Der Proxy begrenzt Anfragen je Anschluss (Karte, Musik und Programm strenger) und nennt den Besucher in `X-Real-IP`; ausgewertet wird das nur mit `TRUST_PROXY=1`. Bei IPv6 zählt das /64-Netz als ein Anschluss. Eine Content-Security-Policy erlaubt der Seite nur eigene Dateien; wer im Client etwas von anderen Servern lädt, muss sie in `server/main.ts` erweitern.
-
-**Impressum und Datenschutz** stehen als eigene Seiten in `public/impressum.html` und `public/datenschutz.html` und sind ohne Einladung erreichbar. Wer ändert, was der Server speichert oder weitergibt (Protokolle, Fristen, Dienste), muss die Datenschutzerklärung mit anpassen.
 
 ### Aufbau
 
@@ -113,7 +94,7 @@ Neue Versionen gehen zuerst mit `npm run deploy:staging` auf die Staging-VM und 
 src/core/      Spielkern ohne Browserbezug: Zeit, Felder, Simulation, Automatik, Tank, Lager und Transport, Betriebe, Energie, Vermögen
 src/net/       Protokoll, Verbindung zum Server, Browser-Einstellungen
 server/        Mehrspieler-Server: Welt, Spieler, Speichern (data/server/world.json), statische Dateien
-deploy/        Container, Traefik, CrowdSec und Einrichtung des Servers; staging/ für die Test-VM
+deploy/        Container, Traefik, CrowdSec und Einrichtung des Servers
 src/config/    alle Spielwerte (Preise, Maschinen, Früchte, Verbrauch) in balance.ts
 src/render/    Kartenzeichnung (Kacheln, rough.js), Maschinen-Sprites, Feld-Overlays
 src/scenes/    Phaser-Szene: Kamera, Eingabe, Sprites

@@ -122,6 +122,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6cf; tou
 .help .kette { margin: 14px 0; }
 .help .kette h4 { margin: 0 0 2px; font-size: 19px; }
 .help svg.chains { width: 100%; max-width: 900px; height: auto; display: block; margin: 6px 0 10px; }
+.help svg.fluss g { transition: opacity 0.15s; }
+.help svg.fluss .linie { pointer-events: none; }
+.help svg.fluss.aktiv :is(.knoten, .linie):not(.an) { opacity: 0.15; }
 .help table.prices { border-collapse: collapse; margin: 6px 0 10px; }
 .help table.prices td, .help table.prices th { padding: 2px 8px; text-align: left; vertical-align: top; }
 .help img.preview { width: 56px; height: auto; display: block; }

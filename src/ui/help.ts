@@ -1,7 +1,7 @@
 import {
   BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, FUEL_PRICE_PER_L, TANKSTELLE,
   GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS, MP, OBSTHOF, PFERDEHOF, PRODUKT_QUELLE, RAW_GOOD_IDS, RENT_PER_HA_YEAR,
-  SUPERMARKT, VERKAUF, produkteVon, type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
+  SUPERMARKT, VERKAUF, produkteVon, type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId, type VerkaufKind,
 } from '../config/balance';
 import { isVerkauf } from '../core/betriebe';
 import { harvestAction, maschineFuer } from '../core/fields';
@@ -24,17 +24,21 @@ const ct = (euro: number): string => `${(euro * 100).toFixed(0)} ct`;
 /** Ein Zufluss oder Abfluss: Kasten am Rand, Beschriftung und Maschinen über dem Pfeil. */
 interface Zweig { box: string; label: string; schritte?: [MachineTypeId, string][] }
 
+function svgText(parent: SVGElement, x: number, y: number, label: string, size: number, fill = '#4a3b28'): void {
+  const t = svgNode('text', { x, y, 'font-size': size, fill, 'text-anchor': 'middle' });
+  t.textContent = label;
+  parent.appendChild(t);
+}
+function svgBox(parent: SVGElement, x: number, y: number, w: number, h: number, stroke = '#8a7550'): void {
+  parent.appendChild(svgNode('rect', { x, y, width: w, height: h, rx: 8, fill: '#fbf6ea', stroke, 'stroke-width': 2 }));
+}
+
 /** Bild einer Warenkette: links, was ankommt, in der Mitte der Betrieb, rechts, was daraus wird. */
 function flussbild(name: string, sub: string, rein: Zweig[], raus: Zweig[]): SVGSVGElement {
   const H = 96 * Math.max(rein.length, raus.length);
   const svg = svgNode('svg', { viewBox: `0 0 900 ${H + 8}`, class: 'chains', role: 'img', 'aria-label': `Warenkette ${name}` });
-  const text = (x: number, y: number, label: string, size: number, fill = '#4a3b28') => {
-    const t = svgNode('text', { x, y, 'font-size': size, fill, 'text-anchor': 'middle' });
-    t.textContent = label;
-    svg.appendChild(t);
-  };
-  const box = (x: number, y: number, w: number, h: number) =>
-    svg.appendChild(svgNode('rect', { x, y, width: w, height: h, rx: 8, fill: '#fbf6ea', stroke: '#8a7550', 'stroke-width': 2 }));
+  const text = (x: number, y: number, label: string, size: number, fill?: string) => svgText(svg, x, y, label, size, fill);
+  const box = (x: number, y: number, w: number, h: number) => svgBox(svg, x, y, w, h);
   /** Die Zweige einer Seite: Kasten bei x, daneben der Pfeil von x1 nach x2. */
   const seite = (zweige: Zweig[], x: number, w: number, x1: number, x2: number) => zweige.forEach((z, i) => {
     const c = 4 + (H * (i + 0.5)) / zweige.length;
@@ -58,6 +62,38 @@ function flussbild(name: string, sub: string, rein: Zweig[], raus: Zweig[]): SVG
   text(487, H / 2 + 24, sub, 14, '#8a7d68');
   seite(rein, 10, 150, 162, 398);
   seite(raus, 722, 168, 574, 718);
+  return svg;
+}
+
+/** Der Geldkreislauf: ausgeben, ernten, liefern und im Betrieb wieder zu Geld machen. */
+function kreislaufbild(): SVGSVGElement {
+  const svg = svgNode('svg', { viewBox: '0 0 900 216', class: 'chains', role: 'img', 'aria-label': 'Geldkreislauf' });
+  const kaesten: [name: string, sub: string, x: number, y: number, w: number, h: number, stroke?: string][] = [
+    ['Geld', 'dein Konto', 10, 80, 130, 56, '#5aa845'],
+    ['Pacht, Saatgut, Maschinen', 'Geld ausgeben', 150, 6, 280, 52],
+    ['Säen und ernten', 'mit deinen Maschinen', 490, 6, 190, 52],
+    ['Lager am Hof', 'Ware wartet hier', 720, 80, 170, 56],
+    ['Lieferwagen', 'bringt sie zum Betrieb', 490, 158, 190, 52],
+    ['Betrieb', 'fremd: Geld sofort · eigen: Produkt verkaufen', 150, 158, 280, 52],
+  ];
+  for (const [name, sub, x, y, w, h, stroke] of kaesten) {
+    svgBox(svg, x, y, w, h, stroke);
+    svgText(svg, x + w / 2, y + h / 2 - 2, name, 18);
+    svgText(svg, x + w / 2, y + h / 2 + 16, sub, 13, '#8a7d68');
+  }
+  const pfeile: [linie: string, spitze: string][] = [
+    ['M75 80V32H144', 'M142 27L150 32L142 37Z'],
+    ['M430 32H484', 'M482 27L490 32L482 37Z'],
+    ['M680 32H805V74', 'M800 72L805 80L810 72Z'],
+    ['M805 136V184H686', 'M688 179L680 184L688 189Z'],
+    ['M490 184H436', 'M438 179L430 184L438 189Z'],
+    ['M150 184H75V142', 'M70 144L75 136L80 144Z'],
+  ];
+  for (const [linie, spitze] of pfeile) {
+    svg.append(
+      svgNode('path', { d: linie, fill: 'none', stroke: '#4a3b28', 'stroke-width': 2 }),
+      svgNode('path', { d: spitze, fill: '#4a3b28' }));
+  }
   return svg;
 }
 
@@ -89,6 +125,125 @@ function abfluesse(kind: BuyerKind): Zweig[] {
     BUYER_KINDS.filter((k) => BUYERS[k].goods.includes(g)).map((k) => ({ box: BUYERS[k].name, label: priced(g), schritte: [LIEFERN] })));
   if (kind === 'obsthof') raus.push({ box: 'Kunden', label: `ab Hof ${formatEuro(OBSTHOF.pricePerT)}/t` });
   return raus;
+}
+
+/** Zeilen von oben nach unten: erst Betriebe, die selbst an Kunden verkaufen, dann die, deren Produkte in Läden gehen. */
+const FLUSS_BETRIEBE: Exclude<BuyerKind, VerkaufKind>[] = ['pferdehof', 'holzbetrieb', 'biogas', 'gemuesehof', 'baeckerei', 'brauerei', 'viehzucht', 'obsthof'];
+/** Läden und die Mitte ihres Kastens. */
+const FLUSS_LAEDEN: [VerkaufKind, number][] = [['supermarkt', 254], ['gaststaette', 346], ['metzger', 430], ['getraenkemarkt', 506]];
+
+/** Was ein Betrieb ohne Umweg über einen Laden verkauft: Name und Preis. */
+function direktverkauf(kind: BuyerKind): [string, string] {
+  if (kind === 'pferdehof') return ['Reitstunden', `${formatEuro(PFERDEHOF.pricePerT)}/t Heu`];
+  if (kind === 'biogas') return ['Biogas', perKwh(BIOGAS.gasPricePerKwh)];
+  if (kind === 'holzbetrieb') {
+    const h = Object.values(HOLZBETRIEB.produkte);
+    return [h.map((p) => p.name).join(', '), h.map((p) => `${formatEuro(p.pricePerT)}/t`).join(', ')];
+  }
+  return ['Hofladen', `${formatEuro(GEMUESEHOF.pricePerT)}/t`];
+}
+
+/** Bild aller Warenwege: Rohstoff, Betrieb, Produkt, Laden. Zeigen auf einen Kasten hebt seine Kette hervor. */
+function warenfluss(): SVGSVGElement {
+  const svg = svgNode('svg', { viewBox: '0 0 960 540', class: 'chains fluss', role: 'img', 'aria-label': 'Warenfluss vom Rohstoff bis zum Laden' });
+  // Kästen nach den Linien anhängen, damit sie oben liegen.
+  const linienEbene = svgNode('g', {});
+  const kastenEbene = svgNode('g', {});
+  svg.append(linienEbene, kastenEbene);
+  svgText(svg, 103, 16, 'Rohstoff (Preis beim Abnehmer)', 13, '#8a7d68');
+  svgText(svg, 325, 16, 'Betrieb (Kaufpreis)', 13, '#8a7d68');
+  svgText(svg, 552, 16, 'Produkt (Preis)', 13, '#8a7d68');
+  svgText(svg, 871, 16, 'Laden (Kaufpreis)', 13, '#8a7d68');
+
+  const knoten = new Map<string, SVGGElement>();
+  const linien: { von: string; nach: string; g: SVGGElement }[] = [];
+  /** Kasten um die Höhe `mitte`; grüner Rand, wo Kunden zahlen. */
+  const kasten = (k: string, x: number, mitte: number, w: number, h: number, name: string, sub: string, kunden = false, textX = x + w / 2): SVGGElement => {
+    const g = svgNode('g', { class: 'knoten', 'data-k': k });
+    svgBox(g, x, mitte - h / 2, w, h, kunden ? '#5aa845' : undefined);
+    svgText(g, textX, mitte - 2, name, 18);
+    svgText(g, textX, mitte + 14, sub, 13, '#8a7d68');
+    kastenEbene.appendChild(g);
+    knoten.set(k, g);
+    return g;
+  };
+  // Der dunkle Rand unter der Warenfarbe hält auch die fast weiße Milch sichtbar.
+  const linie = (von: string, nach: string, d: string, farbe: string): void => {
+    const g = svgNode('g', { class: 'linie' });
+    g.append(
+      svgNode('path', { d, fill: 'none', stroke: '#4a3b28', 'stroke-width': 5 }),
+      svgNode('path', { d, fill: 'none', stroke: farbe, 'stroke-width': 3 }));
+    linienEbene.appendChild(g);
+    linien.push({ von, nach, g });
+  };
+
+  /** Was in Läden gehen kann, von oben nach unten; `anlauf` ist der Weg eines Rohstoffs am Betrieb vorbei. */
+  const ausgaenge: { k: string; good: GoodId; y: number; anlauf?: string }[] = [];
+  let oben = 30;
+  for (const kind of FLUSS_BETRIEBE) {
+    const produkte = produkteVon(kind);
+    const n = Math.max(1, produkte.length);
+    const mitte = oben + 20 + ((n - 1) * 56) / 2;
+    const good: GoodId | undefined = BUYERS[kind].goods[0];
+    const roh = good ? `roh:${good}` : 'roh:obst';
+    const rohFarbe = GOODS[good ?? 'saft'].color;
+    if (good) {
+      const g = kasten(roh, 8, mitte, 190, 40, GOODS[good].name, `${formatEuro(GOODS[good].pricePerT)}/t`, false, 128);
+      const maschine = good === 'heu' ? 'traktor_maehwerk' : good === 'holz' ? 'harvester' : maschineFuer(harvestAction(good as CropId));
+      g.appendChild(svgNode('image', { href: spriteImage(MACHINES[maschine].sprite).url, x: 14, y: mitte - 17, width: 48, height: 34 }));
+      if (FLUSS_LAEDEN.some(([laden]) => BUYERS[laden].goods.includes(good))) {
+        const unten = mitte + 28;
+        ausgaenge.push({ k: roh, good, y: unten, anlauf: `M198 ${mitte + 12} C224 ${mitte + 12} 224 ${unten} 250 ${unten} H652` });
+      }
+    } else kasten(roh, 8, mitte, 190, 40, 'Obst', 'wächst von selbst');
+    const betrieb = `b:${kind}`;
+    kasten(betrieb, 250, mitte, 150, 40, BUYERS[kind].name, formatEuro(BETRIEB_PRICE[kind]));
+    linie(roh, betrieb, `M198 ${mitte}H250`, rohFarbe);
+    if (!produkte.length) {
+      const [name, sub] = direktverkauf(kind);
+      kasten(`d:${kind}`, 452, mitte, 200, 40, name, sub, true);
+      linie(betrieb, `d:${kind}`, `M400 ${mitte}H452`, rohFarbe);
+    }
+    produkte.forEach((ware, i) => {
+      const y = oben + 20 + i * 56;
+      const abHof = kind === 'obsthof' ? `, ab Hof ${formatEuro(OBSTHOF.pricePerT)}/t` : '';
+      kasten(`p:${ware}`, 452, y, 200, 40, GOODS[ware].name, `${formatEuro(GOODS[ware].pricePerT)}/t${abHof}`, !!abHof);
+      linie(betrieb, `p:${ware}`, `M400 ${mitte}C426 ${mitte} 426 ${y} 452 ${y}`, GOODS[ware].color);
+      ausgaenge.push({ k: `p:${ware}`, good: ware, y });
+    });
+    oben += n * 56;
+  }
+  for (const [laden, mitte] of FLUSS_LAEDEN) {
+    const n = BUYERS[laden].goods.length;
+    kasten(`b:${laden}`, 790, mitte, 162, Math.max(44, 12 * n + 16), BUYERS[laden].name, formatEuro(BETRIEB_PRICE[laden]), true);
+    ausgaenge.filter((a) => BUYERS[laden].goods.includes(a.good)).forEach((a, j) => {
+      const ziele = FLUSS_LAEDEN.filter(([k]) => BUYERS[k].goods.includes(a.good));
+      const i = ziele.findIndex(([k]) => k === laden);
+      const yA = a.anlauf ? a.y : a.y + (i - (ziele.length - 1) / 2) * 8;
+      const yE = mitte + (j - (n - 1) / 2) * 12;
+      linie(a.k, `b:${laden}`, `${a.anlauf ?? `M652 ${yA}`} C721 ${yA} 721 ${yE} 790 ${yE}`, GOODS[a.good].color);
+    });
+  }
+
+  /** Alles, was vor und nach einem Kasten in seiner Kette liegt. */
+  const kette = (start: string): Set<string> => {
+    const an = new Set([start]);
+    const lauf = (k: string, a: 'von' | 'nach', b: 'von' | 'nach'): void =>
+      linien.forEach((l) => { if (l[a] === k) { an.add(l[b]); lauf(l[b], a, b); } });
+    lauf(start, 'von', 'nach');
+    lauf(start, 'nach', 'von');
+    return an;
+  };
+  const zeigen = (k?: string): void => {
+    const an = k ? kette(k) : null;
+    svg.classList.toggle('aktiv', !!an);
+    knoten.forEach((g, key) => g.classList.toggle('an', !!an?.has(key)));
+    linien.forEach((l) => l.g.classList.toggle('an', !!an && an.has(l.von) && an.has(l.nach)));
+  };
+  svg.addEventListener('pointerover', (ev) => zeigen((ev.target as Element).closest<SVGElement>('[data-k]')?.dataset.k));
+  // Auf dem iPad bleibt die Kette nach dem Antippen stehen.
+  svg.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') zeigen(); });
+  return svg;
 }
 
 /** Wofür welche Maschine da ist, je Arbeit. */
@@ -133,6 +288,11 @@ export function helpContent(): HTMLElement {
   return el('div', { class: 'help' },
     section('Worum geht es?',
       p('Du bewirtschaftest einen Hof in der Gemeinde Maisach, allein oder zusammen mit bis zu neun Mitspielern an anderen Computern. Auf der Startseite wählst du „Einzelspieler“ oder „Mehrspieler“ und dann, in welchem Ort dein Hof liegt: Jedes Dorf und jeder Weiler hat einen Hof auf dem Platz eines echten Bauernhofs, mit zwei Äckern zum Start. Pachte Felder, säe und ernte mit deinen Maschinen und verdiene Geld. Mit dem Gewinn kaufst du Saatgut, weitere Maschinen, Felder, Betriebe und Kraftwerke.')),
+    section('Auf einen Blick',
+      p('So kommt Geld herein: Du pachtest Felder, erntest und lieferst. Fremde Betriebe bezahlen die Ware sofort. Dein eigener Betrieb macht daraus ein Produkt, das mehr einbringt; Geld gibt es dann erst, wenn es verkauft ist. Holz bringt der Harvester ohne Umweg über das Lager zum Holzbetrieb.'),
+      kreislaufbild(),
+      p('Der Weg jeder Ware, von links nach rechts. Zeig auf einen Kasten (auf dem iPad: antippen), dann siehst du seine ganze Kette. Grüner Rand: Hier zahlen Kunden.'),
+      warenfluss()),
     chainSection(),
     section('Steuerung',
       list(
@@ -193,15 +353,17 @@ export function helpContent(): HTMLElement {
     section('Eigene Betriebe',
       list(
         'Biogasanlagen, Pferdehöfe, Bäckereien, die Brauerei, Viehzuchtbetriebe, Metzger, Gaststätten, Holzbetriebe, Gemüsehöfe, Obsthöfe, den Getränkemarkt und Supermärkte kannst du kaufen: im Rathaus unter „Betriebe“ (dort lässt sich die Liste nach Art filtern) oder mit einem Klick auf den Betrieb in der Karte. Jeder Betrieb gehört nur einem Spieler. Kaufen kannst du nur, was du selbst beliefern kannst, mit mindestens einer seiner Waren: eine Biogasanlage mit Maishäcksler, einen Pferdehof mit Traktor mit Mähwerk, einen Holzbetrieb mit Forst-Harvester, einen Metzger mit eigener Viehzucht, den Getränkemarkt mit eigenem Obsthof, eine Gaststätte mit eigener Bäckerei, der Brauerei oder einem Obsthof, einen Supermarkt mit einer seiner fünf Waren. Beim Gemüsehof ist der Kartoffelroder dabei.',
-        `In deiner Biogasanlage wird aus Mais Biogas, das sofort ins Gasnetz eingespeist und bezahlt wird (${ct(BIOGAS.gasPricePerKwh)} je kWh). In deiner Bäckerei wird aus Weizen Brot, in deiner Brauerei aus Gerste Bier; dabei bringt die Ware selbst kein Geld, erst das verkaufte Produkt.`,
-        `In deiner Viehzucht wird aus Raps Milch und Fleisch. ${betriebInfo('viehzucht')} Die Milch geht an Supermärkte, das Fleisch an Metzger.`,
+        `Biogasanlage: ${betriebInfo('biogas')} Das Gas wird sofort bezahlt.`,
+        `Bäckerei: ${betriebInfo('baeckerei')} Die Ware selbst bringt dabei kein Geld, erst das verkaufte Brot.`,
+        `Brauerei: ${betriebInfo('brauerei')} Geld gibt es auch hier erst für das verkaufte Bier.`,
+        `Viehzucht: ${betriebInfo('viehzucht')} Die Milch geht an Supermärkte, das Fleisch an Metzger.`,
+        `Holzbetrieb: ${betriebInfo('holzbetrieb')}`,
         `In deiner eigenen Metzgerei verkaufst du Fleisch an Endkunden. ${betriebInfo('metzger')}`,
         `Auf deinem Pferdehof kannst du mit Heu Reitstunden anbieten: Jeden Tag werden bis zu ${PFERDEHOF.perDayT.toLocaleString('de-DE')} t aus dem Vorrat verfüttert, und die Reitstunden bringen ${formatEuro(PFERDEHOF.pricePerT)} je verfütterter Tonne. Ins Lager passen ${PFERDEHOF.capT} t; von Oktober bis April wird nicht gemäht, dafür brauchst du Vorrat.`,
         `Im Hofladen deines Gemüsehofs kaufen die Kunden jeden Tag bis zu ${GEMUESEHOF.perDayT.toLocaleString('de-DE')} t Kartoffeln aus dem Vorrat, für ${formatEuro(GEMUESEHOF.pricePerT)} je Tonne. Ins Lager passen ${GEMUESEHOF.capT} t. Beim Kauf ist ein Kartoffelroder dabei.`,
         `Auf deinem Obsthof wachsen Äpfel, Kirschen oder Blaubeeren, aus denen gleich Fruchtsaft wird. ${betriebInfo('obsthof')} Ernten musst du nichts. Getränkemarkt, Gaststätten und Supermärkte zahlen mehr als die Kunden ab Hof (${formatEuro(GOODS.saft.pricePerT)} je Tonne); wie viel wohin geht, stellst du in der Verteilung ein.`,
         `In deinem Getränkemarkt kaufen Kunden Fruchtsaft, den dein Obsthof oder ein Mitspieler dorthin liefert. ${betriebInfo('getraenkemarkt')}`,
         `Der Supermarkt ist der teuerste Betrieb (${formatEuro(SUPERMARKT.price)}) und verkauft fünf Waren. ${betriebInfo('supermarkt')} Je mehr verschiedene Waren du lieferst, desto mehr verdienst du.`,
-        'In deinem Holzbetrieb wird aus dem angelieferten Holz Brennholz oder Möbel. Beides wird gleich bei der Lieferung verkauft.',
         'Brot, Bier, Fruchtsaft, Milch und Fleisch holt der Lieferwagen des Betriebs von selbst ab und bringt sie nach deiner Verteilung zu den Abnehmern. Beim Kauf einer Bäckerei, der Brauerei, eines Obsthofs oder einer Viehzucht ist ein eigener Lieferwagen dabei. Ist einem Betrieb keiner zugeordnet, bleibt seine Ware dort liegen.',
         `In deiner eigenen Gaststätte kaufen die Gäste jeden Tag aus dem Vorrat und bringen mehr als eine Gaststätte, die dir nicht gehört. Je Ware passen ${GASTSTAETTE.capT} t ins Lager, ein volles Lager nimmt nichts mehr an.`,
         'Im Auswahlfeld deines Betriebs schaltest du „Lieferungen von Mitspielern annehmen“ ein oder aus. Lieferungen von Mitspielern bezahlst du zum festen Preis von deinem Konto und verarbeitest die Ware selbst. Reicht dein Guthaben nicht, nimmt der Betrieb sie nicht an.',

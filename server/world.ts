@@ -16,7 +16,7 @@ import { aktionsPruefer } from './aktionen';
 
 /** Warteraum, bis alle „Start“ gedrückt haben; danach läuft die Runde. */
 export type Phase = LobbyMsg['phase'];
-export interface SavedPlayer { id: string; token: string; name: string; lastSeen: number; ready: boolean; state: GameState }
+export interface SavedPlayer { id: string; token: string; name: string; einladung?: string | null; lastSeen: number; ready: boolean; state: GameState }
 /** Speicherstände, die sich laden lassen; ältere werden verworfen. */
 export const SAVE_VERSIONS = [7, 8, 9] as const;
 export interface SavedWorld { version: (typeof SAVE_VERSIONS)[number]; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[]; chat?: ChatLine[] }
@@ -91,6 +91,8 @@ export interface Player {
   id: string;
   token: string;
   name: string;
+  /** Einladung, zu der dieser Spieler gehört; geht nie an Mitspieler. */
+  einladung: string | null;
   state: GameState;
   store: GameStore;
   sim: Simulation;
@@ -164,14 +166,14 @@ export class World {
       // Die Karte kann sich geändert haben: Wer am Hof steht, steht am Hof der aktuellen Karte.
       const hof = hofOf(map, sp.state.hofId);
       for (const m of sp.state.machines) if (m.status === 'bereit') [m.x, m.y] = parkPosition(hof, m.parkSlot);
-      w.players.push({ ...w.makePlayer(sp.id, sp.token, sp.name, sp.state, false, opts.now), ready: sp.ready });
+      w.players.push({ ...w.makePlayer(sp.id, sp.token, sp.name, sp.state, false, opts.now, sp.einladung ?? null), ready: sp.ready });
     }
     return w;
   }
 
-  private makePlayer(id: string, token: string, name: string, state: GameState, connected: boolean, now: number): Player {
+  private makePlayer(id: string, token: string, name: string, state: GameState, connected: boolean, now: number, einladung: string | null): Player {
     const store = new GameStore(state, this.map, this.linkFor(id));
-    return { id, token, name, state, store, sim: new Simulation(store), connected, ready: false, readySince: now, lastSeen: now, lastSeq: 0 };
+    return { id, token, name, einladung, state, store, sim: new Simulation(store), connected, ready: false, readySince: now, lastSeen: now, lastSeq: 0 };
   }
 
   serialize(): SavedWorld {
@@ -182,7 +184,7 @@ export class World {
       dayFrac: this.dayFrac,
       speed: this.speed,
       nextPlayerId: this.nextPlayerId,
-      players: this.players.map((p) => ({ id: p.id, token: p.token, name: p.name, lastSeen: p.lastSeen, ready: p.ready, state: p.state })),
+      players: this.players.map((p) => ({ id: p.id, token: p.token, name: p.name, einladung: p.einladung, lastSeen: p.lastSeen, ready: p.ready, state: p.state })),
       chat: this.chat,
     };
   }
@@ -190,6 +192,16 @@ export class World {
   playerList(): readonly Player[] { return this.players; }
   byId(id: string): Player | undefined { return this.players.find((p) => p.id === id); }
   byToken(token: string): Player | undefined { return this.players.find((p) => p.token === token); }
+
+  /** Der Spieler zu dieser Einladung. Wer schon vor den Einladungen mitspielte, wird an seiner Anmeldemarke erkannt und übernommen. */
+  mitEinladung(einladung: string, token: string | null): Player | undefined {
+    const eigener = this.players.find((p) => p.einladung === einladung);
+    if (eigener) return eigener;
+    const alt = token ? this.byToken(token) : undefined;
+    if (!alt || alt.einladung !== null) return undefined;
+    alt.einladung = einladung;
+    return alt;
+  }
 
   lobby(token: string | null): LobbyMsg {
     const me = token ? this.byToken(token) : undefined;
@@ -224,7 +236,10 @@ export class World {
     return line;
   }
 
-  join(rawName: string, hofId: string, now: number): JoinResult {
+  join(rawName: string, hofId: string, now: number, einladung: string | null = null): JoinResult {
+    if (einladung && this.players.some((p) => p.einladung === einladung)) {
+      return { ok: false, reason: 'Mit deiner Einladung spielt schon jemand mit. Lade die Seite neu, dann spielst du dort weiter.' };
+    }
     if (this.phase === 'laeuft') return { ok: false, reason: 'Gerade läuft eine Runde. Neue Spieler können erst mitspielen, wenn sie beendet ist.' };
     const name = cleanName(rawName);
     if (name.length < 1 || name.length > 20) return { ok: false, reason: 'Bitte einen Namen mit 1 bis 20 Zeichen eingeben' };
@@ -242,7 +257,7 @@ export class World {
     const state = createNewGame(this.map, hofId, this.day, { fields });
     state.dayFrac = this.dayFrac;
     state.speed = this.speed;
-    const player = this.makePlayer(`p${this.nextPlayerId++}`, crypto.randomUUID(), name, state, true, now);
+    const player = this.makePlayer(`p${this.nextPlayerId++}`, crypto.randomUUID(), name, state, true, now, einladung);
     this.players.push(player);
     return { ok: true, player };
   }

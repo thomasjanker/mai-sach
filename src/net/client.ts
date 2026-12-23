@@ -87,7 +87,7 @@ export class Connection {
 }
 
 /** Anmeldung beim Server, auch nach einem Verbindungsabbruch. */
-export const hello = (prefs: Prefs): ClientMsg => ({ t: 'hello', token: prefs.token, pass: prefs.pass });
+export const hello = (prefs: Prefs): ClientMsg => ({ t: 'hello', token: prefs.token, einladung: prefs.einladung });
 
 const sig = (v: unknown): string => JSON.stringify(v);
 
@@ -214,7 +214,7 @@ export function watchConnection(conn: Connection, prefs: Prefs): void {
     conn.send(hello(prefs));
     const lobby = (await conn.next('lobby', 'kicked', 'locked')) as LobbyMsg | Extract<ServerMsg, { t: 'kicked' | 'locked' }>;
     if (lobby.t === 'kicked') return;
-    if (lobby.t === 'locked') return location.reload(); // Passwort geändert: beim Neuladen wird danach gefragt
+    if (lobby.t === 'locked') return location.reload(); // Einladung zurückgenommen: beim Neuladen steht der Hinweis da
     if (lobby.resume) {
       hide();
     } else {

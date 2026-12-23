@@ -289,6 +289,57 @@ describe('Speichern', () => {
   });
 });
 
+describe('Einladungen', () => {
+  const E = 'e'.repeat(43);
+  const F = 'f'.repeat(43);
+  const neuGeladen = (w: World) => World.load(mapWithHoefe(), JSON.parse(JSON.stringify(w.serialize())), { now: 0 });
+
+  it('eine Einladung ist ein Spieler; ohne Einladung sind mehrere möglich', () => {
+    const w = newWorld();
+    expect(w.join('Anna', 'testdorf', 0, E).ok).toBe(true);
+    expect(w.join('Bernd', 'zweidorf', 0, E)).toEqual({ ok: false, reason: 'Mit deiner Einladung spielt schon jemand mit. Lade die Seite neu, dann spielst du dort weiter.' });
+    start(w); // auch in der laufenden Runde ist das der hilfreiche Hinweis
+    expect(w.join('Bernd', 'zweidorf', 0, E)).toMatchObject({ reason: expect.stringContaining('Mit deiner Einladung') });
+    const offen = newWorld();
+    join(offen, 'Anna', 'testdorf');
+    expect(offen.join('Bernd', 'zweidorf', 0).ok).toBe(true);
+  });
+
+  it('der Spieler wird nach Neustart wiedergefunden, ohne und mit fremder Marke', () => {
+    const w = newWorld();
+    const r = w.join('Anna', 'testdorf', 0, E);
+    if (!r.ok) throw new Error(r.reason);
+    const bernd = w.join('Bernd', 'zweidorf', 0, F);
+    if (!bernd.ok) throw new Error(bernd.reason);
+    const w2 = neuGeladen(w);
+    expect(w2.mitEinladung(E, null)?.name).toBe('Anna');
+    expect(w2.mitEinladung(E, bernd.player.token)?.name).toBe('Anna');
+    expect(w2.mitEinladung('g'.repeat(43), r.player.token)).toBeUndefined();
+  });
+
+  it('wer vor den Einladungen mitspielte, wird an der Marke erkannt und übernommen', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    const data = JSON.parse(JSON.stringify(w.serialize()));
+    delete data.players[0].einladung; // Speicherstand von vorher
+    const w2 = World.load(mapWithHoefe(), data, { now: 0 });
+    expect(w2.mitEinladung(E, null)).toBeUndefined();
+    expect(w2.mitEinladung(E, a.token)?.name).toBe('Anna');
+    expect(neuGeladen(w2).mitEinladung(E, null)?.name).toBe('Anna');
+    expect(w2.mitEinladung(F, a.token)).toBeUndefined();
+  });
+
+  it('Mitspieler bekommen den Code nie zu sehen', () => {
+    const w = newWorld();
+    w.join('Anna', 'testdorf', 0, E);
+    const b = w.join('Bernd', 'zweidorf', 0, F);
+    if (!b.ok) throw new Error(b.reason);
+    start(w);
+    expect(JSON.stringify(w.lobby(b.player.token))).not.toContain(E);
+    expect(w.snapshotJson(b.player.id)).not.toContain(E);
+  });
+});
+
 describe('Warteraum und Rundenende', () => {
   it('Geschwindigkeit: im Warteraum für alle wählbar, bleibt beim Speichern, neue Runde wieder 4×', () => {
     const w = new World(mapWithHoefe(), {});

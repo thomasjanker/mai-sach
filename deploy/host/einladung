@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Einladungslinks verwalten; liegt auf Server und Staging unter /usr/local/bin.
+#   einladung          Liste ansehen
+#   einladung NAME     neue Einladung anlegen und den Link ausgeben
+# Ändern und löschen: die Datei bearbeiten, der laufende Server liest sie selbst neu.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+ORDNER=/opt/maisacher-leben/data
+ADRESSE=https://maisacher-leben.de
+# Staging überschreibt beides
+if [ -e /etc/maisacher/einladung.conf ]; then . /etc/maisacher/einladung.conf; fi
+datei="$ORDNER/einladungen.txt"
+
+if [ "$#" = 0 ]; then
+  if [ -e "$datei" ]; then cat "$datei"; else echo "Noch keine Einladungen. Neu: einladung NAME"; fi
+  exit
+fi
+
+name="$*"
+name="${name//[$'\t\r\n']/ }"
+code="$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 43 || true)" # ohne Sonderzeichen: Messenger machen den ganzen Link anklickbar
+if [ ! -e "$datei" ]; then
+  install -m 600 -o "$(stat -c %u "$ORDNER")" -g "$(stat -c %g "$ORDNER")" /dev/null "$datei"
+  echo "# Link und Name, eine Einladung je Zeile. Zeile löschen = Zugang weg (binnen einer Minute)." >> "$datei"
+fi
+if [ -n "$(tail -c 1 "$datei")" ]; then echo >> "$datei"; fi
+link="$ADRESSE/#einladung=$code"
+echo "$link  $name" >> "$datei"
+echo "$link"

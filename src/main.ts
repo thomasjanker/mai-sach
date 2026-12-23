@@ -7,11 +7,12 @@ import { GameStore } from './core/store';
 import type { GameState } from './core/types';
 import { RivalIndex } from './core/world';
 import { Connection, attachRemote, hello, leave, watchConnection } from './net/client';
+import { EINLADUNG_ANKER, einladungAus } from './net/einladung';
 import type { LobbyMsg, ServerMsg } from './net/protocol';
 import { loadPrefs, savePrefs } from './net/prefs';
 import { WorldScene } from './scenes/WorldScene';
 import { createChat } from './ui/chat';
-import { askPassword } from './ui/passwordScreen';
+import { showEinladungNoetig } from './ui/einladungScreen';
 import { showStartScreen } from './ui/startScreen';
 import { createUI } from './ui/ui';
 import { showWaitingRoom } from './ui/waitingRoom';
@@ -19,6 +20,8 @@ import { showWaitingRoom } from './ui/waitingRoom';
 type StateMsg = Extract<ServerMsg, { t: 'state' }>;
 
 async function main(): Promise<void> {
+  // Einladungslink in einem offenen Tab geöffnet: Er ändert nur den Anker, also neu laden
+  window.addEventListener('hashchange', () => { if (location.hash.startsWith(EINLADUNG_ANKER)) location.reload(); });
   const ui = document.getElementById('app')!; // Bildschirme und Spieloberfläche; der Chat liegt daneben und bleibt
   ui.innerHTML = '<div class="loading">Karte von Maisach wird geladen …</div>';
   await document.fonts.load('22px "Patrick Hand"');
@@ -26,6 +29,14 @@ async function main(): Promise<void> {
   if (!res.ok) throw new Error(`Karte konnte nicht geladen werden (HTTP ${res.status})`);
   const map = (await res.json()) as MapData;
   const prefs = loadPrefs();
+  if (location.hash.startsWith(EINLADUNG_ANKER)) {
+    const neu = einladungAus(location.hash) ?? location.hash.slice(EINLADUNG_ANKER.length); // auch verstümmelt: dann lehnt der Server ab
+    if (neu !== prefs.einladung) {
+      // Wer bisher mit dem gemeinsamen Passwort dabei war, behält Marke und Namen: So übernimmt der Server seinen Hof
+      if (prefs.einladung) Object.assign(prefs, { token: null, name: '', camera: null });
+      prefs.einladung = neu; // noch nicht speichern: Ein ungültiger Link soll eine gültige Einladung nicht überschreiben
+    }
+  }
 
   let conn: Connection;
   try {
@@ -59,15 +70,14 @@ async function main(): Promise<void> {
       resolve(m);
     });
   });
-  // Anmelden; verlangt der Server ein Spiel-Passwort, so lange fragen, bis es stimmt
+  // Anmelden
+  let vorschlag = '';
+  conn.on('eingeladen', (m) => { vorschlag = m.name; });
   conn.send(hello(prefs));
-  let fehler = prefs.pass ? 'Das Passwort stimmt nicht' : null;
-  for (let m = await conn.next('lobby', 'locked'); m.t === 'locked'; m = await conn.next('lobby', 'locked')) {
-    prefs.pass = await askPassword(ui, m.gesperrt ? 'Zu viele falsche Passwörter. Bitte warte ein paar Minuten.' : fehler);
-    fehler = 'Das Passwort stimmt nicht';
-    await conn.reopen().catch(() => location.reload()); // die Verbindung kann beim Warten abgerissen sein
-    conn.send(hello(prefs));
-  }
+  const antwort = await conn.next('lobby', 'locked');
+  if (location.hash.startsWith(EINLADUNG_ANKER)) history.replaceState(null, '', location.pathname + location.search); // raus aus Adresse und Verlauf
+  if (antwort.t === 'locked') return showEinladungNoetig(ui, prefs.einladung !== '');
+  if (lobby!.resume) prefs.name = lobby!.resume.name; // zweites Gerät
   savePrefs(prefs);
 
   // Ab der Anmeldung (auch schon auf dem Startbildschirm eines Rückkehrers): Schlusswertung und Verbindungsabbrüche anzeigen
@@ -86,7 +96,7 @@ async function main(): Promise<void> {
   let notice: string | null = null;
   let first: StateMsg | null = null;
   while (!first) {
-    const choice = await showStartScreen(ui, map, () => lobby!, onLobby, { name: prefs.name, notice }, chat);
+    const choice = await showStartScreen(ui, map, () => lobby!, onLobby, { name: prefs.name || vorschlag, notice }, chat);
     ui.innerHTML = '<div class="loading">Spiel wird vorbereitet …</div>';
     if (choice.kind === 'neu') {
       conn.send({ t: 'join', name: choice.name, hofId: choice.hofId });

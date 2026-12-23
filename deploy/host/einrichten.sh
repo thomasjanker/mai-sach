@@ -64,8 +64,7 @@ install -d -o 10001 -g 10001 -m 700 data
 install -d -m 700 acme
 install -d -m 755 logs
 if [ ! -e .env ]; then
-  (umask 077; echo "GAME_PASSWORD=${GAME_PASSWORD:?Beim ersten Mal GAME_PASSWORD angeben}" > .env)
-  echo "CROWDSEC_KEY=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 40 || true)" >> .env
+  (umask 077; echo "CROWDSEC_KEY=$(tr -dc A-Za-z0-9 < /dev/urandom | head -c 40 || true)" > .env)
 fi
 install -m 644 host/logrotate /etc/logrotate.d/maisacher
 

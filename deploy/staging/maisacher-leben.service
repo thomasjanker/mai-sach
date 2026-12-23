@@ -11,8 +11,7 @@ Environment=PORT=8080
 Environment=DATA_DIR=/var/lib/maisacher-leben
 # nginx auf derselben VM nennt den Besucher. Port 8080 ist zusätzlich im Heimnetz offen, das genügt zum Testen
 Environment=TRUST_PROXY=1
-# Spiel-Passwort (GAME_PASSWORD=…); liegt nur auf der VM, das Ausrollen rührt es nicht an
-EnvironmentFile=-/etc/maisacher-leben.env
+Environment=NUR_MIT_EINLADUNG=1
 ExecStart=/opt/node/bin/node server/main.mjs
 Restart=on-failure
 

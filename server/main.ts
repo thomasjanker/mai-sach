@@ -8,6 +8,7 @@ import type { MapData } from '../src/core/mapTypes';
 import type { ClientMsg, ServerMsg } from '../src/net/protocol';
 import { anschluss } from './adresse';
 import { Bremse, Eimer } from './bremse';
+import { Einladungen } from './einladungen';
 import { SAVE_VERSIONS, World, type SavedWorld } from './world';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -17,10 +18,10 @@ const DATA_DIR = resolve(process.env.DATA_DIR ?? join(ROOT, 'data/server'));
 /** Nur gesetzt, wenn die Umgebung eine Geschwindigkeit vorgibt; sonst gilt die Wahl im Warteraum. */
 const SPEED = process.env.SPEED ? Number(process.env.SPEED) : undefined;
 const WORLD_FILE = join(DATA_DIR, 'world.json');
-/** Ohne Wert ist das Spiel offen (Entwicklung); auf dem Server steht es in /opt/maisacher-leben/.env. */
-const PASSWORD = process.env.GAME_PASSWORD ?? '';
 /** Nur setzen, wenn der Server ausschließlich über einen Proxy erreichbar ist: Dann nennt X-Real-IP den Besucher. */
 const HINTER_PROXY = process.env.TRUST_PROXY === '1';
+/** Ohne die Variable ist das Spiel offen (Entwicklung); sonst kommt nur hinein, wer in DATA_DIR/einladungen.txt steht. */
+const einladungen = process.env.NUR_MIT_EINLADUNG === '1' ? new Einladungen(join(DATA_DIR, 'einladungen.txt')) : null;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -113,12 +114,11 @@ const http = createServer((req, res) => {
 
 // ---------- WebSocket ----------
 /** guestId: Absenderkennung im Chat, solange man noch nicht mitspielt. */
-interface Sock { ws: WebSocket; ip: string; alive: boolean; greeted: boolean; playerId: string | null; token: string | null; guestId: string }
+interface Sock { ws: WebSocket; ip: string; alive: boolean; greeted: boolean; playerId: string | null; token: string | null; guestId: string; einladung: string | null }
 const socks = new Set<Sock>();
 
 /** Schutz vor Missbrauch aus dem Internet; Menschen kommen an keine dieser Grenzen. Je Adresse, ein ganzer Haushalt kann sich eine teilen. */
 const GRENZEN = { verbindungenJeAdresse: 20, unangemeldet: 100, anmeldefristMs: 10_000, sendepufferByte: 4 * 1024 * 1024 } as const;
-const falschePasswoerter = new Bremse(5, 1 / 120); // 5 Fehlversuche, danach einer alle 2 Minuten
 const chatBremse = new Bremse(8, 1);
 
 /** Anschluss des Besuchers. */
@@ -168,7 +168,7 @@ const broadcastLobby = (): void => {
 };
 
 wss.on('connection', (ws, req) => {
-  const sock: Sock = { ws, ip: adresse(req), alive: true, greeted: false, playerId: null, token: null, guestId: `g-${crypto.randomUUID()}` };
+  const sock: Sock = { ws, ip: adresse(req), alive: true, greeted: false, playerId: null, token: null, guestId: `g-${crypto.randomUUID()}`, einladung: null };
   socks.add(sock);
   platzSchaffen();
   const frist = setTimeout(() => { if (!sock.greeted) ws.terminate(); }, GRENZEN.anmeldefristMs);
@@ -191,31 +191,27 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
-    if (msg.t !== 'hello' && !sock.greeted) return; // ohne Anmeldung (samt Passwort) geht nichts
+    if (msg.t !== 'hello' && !sock.greeted) return; // ohne Anmeldung (samt Einladung) geht nichts
     switch (msg.t) {
       case 'hello': {
         if (sock.greeted) return;
         const token = typeof msg.token === 'string' ? msg.token : null;
-        const p = token ? world.byToken(token) : undefined;
-        // Wer schon mitspielt, hat sich mit seiner Anmeldemarke ausgewiesen
-        if (PASSWORD && !p) {
-          const now = Date.now();
-          const gesperrt = falschePasswoerter.leer(sock.ip, now); // dann zählt auch das richtige nicht, sonst ließe sich weiterraten
-          if (gesperrt || msg.pass !== PASSWORD) {
-            if (msg.pass) falschePasswoerter.nimm(sock.ip, now); // ein leeres ist nur die erste Nachfrage
-            send(sock, { t: 'locked', gesperrt });
-            ws.close();
-            return;
-          }
-          falschePasswoerter.vergiss(sock.ip);
+        let p = token ? world.byToken(token) : undefined;
+        if (einladungen) {
+          const name = einladungen.name(msg.einladung);
+          if (name === null) { send(sock, { t: 'locked' }); ws.close(); return; } // gilt auch für Mitspieler: gelöschte Zeile = kein Zugang
+          sock.einladung = msg.einladung as string;
+          p = world.mitEinladung(sock.einladung, token);
+          send(sock, { t: 'eingeladen', name }); // vor der Lobby
         }
-        sock.token = token;
+        // Die Marke eines Spielers mit anderer Einladung darf dessen Hof nicht öffnen
+        sock.token = p ? p.token : token && !world.byToken(token) ? token : null;
         sock.greeted = true;
         if (p) {
           for (const other of socks) {
             if (other !== sock && other.playerId === p.id) {
               other.playerId = null;
-              send(other, { t: 'kicked', reason: 'Das Spiel wurde in einem anderen Fenster geöffnet.' });
+              send(other, { t: 'kicked', reason: 'Das Spiel wurde in einem anderen Fenster oder auf einem anderen Gerät geöffnet.' });
               other.ws.close();
             }
           }
@@ -228,7 +224,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'join': {
         if (sock.playerId) return;
-        const r = world.join(msg.name, msg.hofId, Date.now());
+        const r = world.join(msg.name, msg.hofId, Date.now(), sock.einladung);
         if (r.ok) {
           sock.playerId = r.player.id;
           sock.token = r.player.token;
@@ -325,8 +321,9 @@ setInterval(() => {
     if (!s.alive) { s.ws.terminate(); continue; }
     s.alive = false;
     s.ws.ping();
+    // Zurückgenommene Einladung: Der Client verbindet sich neu, bekommt „locked“ und lädt die Seite neu
+    if (s.einladung && einladungen!.name(s.einladung) === null) s.ws.close();
   }
-  falschePasswoerter.aufraeumen(Date.now());
   chatBremse.aufraeumen(Date.now());
   for (const name of world.expire(Date.now())) console.log(`Ausgeschieden (${MP.idleMinutes} min getrennt): ${name}`);
   for (const p of world.clearWaitingRoom(Date.now())) {
@@ -345,4 +342,4 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   });
 }
 
-http.listen(PORT, () => console.log(`Server läuft auf Port ${PORT}${PASSWORD ? '' : ' (ohne Spiel-Passwort, offen für alle)'}`));
+http.listen(PORT, () => console.log(`Server läuft auf Port ${PORT}${einladungen ? '' : ' (ohne Einladungen, offen für alle)'}`));

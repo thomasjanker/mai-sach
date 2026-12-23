@@ -1,4 +1,4 @@
-# Liegt auf dem Server in /opt/maisacher-leben, daneben .env mit GAME_PASSWORD und CROWDSEC_KEY.
+# Liegt auf dem Server in /opt/maisacher-leben, daneben .env mit CROWDSEC_KEY; die Einladungen stehen in data/einladungen.txt.
 name: maisacher-leben
 
 services:
@@ -6,8 +6,6 @@ services:
     build: .
     image: maisacher-leben
     restart: unless-stopped
-    environment:
-      GAME_PASSWORD: ${GAME_PASSWORD:?fehlt in .env}
     volumes:
       - ./data:/data
     networks: [intern] # nur Traefik kommt heran, und das Spiel selbst kommt nicht ins Internet

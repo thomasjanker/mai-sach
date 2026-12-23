@@ -60,7 +60,7 @@ export function showStartScreen(
         el('h3', {}, 'Technik'), el('ul', {}, ...TECHNIK.map((t) => el('li', {}, t)),
           el('li', {}, 'Entwickelt mit ', link('https://claude.com/', 'Claude'), ' (KI von Anthropic) und ', link('https://omp.sh/', 'oh my pi'), ' (Coding-Agent im Terminal).')),
         el('h3', {}, 'Quellen'), el('ul', {}, ...QUELLEN.map((t) => el('li', {}, t))),
-        el('div', {}, 'Quellcode (GPL-3.0): ', link('https://github.com/thomasjanker/mai-sach', 'github.com/thomasjanker/mai-sach'))));
+        el('div', {}, 'Quellcode (GPL-3.0): ', link('https://github.com/thomasjanker/maisacher-leben', 'github.com/thomasjanker/maisacher-leben'))));
     screen.appendChild(info);
     const done = (c: StartChoice) => {
       off();

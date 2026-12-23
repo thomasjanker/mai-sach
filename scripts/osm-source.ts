@@ -47,7 +47,7 @@ async function tryOverpass(url: string): Promise<RawOsm | null> {
       console.log(`Overpass: ${url} (Versuch ${attempt + 1})`);
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'User-Agent': 'mai-sach-map-builder/1.0', 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { 'User-Agent': 'maisacher-leben-map-builder/1.0', 'Content-Type': 'application/x-www-form-urlencoded' },
         body: 'data=' + encodeURIComponent(QUERY),
       });
       const text = await res.text();
@@ -86,7 +86,7 @@ async function downloadPbf() {
   mkdirSync(RAW_DIR, { recursive: true });
   if (existsSync(PBF) && Date.now() - statSync(PBF).mtimeMs < 7 * 86400_000) return;
   console.log(`Lade ${PBF_URL} …`);
-  const res = await fetch(PBF_URL, { headers: { 'User-Agent': 'mai-sach-map-builder/1.0' } });
+  const res = await fetch(PBF_URL, { headers: { 'User-Agent': 'maisacher-leben-map-builder/1.0' } });
   if (!res.ok || !res.body) throw new Error(`Geofabrik HTTP ${res.status}`);
   const tmp = PBF + '.tmp';
   await pipeline(Readable.fromWeb(res.body as any), createWriteStream(tmp));

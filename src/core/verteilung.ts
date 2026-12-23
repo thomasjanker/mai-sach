@@ -47,13 +47,22 @@ function nextGemeinde(store: GameStore, good: GoodId): Abnehmer | undefined {
 
 export interface Ziel { key: string; pct: number; b: Abnehmer }
 
-/** Ziele mit Anteil über 0, die eine Ladung von `tonnes` gerade annehmen. */
+/**
+ * Ziele mit Anteil über 0, die eine Ladung von `tonnes` gerade annehmen. Nimmt keines an und ist ein eigener Betrieb
+ * dabei, läuft die Ware an die Gemeinde über.
+ */
 function eligible(store: GameStore, good: GoodId, tonnes: number): Ziel[] {
   const out: Ziel[] = [];
+  let eigene = false;
   for (const [key, pct] of Object.entries(anteile(store, good))) {
     if (pct <= 0) continue;
+    eigene ||= key in store.state.betriebe;
     const b = key === GEMEINDE ? nextGemeinde(store, good) : store.abnehmerById(key);
     if (b && (key === GEMEINDE || deliveryAccepted(store, b, good, tonnes))) out.push({ key, pct, b });
+  }
+  if (!out.length && eigene) {
+    const b = nextGemeinde(store, good);
+    if (b) out.push({ key: GEMEINDE, pct: 100, b });
   }
   return out;
 }
@@ -87,22 +96,31 @@ export function bookTrip(store: GameStore, good: GoodId, ziel: Ziel, tonnes: num
 /** Ware, die liegen bleibt, weil keines der eingestellten Ziele sie annimmt. */
 export interface Blockiert { good: GoodId; tonnes: number; gruende: string[]; annehmer: Abnehmer[] }
 
-/** Sackgassen. Nicht dazu zählen 0 % (gewollt), eigene Ziele (die leeren sich von selbst) und Saft (den kaufen sonst Kunden ab Hof). */
+/**
+ * Sackgassen. Nicht dazu zählen 0 % (gewollt) und Saft (den kaufen sonst Kunden ab Hof). Ist ein eigener Betrieb
+ * eingestellt, zählt die Ware erst ab einer vollen Wagenladung: Ein kurz voller Laden ist noch keine Sackgasse.
+ */
 export function blockierteWaren(store: GameStore): Blockiert[] {
   const out: Blockiert[] = [];
+  const voll = MACHINES.lieferwagen.loadT!;
   for (const good of GOOD_IDS) {
     if (good === 'saft') continue;
     const have = available(store, good);
     if (have < MIN_AUTO_LOAD_T) continue;
-    const load = Math.min(MACHINES.lieferwagen.loadT!, have);
+    const load = Math.min(voll, have);
     const ziele = Object.entries(anteile(store, good)).filter(([, pct]) => pct > 0);
-    if (!ziele.length || ziele.some(([key]) => key in store.state.betriebe) || nextTarget(store, good, load)) continue;
+    if (!ziele.length || nextTarget(store, good, load)) continue;
+    const eigene = ziele.some(([key]) => key in store.state.betriebe);
+    if (eigene && have < voll) continue;
+    const keineGemeinde = `Keine ${abnehmerArten(good)} mehr in Gemeindehand`;
     const gruende = ziele.map(([key]) => {
-      if (key === GEMEINDE) return `Keine ${abnehmerArten(good)} mehr in Gemeindehand`;
+      if (key === GEMEINDE) return keineGemeinde;
       const b = store.abnehmerById(key)!;
       const r = annahme(store, b, good, load) as { ok: false; reason: string }; // sonst gäbe es ein nächstes Ziel
-      return `${b.label} (${store.world.betriebOwner(key)!.name}): ${r.reason}`;
+      const owner = store.world.betriebOwner(key); // null = mein eigener
+      return `${b.label}${owner ? ` (${owner.name})` : ''}: ${r.reason}`;
     });
+    if (eigene && !ziele.some(([key]) => key === GEMEINDE)) gruende.push(keineGemeinde);
     out.push({ good, tonnes: have, gruende, annehmer: store.map.abnehmer.filter((b) => nimmt(b, good) && deliveryAccepted(store, b, good, load)) });
   }
   return out;

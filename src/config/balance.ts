@@ -82,7 +82,7 @@ export const BIOGAS = { price: 40000, kwhPerT: { mais: 1000 } as Partial<Record<
 export const VERARBEITUNG: Record<VerarbeiterKind, { price: number; input: GoodId; products: Partial<Record<GoodId, number>> }> = {
   baeckerei: { price: 150000, input: 'weizen', products: { brot: 1.3 } },
   brauerei: { price: 250000, input: 'gerste', products: { bier: 3 } },
-  viehzucht: { price: 150000, input: 'raps', products: { milch: 1, fleisch: 0.2 } },
+  viehzucht: { price: 150000, input: 'raps', products: { milch: 1, fleisch: 0.08 } },
 };
 /** Betriebe, in denen Kunden täglich eine oder mehrere Waren aus dem Vorrat kaufen (Lagergrenze je Ware: capT). */
 export interface Verkauf { price: number; capT: number; perDay: Partial<Record<GoodId, number>>; guestPricePerT: Partial<Record<GoodId, number>> }
@@ -122,12 +122,12 @@ export const GEMUESEHOF = { price: 90000, capT: 40, perDayT: 0.4, pricePerT: 260
 export type ObstSorte = 'aepfel' | 'kirschen' | 'blaubeeren';
 export const OBSTHOF: { price: number; capT: number; pricePerT: number; sorten: Record<ObstSorte, { name: string; months: number[]; perDayT: number }> } = {
   price: 120000,
-  capT: 4,
+  capT: 8,
   pricePerT: 2000,
   sorten: {
-    aepfel: { name: 'Äpfel', months: [8, 9, 10], perDayT: 0.11 },
-    kirschen: { name: 'Kirschen', months: [5, 6], perDayT: 0.16 },
-    blaubeeren: { name: 'Blaubeeren', months: [6, 7], perDayT: 0.17 },
+    aepfel: { name: 'Äpfel', months: [8, 9, 10], perDayT: 0.22 },
+    kirschen: { name: 'Kirschen', months: [5, 6], perDayT: 0.32 },
+    blaubeeren: { name: 'Blaubeeren', months: [6, 7], perDayT: 0.34 },
   },
 };
 export const BETRIEB_PRICE: Record<BuyerKind, number> = {
@@ -147,7 +147,7 @@ export const BETRIEB_PRICE: Record<BuyerKind, number> = {
 
 /** Wiesen: yieldT ist das Heu je ha und Schnitt; es trocknet dryDays Tage auf der Wiese, bevor es ins Lager kommt. */
 export const GRAS = { regrowDays: 60, mowMonths: [4, 5, 6, 7, 8], yieldT: 2.5, dryDays: 3 };
-export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldT: 80 };
+export const WALD = { youngAfterDays: 360, regrowDays: 1080, yieldT: 20 };
 
 export type ActionId = 'saeen' | 'ernten' | 'roden' | 'haeckseln' | 'maehen' | 'abholzen' | 'transport';
 export type MachineTypeId = 'traktor_saat' | 'maehdrescher' | 'roder' | 'haecksler' | 'traktor_maehwerk' | 'harvester' | 'lieferwagen';

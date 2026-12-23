@@ -70,7 +70,7 @@ export const harvestAction = (crop: CropId): ErnteAktion => (crop === 'kartoffel
 export const maschineFuer = (action: ActionId): MachineTypeId => MACHINE_IDS.find((id) => MACHINES[id].actions.includes(action))!;
 
 /** Maschine, die für den Anbau dieser Frucht noch fehlt: Man braucht eine zum Säen und eine zum Ernten. */
-export function missingMachine(machines: GameState['machines'], crop: CropId): MachineTypeId | null {
+export function missingMachine(machines: readonly Pick<GameState['machines'][number], 'type'>[], crop: CropId): MachineTypeId | null {
   const can = (type: MachineTypeId, action: ActionId) => MACHINES[type].actions.includes(action);
   const action = (['saeen', harvestAction(crop)] as const).find((a) => !machines.some((m) => can(m.type, a)));
   return action ? maschineFuer(action) : null;

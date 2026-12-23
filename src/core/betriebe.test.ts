@@ -97,7 +97,7 @@ describe('eigene Betriebe', () => {
 
   it('Gemüsehof bringt einen Roder; Betriebe, die nichts ausliefern, kein Fahrzeug', () => {
     store.state.money = 1e7;
-    for (const id of ['back1', 'obst1']) store.buyBetrieb(id);
+    for (const id of ['back1', 'obst1', 'vieh1']) store.buyBetrieb(id); // vieh1, damit der Metzger zu haben ist
     const vorher = store.state.machines.length;
     for (const id of ['gast1', 'super1', 'metz1', 'saft1']) expect(store.buyBetrieb(id)).toEqual({ ok: true });
     expect(store.state.machines).toHaveLength(vorher);
@@ -116,7 +116,7 @@ describe('eigene Betriebe', () => {
   });
 
   describe('Obsthof', () => {
-    /** Kirschgarten (Juni und Juli je Tag 0,16 t Saft) ohne Lieferwagen; liefert die Einnahmen ab Hof an diesem Tag. */
+    /** Kirschgarten (Juni und Juli je Tag 0,32 t Saft) ohne Lieferwagen; liefert die Einnahmen ab Hof an diesem Tag. */
     const tag = (day: number): number => {
       const before = ledgerTotals(store.state).abhof;
       store.state.day = day;
@@ -131,20 +131,20 @@ describe('eigene Betriebe', () => {
 
     it('nimmt laut Verteilung niemand den Saft, kaufen ihn Kunden in der Erntezeit gleich ab Hof', () => {
       expect(store.setVerteilung('saft', {})).toEqual({ ok: true });
-      for (const [day, income] of [[149, 0], [150, 320], [209, 320], [210, 0]] as const) { // 30. Mai, 1. Juni, 30. Juli, 1. August
+      for (const [day, income] of [[149, 0], [150, 640], [209, 640], [210, 0]] as const) { // 30. Mai, 1. Juni, 30. Juli, 1. August
         expect(tag(day)).toBeCloseTo(income, 6);
       }
       expect(saft()).toBe(0);
     });
 
-    it('sonst warten bis zu 4 t auf den Lieferwagen, der Überschuss und nach der Saison der Rest gehen ab Hof weg', () => {
+    it('sonst warten bis zu 8 t auf den Lieferwagen, der Überschuss und nach der Saison der Rest gehen ab Hof weg', () => {
       let income = 0;
-      for (let day = 150; day < 150 + 23; day++) income += tag(day); // 23 × 0,16 t = 3,68 t
+      for (let day = 150; day < 150 + 23; day++) income += tag(day); // 23 × 0,32 t = 7,36 t
       expect(income).toBe(0);
-      expect(saft()).toBeCloseTo(3.68, 6);
-      expect(tag(173) + tag(174) + tag(175)).toBeCloseTo(0.16 * 2000, 6);
-      expect(saft()).toBe(4);
-      expect(tag(210)).toBeCloseTo(4 * 2000, 6); // 1. August
+      expect(saft()).toBeCloseTo(7.36, 6);
+      expect(tag(173) + tag(174) + tag(175)).toBeCloseTo(0.32 * 2000, 6);
+      expect(saft()).toBe(8);
+      expect(tag(210)).toBeCloseTo(8 * 2000, 6); // 1. August
       expect(saft()).toBe(0);
     });
   });
@@ -195,17 +195,35 @@ describe('eigene Betriebe', () => {
     store.state.betriebe['super1']!.stock.kartoffel = 15;
     store.setVerteilung('kartoffel', { super1: 100 });
     store.setVerteilung('brot', { super1: 100 });
-    expect(nextTarget(store, 'kartoffel', 5)).toBeNull();
+    expect(nextTarget(store, 'kartoffel', 5)?.b.id).toBe('gem1'); // Überlauf an die Gemeinde
     expect(nextTarget(store, 'brot', 5)?.b.id).toBe('super1');
   });
 
   it('den Getränkemarkt gibt es erst mit einem Obsthof', () => {
     store.state.money = 1e6;
-    expect(store.buyBetrieb('saft1')).toEqual({ ok: false, reason: 'Den Getränkemarkt gibt es erst mit einem eigenen Obsthof' });
+    expect(store.buyBetrieb('saft1')).toEqual({ ok: false, reason: 'Getränkemärkte gibt es erst, wenn du sie beliefern kannst. Es fehlt: Obsthof (Fruchtsaft)' });
     expect(store.state.money).toBe(1e6);
     expect(store.buyBetrieb('obst1')).toEqual({ ok: true });
     expect(store.buyBetrieb('saft1')).toEqual({ ok: true });
     expect(store.state.money).toBe(1e6 - 120000 - 40000);
+  });
+
+  it.each([
+    ['nord', 'Biogasanlagen', 'Maishäcksler (Mais)', () => store.buyMachine('haecksler')],
+    ['pferd1', 'Pferdehöfe', 'Traktor mit Mähwerk (Heu)', () => store.buyMachine('traktor_maehwerk')],
+    ['holz1', 'Holzbetriebe', 'Forst-Harvester (Holz)', () => store.buyMachine('harvester')],
+    ['metz1', 'Metzger', 'Viehzucht (Fleisch)', () => store.buyBetrieb('vieh1')],
+    ['super1', 'Supermärkte', 'Obsthof (Fruchtsaft) oder Kartoffelroder (Kartoffeln) oder Bäckerei (Brot) oder Brauerei (Bier) oder Viehzucht (Milch)', () => store.buyMachine('roder')],
+  ] as const)('%s ist erst zu haben, wenn man ihn beliefern kann', (id, plural, fehlt, freischalten) => {
+    store.state.money = 1e7;
+    expect(store.buyBetrieb(id)).toEqual({ ok: false, reason: `${plural} gibt es erst, wenn du sie beliefern kannst. Es fehlt: ${fehlt}` });
+    expect(freischalten()).toEqual({ ok: true });
+    expect(store.buyBetrieb(id)).toEqual({ ok: true });
+  });
+
+  it.each(['brau', 'back1', 'vieh1', 'gem1', 'obst1'])('%s ist mit der Startausrüstung zu haben', (id) => {
+    store.state.money = 1e6;
+    expect(store.buyBetrieb(id)).toEqual({ ok: true });
   });
 
   it('eigene Biogasanlage: das Gas geht ins Gasnetz und wird sofort bezahlt', () => {
@@ -221,7 +239,7 @@ describe('eigene Betriebe', () => {
     expect(store.state.mail[0]!.text).toContain('10.000 kWh Biogas ins Gasnetz eingespeist');
   });
 
-  const gastSperre = { ok: false, reason: 'Gaststätten gibt es erst mit einer eigenen Bäckerei, der Brauerei oder einem Obsthof' };
+  const gastSperre = { ok: false, reason: 'Gaststätten gibt es erst, wenn du sie beliefern kannst. Es fehlt: Brauerei (Bier) oder Bäckerei (Brot) oder Obsthof (Fruchtsaft)' };
 
   it.each(['back1', 'brau', 'obst1'])('Gaststätten gibt es erst mit %s', (quelle) => {
     store.state.money = 1e6;
@@ -334,6 +352,7 @@ describe('Verteilung', () => {
 
   it('erst wenn der Käufer alle Biogasanlagen hat, geht sein Mais ohne Zutun an die eigene', () => {
     store.state.money = 1e6;
+    store.buyMachine('haecksler');
     store.buyBetrieb('nord');
     expect(store.state.verteilung).toEqual({});
     store.buyBetrieb('sued');
@@ -349,10 +368,19 @@ describe('Verteilung', () => {
     expect(trips('brot', 4, 10)).toEqual(['gast1', 'gast2', 'gast1', 'super1']);
   });
 
-  it('nimmt keines an, bleibt die Ware liegen', () => {
+  it('sind die eigenen voll, geht die Ware an die Gemeinde', () => {
     own('gast1');
     store.setVerteilung('brot', { gast1: 100 });
     store.state.betriebe['gast1']!.stock.brot = 10;
+    expect(nextTarget(store, 'brot', 10)?.b.id).toBe('gast2');
+    own('gast2', 'super1'); // nichts mehr in Gemeindehand
+    expect(nextTarget(store, 'brot', 10)).toBeNull();
+  });
+
+  it('ohne Anteil läuft nichts an die Gemeinde über', () => {
+    own('gast1');
+    store.state.betriebe['gast1']!.stock.brot = 10;
+    expect(store.setVerteilung('brot', {})).toEqual({ ok: true });
     expect(nextTarget(store, 'brot', 10)).toBeNull();
   });
 
@@ -383,13 +411,17 @@ describe('Verteilung', () => {
     expect(nurEigene(store, 'brot')).toEqual({ gast1: 34, gast2: 33, gast3: 33 });
   });
 
-  it('volle eigene Gaststätte ist keine Sackgasse: das Brot wartet', () => {
-    own('back1', 'gast1');
-    store.state.betriebe['back1']!.stock.brot = 10;
+  it('volle eigene Betriebe ohne Abnehmer in Gemeindehand werden ab einer vollen Wagenladung gemeldet', () => {
+    own('back1', 'gast1', 'gast2', 'super1');
     store.state.betriebe['gast1']!.stock.brot = 10; // voll
     store.setVerteilung('brot', { gast1: 100 });
-    expect(nextTarget(store, 'brot', 10)).toBeNull();
+    store.state.betriebe['back1']!.stock.brot = 11;
     expect(blockierteWaren(store)).toEqual([]);
+    store.state.betriebe['back1']!.stock.brot = 12;
+    const list = blockierteWaren(store);
+    expect(list).toHaveLength(1);
+    expect(list[0]!.gruende).toEqual(['Gaststätte Eins: Lager für Brot ist voll', 'Keine Gaststätten und Supermärkte mehr in Gemeindehand']);
+    expect(list[0]!.annehmer.map((b) => b.id)).toEqual(['gast2', 'super1']);
   });
 });
 
@@ -435,6 +467,7 @@ describe('Heu', () => {
 
   it('im eigenen Pferdehof wird das Heu nach und nach bei Reitstunden verfüttert', () => {
     store.state.money = 1e6;
+    expect(store.buyMachine('traktor_maehwerk')).toEqual({ ok: true });
     expect(store.buyBetrieb('pferd1')).toEqual({ ok: true });
     store.state.betriebe['pferd1']!.stock.heu = 0.25;
     const money = store.state.money;
@@ -444,7 +477,7 @@ describe('Heu', () => {
     expect(store.state.betriebe['pferd1']!.stock.heu).toBeCloseTo(0, 6);
   });
 
-  it('Lieferung in den eigenen Pferdehof bringt erst bei den Reitstunden Geld; ist das Lager voll, nimmt er nichts an', () => {
+  it('Lieferung in den eigenen Pferdehof bringt erst bei den Reitstunden Geld; ist das Lager voll, geht das Heu an die Gemeinde', () => {
     own('pferd1');
     store.setVerteilung('heu', { pferd1: 100 });
     store.state.storage.heu = 2.5;
@@ -454,7 +487,7 @@ describe('Heu', () => {
     expect(store.state.money).toBe(money);
     expect(store.state.betriebe['pferd1']!.stock.heu).toBe(2.5);
     store.state.betriebe['pferd1']!.stock.heu = 30;
-    expect(nextTarget(store, 'heu', 2.5)).toBeNull();
+    expect(nextTarget(store, 'heu', 2.5)?.b.id).toBe('pferd2');
   });
 });
 

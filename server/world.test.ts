@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BETRIEB_PRICE, CHAT, MP, START_DAY, START_MONEY } from '../src/config/balance';
 import { ledgerTotals } from '../src/core/ledger';
+import { endLease } from '../src/core/daily';
+import { fieldStage } from '../src/core/fields';
 import { blockierteWaren, nextTarget } from '../src/core/verteilung';
 import type { MapData } from '../src/core/mapTypes';
 import { emptyStock } from '../src/core/stock';
@@ -446,6 +448,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
 
   /** Anna besitzt das Holzwerk, Bernd holzt Wald Nr. 1 ab und liefert dorthin; liefert Bernds Harvester. */
   const wood = (w: World, a: ReturnType<typeof join>, b: ReturnType<typeof join>) => {
+    w.act(a.id, 0, 'buyMachine', ['harvester']); // ohne Holz zu liefern, gibt es kein Holzwerk
     w.act(a.id, 1, 'buyBetrieb', ['holz1']);
     w.act(b.id, 1, 'leaseField', ['w1']);
     w.act(b.id, 2, 'buyMachine', ['harvester']);
@@ -475,10 +478,10 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const h = wood(w, a, b);
     const annaBefore = a.state.money;
     for (let i = 0; i < 4000 && h().status !== 'bereit'; i++) w.tick(0.1);
-    expect(ledgerTotals(b.state).holz).toBeCloseTo(6000, 6);
-    expect(ledgerTotals(a.state).wareneinkauf).toBeCloseTo(-6000, 6);
-    expect(ledgerTotals(a.state).holzprodukte).toBeCloseTo(9000, 6);
-    expect(a.state.money - annaBefore).toBeCloseTo(3000, 6);
+    expect(ledgerTotals(b.state).holz).toBeCloseTo(1500, 6);
+    expect(ledgerTotals(a.state).wareneinkauf).toBeCloseTo(-1500, 6);
+    expect(ledgerTotals(a.state).holzprodukte).toBeCloseTo(2250, 6);
+    expect(a.state.money - annaBefore).toBeCloseTo(750, 6);
   });
 
   it('Annahme während der Fahrt abgeschaltet: das Holz kommt in Bernds Lager', () => {
@@ -486,8 +489,23 @@ describe('Geschäfte zwischen Mitspielern', () => {
     const h = wood(w, a, b);
     w.act(a.id, 2, 'setBetriebOpen', ['holz1', false]);
     for (let i = 0; i < 4000 && h().status !== 'bereit'; i++) w.tick(0.1);
-    expect(b.state.storage.holz).toBe(80);
+    expect(b.state.storage.holz).toBe(20);
     expect(ledgerTotals(b.state).holz).toBe(0);
+  });
+
+  it('ein gefällter Wald bleibt auch für die Mitspieler gefällt', () => {
+    const { w, a, b } = two();
+    wood(w, a, b);
+    const { clearedAt } = b.state.fields['w1']!;
+    expect(clearedAt).not.toBeNull();
+    expect(a.state.fields['w1']).toMatchObject({ owned: false, clearedAt });
+
+    endLease(b.store, 'w1', 'Pacht beendet');
+    expect(w.act(a.id, 2, 'leaseField', ['w1'])).toEqual({ ok: true });
+    const def = a.store.map.fields.find((f) => f.id === 'w1')!;
+    expect(fieldStage(def, a.state.fields['w1'], a.state.day)).toBe('kahl');
+    const harvester = a.state.machines.find((m) => m.type === 'harvester')!;
+    expect(a.store.assignJob(harvester.id, 'w1', null)).toEqual({ ok: false, reason: 'Wald noch nicht schlagreif' });
   });
 
   it('ein Kauf wird allen Mitspielern zur Verteilung vorgelegt, ohne sie zu ändern', () => {
@@ -562,6 +580,7 @@ describe('Geschäfte zwischen Mitspielern', () => {
 
   it('Mais in die Biogasanlage der Mitspielerin: sie bezahlt die Ware und bekommt das Gasgeld', () => {
     const { w, a, b } = two();
+    w.act(a.id, 0, 'buyMachine', ['haecksler']);
     w.act(a.id, 1, 'buyBetrieb', ['nord']);
     const annaBefore = a.state.money;
     b.state.storage.mais = 10;

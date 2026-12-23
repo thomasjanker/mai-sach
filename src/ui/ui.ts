@@ -734,7 +734,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         return el('p', {}, holder ? `${holder.name} hat ${b.label} gekauft.` : `${b.label} gehört jetzt dir.`);
       }),
       el('div', { class: 'muted' }, neu.size
-        ? 'Vorbelegt sind nur noch deine eigenen Betriebe. „Speichern“ übernimmt das, „Nicht ändern“ lässt die bisherige Verteilung.'
+        ? 'Vorbelegt sind nur noch deine eigenen Betriebe. Sind sie voll, geht der Rest an die Gemeinde. „Speichern“ übernimmt das, „Nicht ändern“ lässt die bisherige Verteilung.'
         : 'Ein von Mitspielern gekaufter Betrieb steht auf 0 %.'),
       verteilungForm(store, goods, () => closeDialog(), [button('Nicht ändern', () => closeDialog())], neu)));
     dialog = { el: node, onClose: () => store.verteilungGesehen(ids) };
@@ -761,7 +761,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
           el('div', { class: 'muted' }, gruende.join(' · ')),
           el('div', {}, annehmer.length
             ? `Zurzeit nehmen an: ${annehmer.slice(0, 3).map((b) => b.label).join(', ')}${mehr > 0 ? ` und ${mehr} weitere` : ''}. Stell die Verteilung um.`
-            : `Zurzeit nimmt kein Betrieb ${name} an. Die Ware bleibt liegen, bis ein Besitzer sie wieder annimmt und bezahlen kann.`),
+            : `Zurzeit nimmt kein Betrieb ${name} an. Die Ware bleibt liegen, bis wieder Platz ist oder ein Besitzer sie annimmt und bezahlen kann.`),
         ];
       }),
       verteilungForm(store, list.map((b) => b.good), () => closeDialog(), [button('Später', () => closeDialog())])));
@@ -769,7 +769,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     root.appendChild(node);
     api.playSfx('error');
   };
-  store.on('rivals', showBlocked); // jede Übertragung des Servers; ohne Mitspieler blockiert nichts
+  store.on('rivals', showBlocked); // jede Übertragung des Servers
+  store.on('day', showBlocked); // im Einzelspieler kommt 'rivals' nie
   showDialog();
   showBlocked();
 

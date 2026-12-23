@@ -48,7 +48,8 @@ export function createNewGame(
     tankstellen: [],
     tankwahl: null,
     overdrawnWarned: false,
-    seeds: { weizen: 0, gerste: 5, raps: 0, mais: 0, kartoffel: 0 },
+    // Saatgut reicht für das zweite Startfeld, mindestens 5.
+    seeds: { weizen: 0, gerste: Math.max(5, Math.ceil(map.fields.find((f) => f.id === f2)?.areaHa ?? 5)), raps: 0, mais: 0, kartoffel: 0 },
     fields,
     machines: [
       createMachine('traktor_saat', 'm1', 0, hof),

@@ -47,6 +47,8 @@ export interface WorldLink {
   getankt(stationId: string, liters: number): void;
   /** Ein Betrieb wurde gekauft: Die Mitspieler bekommen ihre Verteilung gezeigt. Nur auf dem Server wirksam. */
   betriebGekauft(abnehmerId: string): void;
+  /** Ein Wald wurde abgeholzt: Er ist es auch für die Mitspieler. Nur auf dem Server wirksam. */
+  waldGefaellt(fieldId: string, day: number): void;
 }
 
 export const NO_RIVALS: WorldLink = {
@@ -58,6 +60,7 @@ export const NO_RIVALS: WorldLink = {
   kraftwerkOwner: () => null,
   tankstelleOwner: () => null,
   getankt: () => {},
+  waldGefaellt: () => {},
 };
 
 /** Mitspieler auf dem Client, mit Nachschlagetabellen für Felder, Kraftwerke und Betriebe. */
@@ -88,6 +91,7 @@ export class RivalIndex implements WorldLink {
   deliver(): null { return null; }
   betriebGekauft(): void {}
   getankt(): void {}
+  waldGefaellt(): void {}
   kraftwerkOwner(id: string): Rival | null { return this.byPlant.get(id) ?? null; }
   tankstelleOwner(id: string): Rival | null { return this.byStation.get(id) ?? null; }
 }

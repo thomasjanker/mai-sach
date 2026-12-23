@@ -357,6 +357,7 @@ function finishJob(store: GameStore, m: MachineState): void {
     case 'abholzen': {
       const tonnes = def.areaHa * WALD.yieldT;
       fs.clearedAt = st.day;
+      store.world.waldGefaellt(job.fieldId, st.day);
       m.cargo = { ...emptyStock(), holz: tonnes };
       text = `${name} hat ${def.name} abgeholzt: ${de1(tonnes)} t Holz`;
       break;

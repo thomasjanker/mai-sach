@@ -30,6 +30,13 @@ describe('Grundausstattung', () => {
     expect(machine('m3').type).toBe('lieferwagen');
     expect(store.state.storage).toEqual(emptyStock());
   });
+
+  it('das Startsaatgut reicht für das zweite Startfeld, mindestens 5', () => {
+    expect(store.state.seeds.gerste).toBe(5);
+    const map = makeTestMap();
+    map.fields.find((f) => f.id === 'a2')!.areaHa = 11.7;
+    expect(createNewGame(map).seeds.gerste).toBe(12);
+  });
 });
 
 describe('Mais ins Lager', () => {
@@ -89,21 +96,24 @@ describe('Viehzucht und Metzger', () => {
     const van = store.state.machines.find((m) => m.betrieb === 'vieh1')!;
     store.setVerteilung('milch', {}); // erst verarbeiten, dann liefern
     store.setVerteilung('fleisch', {});
-    store.state.storage.raps = 10;
+    store.state.storage.raps = 36; // drei Fuhren: ergibt genug Fleisch für eine Ladung
     const money = store.state.money;
-    expect(store.startTransport('m3')).toEqual({ ok: true });
-    runUntil(() => machine('m3').status === 'bereit');
     const stock = store.state.betriebe['vieh1']!.stock;
-    expect([stock.milch, stock.fleisch]).toEqual([10, 2]);
+    runUntil(() => {
+      if (machine('m3').status === 'bereit' && store.state.storage.raps > 0) store.startTransport('m3');
+      return store.state.storage.raps === 0 && machine('m3').status === 'bereit';
+    });
+    expect(stock.milch).toBe(36);
+    expect(stock.fleisch).toBeCloseTo(2.88, 6);
     expect(store.state.money).toBe(money); // Geld gibt es erst für die Produkte
     store.setVerteilung('milch', { gemeinde: 100 });
     store.setVerteilung('fleisch', { gemeinde: 100 });
     expect(store.startTransport(van.id)).toEqual({ ok: true });
     expect(van.job).toMatchObject({ pickup: 'vieh1', target: 'super1', good: 'milch' });
     runUntil(() => stock.milch === 0 && stock.fleisch === 0 && van.status === 'bereit');
-    expect(ledgerTotals(store.state).milch).toBeCloseTo(10 * 500, 6);
-    expect(ledgerTotals(store.state).fleisch).toBeCloseTo(2 * 3000, 6);
-    expect(store.state.mail.some((m) => m.text.includes('2,0 t Fleisch bei Metzger Eins abgeliefert'))).toBe(true);
+    expect(ledgerTotals(store.state).milch).toBeCloseTo(36 * 500, 6);
+    expect(ledgerTotals(store.state).fleisch).toBeCloseTo(2.88 * 3000, 6);
+    expect(store.state.mail.some((m) => m.text.includes('2,9 t Fleisch bei Metzger Eins abgeliefert'))).toBe(true);
   });
 
   it('in der eigenen Metzgerei kaufen die Kunden täglich Fleisch', () => {
@@ -118,6 +128,13 @@ describe('Viehzucht und Metzger', () => {
 
 describe('Kartoffeln', () => {
   const roder = () => store.state.machines.find((m) => m.type === 'roder')!;
+
+  it('ohne Roder gibt es weder Saatgut noch Anbau noch einen Säauftrag', () => {
+    const gesperrt = { ok: false, reason: 'Für Kartoffeln fehlt dir: Kartoffelroder' };
+    expect(store.buySeed('kartoffel', 1)).toEqual(gesperrt);
+    expect(store.setAnbau('a2', 'kartoffel')).toEqual(gesperrt);
+    expect(store.assignJob('m1', 'a2', 'kartoffel')).toEqual(gesperrt);
+  });
 
   it('nur der Roder erntet sie, und nur sie; der Lieferwagen bringt sie zum Gemüsehof', () => {
     store.state.money = 1e6;
@@ -294,12 +311,12 @@ describe('Holz', () => {
     assign();
     runUntil(() => harvester().job?.action === 'transport', 400000);
     expect(harvester().job).toMatchObject({ target: 'holz1', good: 'holz' });
-    expect(harvester().cargo.holz).toBe(80);
+    expect(harvester().cargo.holz).toBe(20);
     expect(ledgerTotals(store.state).holz).toBe(0);
     const money = store.state.money;
     runUntil(() => harvester().job?.action !== 'transport' || harvester().status === 'rueckfahrt');
-    expect(store.state.money - money).toBeCloseTo(6000, 6);
-    expect(ledgerTotals(store.state).holz).toBeCloseTo(6000, 6);
+    expect(store.state.money - money).toBeCloseTo(1500, 6);
+    expect(ledgerTotals(store.state).holz).toBeCloseTo(1500, 6);
     expect(store.state.storage.holz).toBe(0);
   });
 
@@ -309,7 +326,7 @@ describe('Holz', () => {
     expect(store.setVerteilung('holz', { [id]: 100 })).toEqual({ ok: true });
     assign();
     runUntil(() => ledgerTotals(store.state).holzprodukte > 0, 400000);
-    expect(ledgerTotals(store.state).holzprodukte).toBeCloseTo(9000, 6);
+    expect(ledgerTotals(store.state).holzprodukte).toBeCloseTo(2250, 6);
     expect(ledgerTotals(store.state).holz).toBe(0);
     expect(store.state.storage.holz).toBe(0);
   });

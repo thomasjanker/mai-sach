@@ -1,5 +1,6 @@
 import { CHAT, FUEL_PRICE_PER_L, GOODS, MP, START_DAY, START_MONEY, TANKSTELLE } from '../src/config/balance';
 import { betriebAccepts, processDelivery } from '../src/core/betriebe';
+import { newFieldState } from '../src/core/fields';
 import { formatEuro } from '../src/core/format';
 import type { MapData } from '../src/core/mapTypes';
 import { createNewGame } from '../src/core/newGame';
@@ -356,6 +357,13 @@ export class World {
       },
       betriebGekauft: (aid) => {
         for (const p of this.players) if (p.id !== id) p.state.verteilungOffen.push(aid);
+      },
+      waldGefaellt: (fid, day) => {
+        // Der Eintrag wird mitgespeichert: Er gilt auch, wenn der Fäller ausscheidet.
+        for (const p of this.players) {
+          if (p.id === id) continue;
+          (p.state.fields[fid] ??= { ...newFieldState(day), owned: false }).clearedAt = day;
+        }
       },
     };
   }

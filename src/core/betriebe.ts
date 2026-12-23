@@ -1,13 +1,14 @@
 // Kaufbare Betriebe: Annahme, Verarbeitung, Lager und Kundschaft.
 import {
-  BIOGAS, BUYERS, FUEL_PRICE_PER_L, GEMUESEHOF, GOODS, HOLZBETRIEB, OBSTHOF, PFERDEHOF, PRODUKT_QUELLE, RAW_GOOD_IDS, TANKSTELLE, VERARBEITUNG,
-  VERKAUF, isProduct, produkteVon, type BuyerKind, type GoodId, type VerarbeiterKind, type VerkaufKind,
+  BETRIEB_FAHRZEUG, BIOGAS, BUYERS, FUEL_PRICE_PER_L, GEMUESEHOF, GOODS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, PRODUKT_QUELLE, RAW_GOOD_IDS,
+  TANKSTELLE, VERARBEITUNG, VERKAUF, isProduct, produkteVon, type BuyerKind, type CropId, type GoodId, type VerarbeiterKind, type VerkaufKind,
 } from '../config/balance';
 import { monthOf } from './clock';
+import { maschineFuer, missingMachine } from './fields';
 import { aufzaehlung, formatEuro } from './format';
 import type { Abnehmer, MapData } from './mapTypes';
 import type { GameStore } from './store';
-import type { BetriebState, GameState, Result } from './types';
+import type { BetriebState, GameState, MachineState, Result } from './types';
 import { nextTarget } from './verteilung';
 
 const n = (v: number): string => Math.round(v).toLocaleString('de-DE');
@@ -152,11 +153,30 @@ export function runCustomersDay(store: GameStore): void {
 const owns = (state: GameState, map: Pick<MapData, 'abnehmer'>, pred: (kind: BuyerKind) => boolean): boolean =>
   map.abnehmer.some((b) => pred(b.kind) && b.id in state.betriebe);
 
-/** Warum der Spieler Betriebe dieser Art noch nicht kaufen darf; null = er darf. */
-export function kaufSperre(state: GameState, map: Pick<MapData, 'abnehmer'>, kind: BuyerKind): string | null {
-  if (kind === 'gaststaette' && !owns(state, map, (k) => BUYERS.gaststaette.goods.some((g) => PRODUKT_QUELLE[g] === k))) {
-    return 'Gaststätten gibt es erst mit einer eigenen Bäckerei, der Brauerei oder einem Obsthof';
+/** Was dem Spieler fehlt, um diese Ware selbst zu liefern (Maschine oder Betriebsart); null = er kann es. */
+function fehltFuer(state: GameState, map: Pick<MapData, 'abnehmer'>, machines: readonly Pick<MachineState, 'type'>[], good: GoodId): string | null {
+  const quelle = PRODUKT_QUELLE[good];
+  if (quelle) return owns(state, map, (k) => k === quelle) ? null : BUYERS[quelle].name;
+  if (good === 'heu' || good === 'holz') {
+    const action = good === 'heu' ? 'maehen' : 'abholzen';
+    return machines.some((m) => MACHINES[m.type].actions.includes(action)) ? null : MACHINES[maschineFuer(action)].name;
   }
-  if (kind === 'getraenkemarkt' && !owns(state, map, (k) => k === 'obsthof')) return 'Den Getränkemarkt gibt es erst mit einem eigenen Obsthof';
-  return null;
+  const missing = missingMachine(machines, good as CropId);
+  return missing && MACHINES[missing].name;
+}
+
+/**
+ * Warum der Spieler Betriebe dieser Art noch nicht kaufen darf; null = er darf. Er muss mindestens eine Ware, die sie
+ * annehmen, selbst liefern können; das mitgelieferte Fahrzeug zählt mit.
+ */
+export function kaufSperre(state: GameState, map: Pick<MapData, 'abnehmer'>, kind: BuyerKind): string | null {
+  const fahrzeug = BETRIEB_FAHRZEUG[kind];
+  const machines = fahrzeug ? [...state.machines, { type: fahrzeug }] : state.machines;
+  const fehlt: string[] = [];
+  for (const good of BUYERS[kind].goods) {
+    const was = fehltFuer(state, map, machines, good);
+    if (was === null) return null;
+    fehlt.push(`${was} (${GOODS[good].name})`);
+  }
+  return fehlt.length ? `${BUYERS[kind].plural} gibt es erst, wenn du sie beliefern kannst. Es fehlt: ${fehlt.join(' oder ')}` : null;
 }

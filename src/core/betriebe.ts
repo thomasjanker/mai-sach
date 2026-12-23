@@ -1,10 +1,10 @@
 // Kaufbare Betriebe: Annahme, Verarbeitung, Lager und Kundschaft.
 import {
-  BIOGAS, BUYERS, FUEL_PRICE_PER_L, GASTSTAETTE, GEMUESEHOF, GETRAENKEMARKT, GOODS, HOLZBETRIEB, OBSTHOF, PFERDEHOF, PRODUKT_QUELLE, SUPERMARKT,
-  TANKSTELLE, VERARBEITUNG, isProduct, type BuyerKind, type GoodId, type VerarbeiterKind,
+  BIOGAS, BUYERS, FUEL_PRICE_PER_L, GEMUESEHOF, GOODS, HOLZBETRIEB, OBSTHOF, PFERDEHOF, PRODUKT_QUELLE, RAW_GOOD_IDS, TANKSTELLE, VERARBEITUNG,
+  VERKAUF, isProduct, produkteVon, type BuyerKind, type GoodId, type VerarbeiterKind, type VerkaufKind,
 } from '../config/balance';
 import { monthOf } from './clock';
-import { formatEuro } from './format';
+import { aufzaehlung, formatEuro } from './format';
 import type { Abnehmer, MapData } from './mapTypes';
 import type { GameStore } from './store';
 import type { BetriebState, GameState, Result } from './types';
@@ -15,11 +15,13 @@ const de1 = (v: number): string => v.toFixed(1).replace('.', ',');
 
 /** Betriebe mit eigenem Vorrat nehmen nur bis zu dieser Menge je Ware an. */
 export const VORRAT_T: Partial<Record<BuyerKind, number>> = {
-  gaststaette: GASTSTAETTE.capT, supermarkt: SUPERMARKT.capT, pferdehof: PFERDEHOF.capT, gemuesehof: GEMUESEHOF.capT,
+  ...Object.fromEntries(Object.entries(VERKAUF).map(([kind, v]) => [kind, v.capT])), pferdehof: PFERDEHOF.capT, gemuesehof: GEMUESEHOF.capT,
 };
 
-/** Bäckerei, Brauerei oder Getränkemarkt: Aus der gelieferten Ware wird eine andere. */
+/** Bäckerei, Brauerei oder Viehzucht: Aus der gelieferten Ware werden andere. */
 export const isVerarbeiter = (kind: BuyerKind): kind is VerarbeiterKind => kind in VERARBEITUNG;
+/** Betriebe, in denen Kunden oder Gäste aus dem Vorrat kaufen. */
+export const isVerkauf = (kind: BuyerKind): kind is VerkaufKind => kind in VERKAUF;
 
 /**
  * Nimmt der Betrieb eines Spielers diese Ware an? `rival` ist gesetzt, wenn ein Mitspieler liefert:
@@ -68,9 +70,9 @@ export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: 
     store.emit('money');
     text = `${de1(menge)} t ${produkt.name} verkauft: +${formatEuro(income)}.`;
   } else if (isVerarbeiter(b.kind)) {
-    const v = VERARBEITUNG[b.kind];
-    stock[v.product] = (stock[v.product] ?? 0) + t * v.productPerT;
-    text = `${de1(t * v.productPerT)} t ${GOODS[v.product].name} warten dort auf den Lieferwagen.`;
+    const produkte = Object.entries(VERARBEITUNG[b.kind].products) as [GoodId, number][];
+    for (const [p, je] of produkte) stock[p] = (stock[p] ?? 0) + t * je;
+    text = `${aufzaehlung(produkte.map(([p, je]) => `${de1(t * je)} t ${GOODS[p].name}`))} warten dort auf den Lieferwagen.`;
   } else {
     stock[good] = (stock[good] ?? 0) + t;
     text = `Vorrat jetzt ${de1(stock[good]!)} t ${GOODS[good].name}.`;
@@ -79,39 +81,35 @@ export function processDelivery(store: GameStore, b: Abnehmer, good: GoodId, t: 
   return text;
 }
 
-/** Der eigene Betrieb mit dem größten Vorrat dieser Ware unter denen, in denen sie entsteht. */
-export function productSource(store: GameStore, good: GoodId): Abnehmer | null {
-  let best: Abnehmer | null = null;
-  let most = 0;
-  for (const [id, bs] of Object.entries(store.state.betriebe)) {
-    const b = store.abnehmerById(id);
-    if (!b || b.kind !== PRODUKT_QUELLE[good]) continue;
-    const have = bs.stock[good] ?? 0;
-    if (have > most) {
-      most = have;
-      best = b;
-    }
-  }
-  return best;
-}
+/** Waren, die ein Lieferwagen dieses Standorts fährt: am Hof (null) die Ernten, in einem Betrieb dessen Produkte. */
+export const ladeWaren = (store: GameStore, ort: string | null): GoodId[] => {
+  if (ort === null) return RAW_GOOD_IDS;
+  const b = store.abnehmerById(ort); // fehlt er in einer neuen Karte, gibt es dort nichts zu holen
+  return b ? produkteVon(b.kind) : [];
+};
 
-/** Ladbarer Vorrat: Ernten liegen am Hof, Obst, Brot, Bier und Saft im Betrieb mit dem größten Vorrat (ohne den Saft für die Kunden im Markt). */
+/** Vorrat dieser Ware an einem Standort (t). */
+export const vorratAn = (store: GameStore, good: GoodId, ort: string | null): number =>
+  ort === null ? store.state.storage[good] : store.state.betriebe[ort]?.stock[good] ?? 0;
+
+/** Größter abholbereiter Vorrat dieser Ware: Ernten am Hof, Produkte in den Betrieben, in denen sie entstehen. */
 export function available(store: GameStore, good: GoodId): number {
   if (!isProduct(good)) return store.state.storage[good];
-  const src = productSource(store, good);
-  if (!src) return 0;
-  const reserve = src.kind === 'getraenkemarkt' ? GETRAENKEMARKT.reserveT : 0;
-  return Math.max(0, store.state.betriebe[src.id]!.stock[good]! - reserve);
+  let most = 0;
+  for (const id of Object.keys(store.state.betriebe)) {
+    if (store.abnehmerById(id)?.kind === PRODUKT_QUELLE[good]) most = Math.max(most, vorratAn(store, good, id));
+  }
+  return most;
 }
 
 /** Tagesernte einlagern; liefert, was Kunden heute ab Hof kaufen (t). */
 function obsthofDay(store: GameStore, b: Abnehmer, bs: BetriebState, month: number): number {
   const s = OBSTHOF.sorten[b.obst!];
   const saison = s.months.includes(month);
-  const stock = (bs.stock.obst ?? 0) + (saison ? s.perDayT : 0);
+  const stock = (bs.stock.saft ?? 0) + (saison ? s.perDayT : 0);
   if (stock <= 0) return 0;
-  const wartet = saison && nextTarget(store, 'obst', stock) ? Math.min(stock, OBSTHOF.capT) : 0;
-  bs.stock.obst = wartet;
+  const wartet = saison && nextTarget(store, 'saft', stock) ? Math.min(stock, OBSTHOF.capT) : 0;
+  bs.stock.saft = wartet;
   return stock - wartet;
 }
 
@@ -119,7 +117,7 @@ function obsthofDay(store: GameStore, b: Abnehmer, bs: BetriebState, month: numb
 export function runCustomersDay(store: GameStore): void {
   const st = store.state;
   const month = monthOf(st.day);
-  const income = { gaeste: 0, reitstunden: 0, hofladen: 0, abhof: 0, getraenkemarkt: 0, supermarkt: 0, tankstelle: 0 };
+  const income = { gaeste: 0, reitstunden: 0, hofladen: 0, abhof: 0, getraenkemarkt: 0, supermarkt: 0, metzger: 0, tankstelle: 0 };
   /** Bis zu perDay Tonnen aus dem Vorrat verbrauchen; liefert die Menge. */
   const take = (bs: BetriebState, g: GoodId, perDay: number): number => {
     const have = bs.stock[g] ?? 0;
@@ -129,13 +127,12 @@ export function runCustomersDay(store: GameStore): void {
   };
   for (const [id, bs] of Object.entries(st.betriebe)) {
     const b = store.abnehmerById(id);
-    if (b?.kind === 'gaststaette' || b?.kind === 'supermarkt') {
-      const v = b.kind === 'gaststaette' ? GASTSTAETTE : SUPERMARKT;
-      const key = b.kind === 'gaststaette' ? 'gaeste' : 'supermarkt';
+    if (b && isVerkauf(b.kind)) {
+      const v = VERKAUF[b.kind];
+      const key = b.kind === 'gaststaette' ? 'gaeste' : b.kind;
       for (const g of BUYERS[b.kind].goods) income[key] += take(bs, g, v.perDay[g]!) * v.guestPricePerT[g]!;
     } else if (b?.kind === 'pferdehof') income.reitstunden += take(bs, 'heu', PFERDEHOF.perDayT) * PFERDEHOF.pricePerT;
     else if (b?.kind === 'gemuesehof') income.hofladen += take(bs, 'kartoffel', GEMUESEHOF.perDayT) * GEMUESEHOF.pricePerT;
-    else if (b?.kind === 'getraenkemarkt') income.getraenkemarkt += take(bs, 'saft', GETRAENKEMARKT.perDayT) * GETRAENKEMARKT.pricePerT;
     else if (b?.kind === 'obsthof') income.abhof += obsthofDay(store, b, bs, month) * OBSTHOF.pricePerT;
   }
   income.tankstelle = st.tankstellen.length * TANKSTELLE.kundenLPerDay * (FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL);
@@ -145,7 +142,7 @@ export function runCustomersDay(store: GameStore): void {
     total += euro;
     store.record(key, euro);
   }
-  store.emit('storage'); // auch ohne Einnahmen: Das Obst am Obsthof wird mehr
+  store.emit('storage'); // auch ohne Einnahmen: Der Saft am Obsthof wird mehr
   if (total <= 0) return;
   st.money += total;
   st.totalRevenue += total;
@@ -157,7 +154,9 @@ const owns = (state: GameState, map: Pick<MapData, 'abnehmer'>, pred: (kind: Buy
 
 /** Warum der Spieler Betriebe dieser Art noch nicht kaufen darf; null = er darf. */
 export function kaufSperre(state: GameState, map: Pick<MapData, 'abnehmer'>, kind: BuyerKind): string | null {
-  if (kind === 'gaststaette' && !owns(state, map, isVerarbeiter)) return 'Gaststätten gibt es erst mit einer eigenen Bäckerei, der Brauerei oder dem Getränkemarkt';
+  if (kind === 'gaststaette' && !owns(state, map, (k) => BUYERS.gaststaette.goods.some((g) => PRODUKT_QUELLE[g] === k))) {
+    return 'Gaststätten gibt es erst mit einer eigenen Bäckerei, der Brauerei oder einem Obsthof';
+  }
   if (kind === 'getraenkemarkt' && !owns(state, map, (k) => k === 'obsthof')) return 'Den Getränkemarkt gibt es erst mit einem eigenen Obsthof';
   return null;
 }

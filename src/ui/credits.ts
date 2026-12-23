@@ -11,7 +11,7 @@ export const TECHNIK: string[] = [
 export const QUELLEN: string[] = [
   'Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL (https://www.openstreetmap.org/copyright): Straßen, Grundstücke, Gebäude, Tankstellen und die Standorte der Betriebe und Kraftwerke.',
   'Standorte der Biogasanlagen: Marktstammdatenregister der Bundesnetzagentur (Datenlizenz Deutschland – Namensnennung – Version 2.0).',
-  'Namen und Adressen der Holzbetriebe, Pferdehöfe, Gemüsehöfe, Obsthöfe, des Getränkemarkts und der Supermärkte: deren Websites und Branchenverzeichnisse.',
+  'Namen und Adressen der Holzbetriebe, Pferdehöfe, Gemüsehöfe, Obsthöfe, Viehzuchtbetriebe und Metzger, des Getränkemarkts und der Supermärkte: deren Websites und Branchenverzeichnisse.',
   'Solarerträge: Referenzwerte für Maisach aus PVGIS (Europäische Kommission).',
   'Musik: „Soft Piano Emotional 1“ von Tozan (CC0); „First Light Particles“ von Yoiyami (CC0).',
   'Geräusch: „Lawn tractor loop“ von ursenfuns, Freesound #440591 (CC0).',

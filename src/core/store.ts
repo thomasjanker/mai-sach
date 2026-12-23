@@ -1,23 +1,23 @@
 import {
-  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GEMUESEHOF, GETRAENKEMARKT, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, SUPERMARKT, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
+  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, TANKSTELLE, VERARBEITUNG, VERKAUF, FUEL_PRICE_PER_L, produkteVon,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
-import { kaufSperre } from './betriebe';
+import { isVerkauf, kaufSperre } from './betriebe';
 import { GEMEINDE, anteile, buyersOf, nimmt, type Anteile } from './verteilung';
 import { formatDate, formatMonths } from './clock';
 import { plantPrice } from './energy';
 import { actionsForKind, anbauSperre, leaseYearEnd, newFieldState, rentPerYear } from './fields';
-import { aufzaehlung, formatEuro, formatEuroL } from './format';
+import { abnehmerDativ, aufzaehlung, formatEuro, formatEuroL } from './format';
 import { hofOf } from './hof';
 import { recordLedger, type LedgerKey } from './ledger';
 import type { Abnehmer, FieldDef, HofDef, Kraftwerk, MapData } from './mapTypes';
 import { RoadGraph } from './roads';
-import { abortJob, createMachine, startJob, startTransport } from './sim';
+import { abortJob, createMachine, heimat, startJob, startReturn, startTransport } from './sim';
 import type { FieldState, GameState, MachineState, MailMessage, Result } from './types';
 import { NO_RIVALS, type WorldLink } from './world';
 
-export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'seeds' | 'storage' | 'energy' | 'rivals' | 'verteilung' | 'notice';
+export type StoreEvent = 'money' | 'day' | 'fields' | 'machines' | 'mail' | 'selection' | 'settings' | 'seeds' | 'storage' | 'energy' | 'rivals' | 'verteilung' | 'notice' | 'speed';
 export interface FieldsEvent { ids: string[]; ownership: boolean }
 /** Klickziel „Biogasanlage“ im Aktionsmenü (statt einer Feld-Kennung). */
 export type Selection = { type: 'machine' | 'field' | 'abnehmer' | 'kraftwerk' | 'tankstelle'; id: string } | null;
@@ -42,21 +42,17 @@ function betriebWelcome(b: Abnehmer): string {
   }
   if (kind === 'obsthof') {
     const s = OBSTHOF.sorten[b.obst!];
-    return `Hier wachsen ${s.name}, in der Saison (${formatMonths(s.months)}) jeden Tag ${s.perDayT.toLocaleString('de-DE')} t. Der Lieferwagen bringt das Obst nach deiner Verteilung zu Getränkemarkt und Supermärkten (${formatEuro(GOODS.obst.pricePerT)} je t). Was liegen bleibt, kaufen Kunden ab Hof für ${formatEuro(OBSTHOF.pricePerT)} je t. Ernten musst du nichts. Jetzt kannst du auch den Getränkemarkt kaufen und Fruchtsaft pressen.`;
+    return `Hier wachsen ${s.name}, in der Saison (${formatMonths(s.months)}) werden daraus jeden Tag ${s.perDayT.toLocaleString('de-DE')} t Fruchtsaft. Ein Lieferwagen gehört dazu: Er bringt den Saft nach deiner Verteilung zu ${abnehmerDativ(['saft'])} (${formatEuro(GOODS.saft.pricePerT)} je t). Was liegen bleibt, kaufen Kunden ab Hof für ${formatEuro(OBSTHOF.pricePerT)} je t. Ernten musst du nichts. Jetzt kannst du auch Getränkemärkte und Gaststätten kaufen.`;
   }
-  if (kind === 'gaststaette' || kind === 'supermarkt') {
-    const v = kind === 'gaststaette' ? GASTSTAETTE : SUPERMARKT;
+  if (isVerkauf(kind)) {
+    const v = VERKAUF[kind];
     const waren = BUYERS[kind].goods.map((g) => `${v.perDay[g]!.toLocaleString('de-DE')} t ${GOODS[g].name}`);
     return `Der Lieferwagen bringt die Ware dorthin, wenn deine Verteilung das vorsieht. Die ${kind === 'gaststaette' ? 'Gäste' : 'Kunden'} kaufen täglich bis zu ${aufzaehlung(waren)} aus dem Vorrat (Lager: ${v.capT} t je Ware).`;
   }
   const v = VERARBEITUNG[kind];
-  const ausbeute = `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT.toLocaleString('de-DE')} t je t)`;
-  if (kind === 'getraenkemarkt') {
-    return `${ausbeute}. Im Markt kaufen Kunden täglich bis zu ${GETRAENKEMARKT.perDayT.toLocaleString('de-DE')} t für ${formatEuro(GETRAENKEMARKT.pricePerT)} je t, dafür bleiben ${GETRAENKEMARKT.reserveT} t stehen. `
-      + 'Ein Lieferwagen war dabei: Was darüber hinausgeht, bringt er zu Gaststätten und Supermärkten.';
-  }
-  return `${ausbeute} und bringt erst beim Verkauf in Gaststätten und Supermärkten Geld. `
-    + `Ein Lieferwagen war dabei: Er holt ${kind === 'brauerei' ? 'das Bier' : 'das Brot'} von selbst hier ab.`;
+  const produkte = Object.entries(v.products) as [GoodId, number][];
+  return `${GOODS[v.input].name} wird dort zu ${aufzaehlung(produkte.map(([p, je]) => `${GOODS[p].name} (${je.toLocaleString('de-DE')} t je t)`))} und bringt erst beim Verkauf Geld. `
+    + `Ein Lieferwagen gehört dazu: Er bringt ${aufzaehlung(produkte.map(([p]) => GOODS[p].name))} nach deiner Verteilung zu ${abnehmerDativ(produkte.map(([p]) => p))}.`;
 }
 
 export class GameStore {
@@ -181,11 +177,16 @@ export class GameStore {
     return { ok: true };
   }
 
-  private addMachine(type: MachineTypeId): MachineState {
-    const used = new Set(this.state.machines.map((m) => m.parkSlot));
+  /** Kleinster freier Parkplatz an diesem Standort (Betrieb oder, mit null, Hof). */
+  private freierPlatz(ort: string | null): number {
+    const used = new Set(this.state.machines.filter((m) => m.betrieb === ort).map((m) => m.parkSlot));
     let slot = 0;
     while (used.has(slot)) slot++;
-    const m = createMachine(type, `m${this.state.nextMachineId++}`, slot, this.hof);
+    return slot;
+  }
+
+  private addMachine(type: MachineTypeId, betrieb: string | null = null): MachineState {
+    const m = createMachine(type, `m${this.state.nextMachineId++}`, this.freierPlatz(betrieb), heimat(this, { betrieb }), betrieb);
     this.state.machines.push(m);
     return m;
   }
@@ -222,7 +223,7 @@ export class GameStore {
       this.world.betriebGekauft(id);
     }
     const fahrzeug = BETRIEB_FAHRZEUG[b.kind];
-    if (fahrzeug) this.addMachine(fahrzeug);
+    if (fahrzeug) this.addMachine(fahrzeug, fahrzeug === 'lieferwagen' ? id : null);
     this.addMail(`${b.label} gehört jetzt dir (−${formatEuro(price)})! ${betriebWelcome(b)}`);
     this.emit('money');
     this.emit('machines');
@@ -243,6 +244,24 @@ export class GameStore {
       this.state.verteilung[good] = { [b.id]: 100 };
       delete this.state.guthaben[good];
     }
+  }
+
+  /** Einen Lieferwagen dauerhaft dem Hof (null) oder einem eigenen Betrieb zuordnen, der Ware ausliefert. */
+  setStandort(machineId: string, betriebId: string | null): Result {
+    const m = this.state.machines.find((x) => x.id === machineId);
+    if (!m) return { ok: false, reason: 'Maschine nicht gefunden' };
+    if (!MACHINES[m.type].actions.includes('transport')) return { ok: false, reason: 'Nur Lieferwagen lassen sich zuordnen' };
+    if (betriebId !== null) {
+      const b = this.abnehmerById(betriebId);
+      if (!b || !this.state.betriebe[betriebId]) return { ok: false, reason: 'Der Betrieb gehört dir nicht' };
+      if (!produkteVon(b.kind).length) return { ok: false, reason: 'Dort gibt es nichts abzuholen' };
+    }
+    if (m.betrieb === betriebId) return { ok: true };
+    m.parkSlot = this.freierPlatz(betriebId);
+    m.betrieb = betriebId;
+    if (m.status === 'bereit' || m.status === 'rueckfahrt') startReturn(this, m); // sonst erst nach dem Auftrag
+    this.emit('machines');
+    return { ok: true };
   }
 
   /** Lieferungen von Mitspielern im eigenen Betrieb annehmen oder nicht. */
@@ -286,7 +305,7 @@ export class GameStore {
     this.state.money -= price;
     this.record('betriebe', -price);
     this.state.tankstellen.push(id);
-    this.addMail(`Die Tankstelle ${s.name} gehört jetzt dir (−${formatEuro(price)}). Deine Fahrzeuge tanken dort für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter; an Mitspielern und an Autofahrern aus dem Ort verdienst du ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter. In der Verteilung legst du fest, wo deine Fahrzeuge tanken.`);
+    this.addMail(`Die Tankstelle ${s.name} gehört jetzt dir (−${formatEuro(price)}). Deine Fahrzeuge tanken dort für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter; an allen anderen, die dort tanken, verdienst du ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter. In der Verteilung legst du fest, wo deine Fahrzeuge tanken.`);
     this.emit('money');
     this.emit('selection');
     this.emit('verteilung');
@@ -299,6 +318,12 @@ export class GameStore {
     this.state.tankwahl = id;
     this.emit('verteilung');
     return { ok: true };
+  }
+
+  /** Nur im Einzelspieler; 0 = Pause. */
+  setSpeed(speed: number): void {
+    this.state.speed = speed;
+    this.emit('speed');
   }
 
   // ---------- Jobs ----------

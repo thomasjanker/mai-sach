@@ -1,5 +1,5 @@
 import {
-  CROPS, GRAS, LEASE_YEAR_DAYS, MACHINES, MACHINE_IDS, isGood, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
+  CROPS, GRAS, LEASE_YEAR_DAYS, MACHINES, MACHINE_IDS, OVERRIPE_AFTER_DAYS, OVERRIPE_DECAY_DAYS, OVERRIPE_MIN_FACTOR, RENT_PER_HA_YEAR, WALD,
   type ActionId, type CropId, type MachineTypeId,
 } from '../config/balance';
 import { formatMonths, monthOf } from './clock';
@@ -55,19 +55,25 @@ export function newFieldState(day: number): FieldState {
   };
 }
 
+export type ErnteAktion = 'ernten' | 'roden' | 'haeckseln';
+const ERNTE_AKTIONEN: ErnteAktion[] = ['ernten', 'roden', 'haeckseln'];
+
 /** Aufgaben, die auf einem Feld dieser Art möglich sind. */
 export function actionsForKind(kind: FieldDef['kind']): ActionId[] {
-  return kind === 'acker' ? ['saeen', 'ernten', 'roden'] : kind === 'wiese' ? ['maehen'] : ['abholzen'];
+  return kind === 'acker' ? ['saeen', ...ERNTE_AKTIONEN] : kind === 'wiese' ? ['maehen'] : ['abholzen'];
 }
 
-/** Womit diese Frucht geerntet wird: Kartoffeln brauchen den Roder, alles andere den Mähdrescher. */
-export const harvestAction = (crop: CropId): 'ernten' | 'roden' => (crop === 'kartoffel' ? 'roden' : 'ernten');
+/** Womit diese Frucht geerntet wird: Kartoffeln brauchen den Roder, Mais den Häcksler, alles andere den Mähdrescher. */
+export const harvestAction = (crop: CropId): ErnteAktion => (crop === 'kartoffel' ? 'roden' : crop === 'mais' ? 'haeckseln' : 'ernten');
+
+/** Die Maschine, die diese Aufgabe erledigt. */
+export const maschineFuer = (action: ActionId): MachineTypeId => MACHINE_IDS.find((id) => MACHINES[id].actions.includes(action))!;
 
 /** Maschine, die für den Anbau dieser Frucht noch fehlt: Man braucht eine zum Säen und eine zum Ernten. */
 export function missingMachine(machines: GameState['machines'], crop: CropId): MachineTypeId | null {
   const can = (type: MachineTypeId, action: ActionId) => MACHINES[type].actions.includes(action);
   const action = (['saeen', harvestAction(crop)] as const).find((a) => !machines.some((m) => can(m.type, a)));
-  return action ? MACHINE_IDS.find((id) => can(id, action))! : null;
+  return action ? maschineFuer(action) : null;
 }
 
 /** Grund, warum diese Frucht mangels Maschine nicht angebaut werden kann (auch kein Saatgut dafür), sonst null. */
@@ -76,11 +82,11 @@ export function anbauSperre(machines: GameState['machines'], crop: CropId): stri
   return missing && `Für ${CROPS[crop].name} fehlt dir: ${MACHINES[missing].name}`;
 }
 
-/** Aufgaben, die auf diesem gepachteten Feld anstehen können: Ernten und Roden nur, wenn Frucht, Anbau oder Zuordnung es verlangen. */
+/** Aufgaben, die auf diesem gepachteten Feld anstehen können: jede Ernteaktion nur, wenn Frucht, Anbau oder Zuordnung es verlangen. */
 export function relevantActions(kind: FieldDef['kind'], fs: Pick<FieldState, 'crop' | 'anbau' | 'assigned'>): ActionId[] {
   const crops = [fs.crop, fs.anbau].filter((c) => c !== null);
   const needed = new Set<ActionId>(crops.length ? crops.map(harvestAction) : ['ernten']);
-  return actionsForKind(kind).filter((a) => (a !== 'ernten' && a !== 'roden') || needed.has(a) || fs.assigned[a] !== undefined);
+  return actionsForKind(kind).filter((a) => !(ERNTE_AKTIONEN as ActionId[]).includes(a) || needed.has(a) || fs.assigned[a] !== undefined);
 }
 
 /** Was heute auf dem Feld gesät werden soll: die gewählte Frucht, wenn gerade ihre Aussaatzeit ist. */
@@ -97,18 +103,6 @@ export const rentPerYear = (def: FieldDef): number => Math.round(def.areaHa * RE
 export function harvestTonnes(def: FieldDef, fs: FieldState, day: number): number {
   if (!fs.crop) return 0;
   return def.areaHa * CROPS[fs.crop].yieldT * yieldFactor(fs, day);
-}
-
-/** Erlös beim Ernten von Raps. Waren (Mais, Gerste, Weizen, Gras, Holz) bringen hier nichts: sie werden beim Abnehmer bezahlt. */
-export function revenueFor(def: FieldDef, fs: FieldState, action: ActionId, day: number): number {
-  switch (action) {
-    case 'ernten': {
-      if (!fs.crop || isGood(fs.crop)) return 0;
-      return Math.round(harvestTonnes(def, fs, day) * (CROPS[fs.crop].pricePerT ?? 0));
-    }
-    default:
-      return 0;
-  }
 }
 
 const de2 = (v: number) => v.toFixed(2).replace('.', ',');
@@ -137,11 +131,15 @@ export function checkAction(
       return { ok: true };
     }
     case 'ernten':
-    case 'roden': {
+    case 'roden':
+    case 'haeckseln': {
       const st = fieldStage(def, fs, day);
       if (st !== 'reif' && st !== 'ueberreif') return { ok: false, reason: 'Noch nicht erntereif' };
-      if (harvestAction(fs.crop!) === action) return { ok: true };
-      return { ok: false, reason: action === 'ernten' ? 'Kartoffeln erntet nur der Kartoffelroder' : 'Der Kartoffelroder erntet nur Kartoffeln' };
+      const noetig = harvestAction(fs.crop!);
+      if (noetig === action) return { ok: true };
+      // Braucht die Frucht eine Spezialmaschine, nennt der Grund sie; sonst, was die gewählte Maschine allein erntet.
+      if (noetig !== 'ernten') return { ok: false, reason: `${CROPS[fs.crop!].name} erntet nur der ${MACHINES[maschineFuer(noetig)].name}` };
+      return { ok: false, reason: action === 'roden' ? 'Der Kartoffelroder erntet nur Kartoffeln' : 'Der Maishäcksler erntet nur Mais' };
     }
     case 'transport':
       return { ok: false, reason: 'Nicht auf Feldern möglich' };

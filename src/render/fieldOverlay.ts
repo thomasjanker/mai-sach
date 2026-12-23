@@ -7,7 +7,7 @@ import type { GameStore } from '../core/store';
 import { dropCanvasTexture, type ChunkManager } from './chunks';
 
 const TARGET_COLOR: Record<ActionId, string> = {
-  ernten: '#c9a97a', roden: '#a98a5c', saeen: '#b8935f', maehen: '#c8d89a', abholzen: '#b59b72', transport: '#b8935f',
+  ernten: '#c9a97a', roden: '#a98a5c', haeckseln: '#b9a066', saeen: '#b8935f', maehen: '#c8d89a', abholzen: '#b59b72', transport: '#b8935f',
 };
 const MAX_PX = 1024;
 

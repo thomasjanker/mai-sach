@@ -1,15 +1,14 @@
 import {
   CROPS, DAY_SECONDS, FUEL_PRICE_PER_L, FUEL_WORK_FACTOR, GOODS, GOOD_IDS, GRAS, MACHINES,
-  REFUEL_SECONDS, TANKSTELLE, WALD, isGood, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
+  REFUEL_SECONDS, TANKSTELLE, WALD, isProduct, workSpeed, type ActionId, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchMachine } from './auto';
-import { available, processDelivery, productSource } from './betriebe';
+import { ladeWaren, processDelivery, vorratAn } from './betriebe';
 import { runDailyTick } from './daily';
 import { bookTrip, nextTarget } from './verteilung';
-import { checkAction, harvestTonnes, revenueFor, yieldFactor } from './fields';
+import { checkAction, harvestTonnes, yieldFactor } from './fields';
 import { formatEuro } from './format';
 import { getLanes } from './lanes';
-import type { LedgerKey } from './ledger';
 import { emptyStock, cargoGood, stockTotal } from './stock';
 import { addUsage, emptyUsage, rollUsage } from './usage';
 import type { Abnehmer } from './mapTypes';
@@ -24,14 +23,18 @@ export function parkPosition(hof: { x: number; y: number }, slot: number): [numb
   return [hof.x + (slot % 4) * 30 - 45, hof.y + Math.floor(slot / 4) * 30];
 }
 
-/** Neue Maschine, vollgetankt und leer, auf ihrem Parkplatz am Hof. */
-export function createMachine(type: MachineTypeId, id: string, slot: number, hof: { x: number; y: number }): MachineState {
-  const [x, y] = parkPosition(hof, slot);
+/** Neue Maschine, vollgetankt und leer, auf ihrem Parkplatz: an ihrem Standort `ort` (Hof oder Betrieb). */
+export function createMachine(type: MachineTypeId, id: string, slot: number, ort: { x: number; y: number }, betrieb: string | null = null): MachineState {
+  const [x, y] = parkPosition(ort, slot);
   return {
     id, type, x, y, heading: 0, status: 'bereit', job: null, path: [], parkSlot: slot, usage: emptyUsage(),
-    cargo: emptyStock(), cargoFrom: null, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
+    cargo: emptyStock(), cargoFrom: null, betrieb, fuel: MACHINES[type].tank, tankStop: null, tankLeft: 0,
   };
 }
+
+/** Wo die Maschine zu Hause ist: ihr Betrieb, sonst (auch wenn er in einer neuen Karte fehlt) der Hof. */
+export const heimat = (store: GameStore, m: Pick<MachineState, 'betrieb'>): { x: number; y: number; node: number } =>
+  (m.betrieb !== null && store.abnehmerById(m.betrieb)) || store.hof;
 
 function roadTriples(store: GameStore, x: number, y: number, toNode: number): number[] {
   const g = store.graph;
@@ -108,9 +111,10 @@ function finishRefuel(store: GameStore, m: MachineState): void {
   m.status = stop.status;
 }
 
-function startReturn(store: GameStore, m: MachineState): void {
-  const [px, py] = parkPosition(store.hof, m.parkSlot);
-  m.path = roadTriples(store, m.x, m.y, store.hof.node);
+export function startReturn(store: GameStore, m: MachineState): void {
+  const ziel = heimat(store, m);
+  const [px, py] = parkPosition(ziel, m.parkSlot);
+  m.path = roadTriples(store, m.x, m.y, ziel.node);
   m.path.push(px, py, 0);
   m.status = 'rueckfahrt';
 }
@@ -153,12 +157,12 @@ export function startJob(store: GameStore, machineId: string, fieldId: string, c
   return { ok: true };
 }
 
-/** Welche Ware der Transporter als Nächstes holt: die mit dem größten Vorrat (mindestens minT), für die er einen Abnehmer hat. */
+/** Welche Ware seines Standorts der Transporter als Nächstes holt: die mit dem größten Vorrat (mindestens minT), für die er einen Abnehmer hat. */
 export function chooseGood(store: GameStore, m: MachineState, minT: number): GoodId | null {
   let best: GoodId | null = null;
   let most = 0;
-  for (const g of MACHINES[m.type].hauls ?? []) {
-    const have = available(store, g);
+  for (const g of ladeWaren(store, m.betrieb)) {
+    const have = vorratAn(store, g, m.betrieb);
     if (have < minT || have <= most || !nextTarget(store, g, Math.min(MACHINES[m.type].loadT ?? 0, have))) continue;
     best = g;
     most = have;
@@ -168,7 +172,7 @@ export function chooseGood(store: GameStore, m: MachineState, minT: number): Goo
 
 /**
  * Ware nach der Verteilung des Spielers zum nächsten Abnehmer fahren.
- * Ernten liegen im Lager am Hof. Brot und Bier lagern im eigenen Betrieb: Der Lieferwagen fährt erst dorthin und lädt, dann weiter zum Abnehmer.
+ * Ernten liegen im Lager am Hof, Produkte im Betrieb des Lieferwagens: Dort lädt er und fährt dann weiter zum Abnehmer.
  */
 export function startTransport(store: GameStore, machineId: string): Result {
   const st = store.state;
@@ -179,10 +183,10 @@ export function startTransport(store: GameStore, machineId: string): Result {
   if (m.status !== 'bereit') return { ok: false, reason: 'Maschine ist unterwegs' };
   const good = chooseGood(store, m, 0.05);
   if (!good) return { ok: false, reason: 'Nichts im Lager, das laut Verteilung gerade jemand abnimmt' };
-  const load = Math.min(spec.loadT ?? 0, available(store, good));
+  const load = Math.min(spec.loadT ?? 0, vorratAn(store, good, m.betrieb));
   const ziel = nextTarget(store, good, load)!;
   const target = ziel.b;
-  const source = isProduct(good) ? productSource(store, good) : null;
+  const source = m.betrieb === null ? null : store.abnehmerById(m.betrieb)!;
   const first = source ?? target;
   const g = store.graph;
   const a = g.nearestNode(m.x, m.y);
@@ -272,7 +276,7 @@ function arriveAtAbnehmer(store: GameStore, m: MachineState): void {
   store.emit('money');
 }
 
-/** Am Hof angekommen: nicht gelieferte Ware ins Lager; Brot und Bier zurück in den Betrieb. */
+/** Zu Hause angekommen: nicht gelieferte Ernten ins Lager; Produkte zurück in ihren Betrieb. */
 function unloadCargo(store: GameStore, m: MachineState): void {
   const from = m.cargoFrom;
   m.cargoFrom = null;
@@ -320,8 +324,6 @@ function finishJob(store: GameStore, m: MachineState): void {
   const def = store.fieldById.get(job.fieldId)!;
   const fs = st.fields[job.fieldId]!;
   const name = MACHINES[m.type].name;
-  let revenue = 0;
-  let incomeKey: LedgerKey | null = null;
   let text: string;
   switch (job.action) {
     case 'saeen':
@@ -331,21 +333,15 @@ function finishJob(store: GameStore, m: MachineState): void {
       text = `${name} hat ${def.name} gesät (${CROPS[job.crop!].name}).`;
       break;
     case 'ernten':
-    case 'roden': {
+    case 'roden':
+    case 'haeckseln': {
       const factor = yieldFactor(fs, st.day);
       const tonnes = harvestTonnes(def, fs, st.day);
-      const good = fs.crop && isGood(fs.crop) ? fs.crop : null;
-      incomeKey = fs.crop;
-      revenue = revenueFor(def, fs, 'ernten', st.day);
-      const crop = fs.crop ? CROPS[fs.crop].name : '';
+      const crop = fs.crop!;
       fs.crop = null;
-      if (good) {
-        st.storage[good] += tonnes;
-        store.emit('storage');
-        text = `${name} hat ${def.name} (${crop}) geerntet: ${de1(tonnes)} t kommen ins Lager am Hof`;
-      } else {
-        text = `${name} hat ${def.name} (${crop}) geerntet: +${formatEuro(revenue)}`;
-      }
+      st.storage[crop] += tonnes;
+      store.emit('storage');
+      text = `${name} hat ${def.name} (${CROPS[crop].name}) geerntet: ${de1(tonnes)} t kommen ins Lager am Hof`;
       if (factor < 1) text += ` (Ertrag ${Math.round(factor * 100)} %)`;
       break;
     }
@@ -366,9 +362,6 @@ function finishJob(store: GameStore, m: MachineState): void {
       break;
     }
   }
-  st.money += revenue;
-  st.totalRevenue += revenue;
-  if (revenue > 0 && incomeKey) store.record(incomeKey, revenue);
   fs.lockedBy = null;
   store.addMail(text, { fieldId: job.fieldId });
   store.emit('money');
@@ -379,6 +372,9 @@ function finishJob(store: GameStore, m: MachineState): void {
 }
 
 const round1 = (v: number): number => Math.round(v * 10) / 10;
+
+/** Längster Schritt, den `Simulation.update` auf einmal rechnet (Sekunden Echtzeit). */
+export const MAX_SCHRITT_S = 0.25;
 
 export class Simulation {
   private emitAcc = 0;
@@ -392,7 +388,7 @@ export class Simulation {
 
   update(realDt: number): void {
     const st = this.store.state;
-    const dt = Math.min(realDt, 0.25);
+    const dt = Math.min(realDt, MAX_SCHRITT_S);
     const simDt = dt * st.speed;
     if (simDt <= 0) return;
 
@@ -460,6 +456,11 @@ export class Simulation {
           continue;
         }
         if (m.status === 'rueckfahrt') {
+          const [px, py] = parkPosition(heimat(this.store, m), m.parkSlot);
+          if (Math.hypot(m.x - px, m.y - py) > 1) {
+            startReturn(this.store, m); // unterwegs oder beim Tanken einem anderen Standort zugeordnet
+            continue;
+          }
           m.status = 'bereit';
           m.job = null;
           unloadCargo(this.store, m);

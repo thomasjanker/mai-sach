@@ -21,7 +21,7 @@ export function showEinladungNoetig(root: HTMLElement, ungueltig: boolean): void
       el('h1', {}, 'Maisacher Leben'),
       el('div', { class: 'sub' }, 'Wirtschaft in Maisach'),
       fehler,
-      el('p', {}, 'Zum Mitspielen brauchst du einen Einladungslink. Öffne ihn einmal in diesem Browser, danach kommst du auch direkt über die Hauptseite ins Spiel.'),
+      el('p', {}, 'Zum Spielen brauchst du einen Einladungslink, allein wie mit anderen. Öffne ihn einmal in diesem Browser, danach kommst du auch direkt über die Hauptseite ins Spiel.'),
       el('div', { class: 'menu' },
         el('label', { class: 'namerow' }, el('span', {}, 'Einladungslink einfügen'), input),
         button('Weiter', go, { class: 'primary' })),

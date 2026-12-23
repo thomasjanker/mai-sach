@@ -33,17 +33,31 @@ describe('Grundausstattung', () => {
 });
 
 describe('Mais ins Lager', () => {
-  it('Mais-Ernte bringt kein Geld, sondern Tonnen im Lager', () => {
+  it('Mais erntet nur der Maishäcksler, und nur ihn; er kommt ohne Geld ins Lager', () => {
     store.state.machines = store.state.machines.filter((m) => m.id !== 'm3'); // sonst führe der Lieferwagen den Mais gleich weg
     fieldA1().crop = 'mais';
     fieldA1().sownAt = store.state.day - 150;
+    expect(store.assignJob('m2', 'a1', null)).toEqual({ ok: false, reason: 'Mais erntet nur der Maishäcksler' });
+    store.state.money = 1e5;
+    expect(store.buyMachine('haecksler')).toEqual({ ok: true });
+    const chopper = store.state.machines.find((m) => m.type === 'haecksler')!;
     const money = store.state.money;
-    store.assignJob('m2', 'a1', null);
-    runUntil(() => machine('m2').status === 'bereit');
+    expect(store.assignJob(chopper.id, 'a1', null)).toEqual({ ok: true });
+    runUntil(() => chopper.status === 'bereit');
     expect(store.state.money).toBe(money);
     expect(store.state.totalRevenue).toBe(0);
     expect(store.state.storage.mais).toBeCloseTo(10, 6); // 1 ha × 10 t
     expect(fieldA1().crop).toBeNull();
+    fieldA1().crop = 'weizen';
+    fieldA1().sownAt = store.state.day - 300;
+    expect(store.assignJob(chopper.id, 'a1', null)).toEqual({ ok: false, reason: 'Der Maishäcksler erntet nur Mais' });
+  });
+
+  it('Saatgut für Mais gibt es erst mit dem Häcksler', () => {
+    expect(store.buySeed('mais', 1)).toEqual({ ok: false, reason: 'Für Mais fehlt dir: Maishäcksler' });
+    store.state.money = 1e5;
+    store.buyMachine('haecksler');
+    expect(store.buySeed('mais', 1)).toEqual({ ok: true });
   });
 
   it.each([['gerste', 120, 6.5], ['weizen', 300, 7.5]] as const)('%s-Ernte bringt kein Geld, sondern Tonnen im Lager', (crop, days, yieldT) => {
@@ -57,13 +71,48 @@ describe('Mais ins Lager', () => {
     expect(store.state.storage.mais).toBe(0);
   });
 
-  it('Raps wird weiter direkt bezahlt', () => {
+  it('Raps-Ernte bringt kein Geld, sondern Tonnen im Lager', () => {
+    store.state.machines = store.state.machines.filter((m) => m.id !== 'm3');
     fieldA1().crop = 'raps';
     fieldA1().sownAt = store.state.day - 330;
     store.assignJob('m2', 'a1', null);
     runUntil(() => machine('m2').status === 'bereit');
-    expect(store.state.storage).toEqual(emptyStock());
-    expect(store.state.totalRevenue).toBe(1710);
+    expect(store.state.totalRevenue).toBe(0);
+    expect(store.state.storage.raps).toBeCloseTo(3.8, 6);
+  });
+});
+
+describe('Viehzucht und Metzger', () => {
+  it('die eigene Viehzucht macht aus Raps Milch und Fleisch; ihr Lieferwagen bringt beides weiter', () => {
+    store.state.money = 1e6;
+    expect(store.buyBetrieb('vieh1')).toEqual({ ok: true });
+    const van = store.state.machines.find((m) => m.betrieb === 'vieh1')!;
+    store.setVerteilung('milch', {}); // erst verarbeiten, dann liefern
+    store.setVerteilung('fleisch', {});
+    store.state.storage.raps = 10;
+    const money = store.state.money;
+    expect(store.startTransport('m3')).toEqual({ ok: true });
+    runUntil(() => machine('m3').status === 'bereit');
+    const stock = store.state.betriebe['vieh1']!.stock;
+    expect([stock.milch, stock.fleisch]).toEqual([10, 2]);
+    expect(store.state.money).toBe(money); // Geld gibt es erst für die Produkte
+    store.setVerteilung('milch', { gemeinde: 100 });
+    store.setVerteilung('fleisch', { gemeinde: 100 });
+    expect(store.startTransport(van.id)).toEqual({ ok: true });
+    expect(van.job).toMatchObject({ pickup: 'vieh1', target: 'super1', good: 'milch' });
+    runUntil(() => stock.milch === 0 && stock.fleisch === 0 && van.status === 'bereit');
+    expect(ledgerTotals(store.state).milch).toBeCloseTo(10 * 500, 6);
+    expect(ledgerTotals(store.state).fleisch).toBeCloseTo(2 * 3000, 6);
+    expect(store.state.mail.some((m) => m.text.includes('2,0 t Fleisch bei Metzger Eins abgeliefert'))).toBe(true);
+  });
+
+  it('in der eigenen Metzgerei kaufen die Kunden täglich Fleisch', () => {
+    store.state.betriebe['metz1'] = { stock: { fleisch: 1 }, open: true };
+    const money = store.state.money;
+    runDailyTick(store, store.state.day);
+    expect(store.state.money - money).toBeCloseTo(0.04 * 6000, 6);
+    expect(ledgerTotals(store.state).metzger).toBeCloseTo(240, 6);
+    expect(store.state.betriebe['metz1']!.stock.fleisch).toBeCloseTo(0.96, 6);
   });
 });
 
@@ -170,7 +219,8 @@ describe('eigene Brauerei', () => {
   const price = BETRIEB_PRICE.brauerei;
   const rich = () => { store.state.money = price + 1000; };
   const own = () => { rich(); expect(store.buyBetrieb('brau')).toEqual({ ok: true }); };
-  const truck = () => store.state.machines.find((m) => m.type === 'lieferwagen')!;
+  /** Der Lieferwagen, der beim Kauf mitkommt. */
+  const truck = () => store.state.machines.find((m) => m.betrieb === 'brau')!;
   const beer = () => store.state.betriebe['brau']!.stock.bier ?? 0;
 
   it('kostet Geld, bringt einen Lieferwagen mit und lässt sich nur einmal kaufen', () => {
@@ -193,13 +243,13 @@ describe('eigene Brauerei', () => {
     expect(machine('m3').job?.target).toBe('brau');
     runUntil(() => machine('m3').status === 'bereit' && store.state.storage.gerste === 0, 400000);
     expect(store.state.money).toBe(money);
-    expect(beer()).toBeCloseTo(6 * VERARBEITUNG.brauerei.productPerT, 6);
+    expect(beer()).toBeCloseTo(6 * VERARBEITUNG.brauerei.products.bier!, 6);
     expect(store.state.mail.some((m) => m.text.includes('6,0 t Gerste an deinen Betrieb Brauerei Test geliefert'))).toBe(true);
   });
 
   it('der Lieferwagen holt das Bier in der Brauerei ab und bringt es abwechselnd zu den Gaststätten', () => {
     own();
-    store.state.machines = store.state.machines.filter((m) => m.id === 'm3');
+    store.state.machines = store.state.machines.filter((m) => m.betrieb === 'brau');
     const money = store.state.money;
     store.state.betriebe['brau']!.stock.bier = 24; // zwei Fuhren zu 12 t
     runDailyTick(store, store.state.day); // die Automatik schickt den Lieferwagen los

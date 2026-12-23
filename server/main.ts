@@ -5,11 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { MP } from '../src/config/balance';
 import type { MapData } from '../src/core/mapTypes';
+import { SAVE_VERSIONS } from '../src/core/speicherstand';
 import type { ClientMsg, ServerMsg } from '../src/net/protocol';
 import { anschluss } from './adresse';
 import { Bremse, Eimer } from './bremse';
 import { Einladungen } from './einladungen';
-import { SAVE_VERSIONS, World, type SavedWorld } from './world';
+import { World, type SavedWorld } from './world';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST = join(ROOT, 'dist');

@@ -28,6 +28,13 @@ describe('maisach.json', () => {
   it('jedes Feld liefert mindestens eine Spur', () => {
     for (const f of map.fields) expect(getLanes(f).lanes.length).toBeGreaterThanOrEqual(4);
   });
+  it('jeder Abnehmer ist vom ersten Hof erreichbar', () => {
+    for (const b of map.abnehmer) expect(graph.findPath(map.hoefe[0]!.node, b.node), b.id).not.toBeNull();
+  });
+  it('hat fünf Viehzuchtbetriebe und drei Metzger', () => {
+    expect(map.abnehmer.filter((b) => b.kind === 'viehzucht')).toHaveLength(5);
+    expect(map.abnehmer.filter((b) => b.kind === 'metzger')).toHaveLength(3);
+  });
   it('Feldknoten liegen im Graph', () => {
     for (const f of map.fields) expect(f.node).toBeGreaterThanOrEqual(0);
   });

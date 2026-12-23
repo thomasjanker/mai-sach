@@ -248,6 +248,31 @@ const potatoHarvester: Painter = (rc, w, h, ctx) => {
   beaconDot(rc, w * 0.67, cy, 92);
 };
 
+/** Maishäcksler: vorn das Maisgebiss, hinter der Kabine das lange Auswurfrohr. */
+const forageHarvester: Painter = (rc, w, h, ctx) => {
+  const cy = h / 2;
+  halo(ctx, 2, 3, w - 4, h - 6);
+  // Räder: groß vorn, klein hinten
+  tire(rc, ctx, w * 0.5, 1, w * 0.26, h * 0.24, '#ffd60a', 'top', 200);
+  tire(rc, ctx, w * 0.5, h - 1 - h * 0.24, w * 0.26, h * 0.24, '#ffd60a', 'bottom', 201);
+  tire(rc, ctx, w * 0.08, h * 0.1, w * 0.14, h * 0.17, '#ffd60a', 'top', 202);
+  tire(rc, ctx, w * 0.08, h - h * 0.1 - h * 0.17, w * 0.14, h * 0.17, '#ffd60a', 'bottom', 203);
+  box(rc, w * 0.06, cy - h * 0.28, w * 0.72, h * 0.56, '#2b8f5a', 204); // Rumpf
+  box(rc, w * 0.76, cy - h * 0.2, w * 0.12, h * 0.4, '#6f7f8c', 205); // Einzug
+  glassRoof(rc, w * 0.56, cy - h * 0.22, w * 0.2, h * 0.44, 206);
+  // Auswurfrohr nach hinten
+  rc.line(w * 0.5, cy, w * 0.2, h * 0.12, { stroke: INK, strokeWidth: 9, roughness: 0.4, seed: 208 });
+  rc.line(w * 0.5, cy, w * 0.2, h * 0.12, { stroke: '#f08a1c', strokeWidth: 6, roughness: 0.4, seed: 209 });
+  rc.circle(w * 0.2, h * 0.12, 9, { fill: '#f08a1c', fillStyle: 'solid', stroke: INK, strokeWidth: 1.5, roughness: 0.3, seed: 210 });
+  // Maisgebiss über die volle Höhe mit Spitzen
+  box(rc, w * 0.86, 2, w * 0.07, h - 4, '#c8452f', 211);
+  for (let i = 0; i < 5; i++) {
+    const y = h * (0.1 + 0.2 * i);
+    rc.polygon([[w * 0.93, y - 5], [w * 0.995, y], [w * 0.93, y + 5]], { fill: '#f4c20d', fillStyle: 'solid', stroke: INK, strokeWidth: 1.2, roughness: 0.4, seed: 212 + i });
+  }
+  beaconDot(rc, w * 0.66, cy, 217);
+};
+
 /** Lieferwagen: weißer Kasten mit blauem Streifen, Windschutzscheibe und kurze Haube vorn. */
 const van: Painter = (rc, w, h, ctx) => {
   const cy = h / 2;
@@ -310,6 +335,7 @@ const SPRITES: Record<string, SpriteSpec> = {
     paint: combine({ body: '#33b24a', trim: '#f08a1c', headerW: 14, headerH: 66 }),
   },
   roder: { w: 112, h: 64, beacon: [112 * 0.67, 32], badge: '#d9c3a0', paint: potatoHarvester },
+  haecksler: { w: 112, h: 68, beacon: [112 * 0.66, 34], badge: '#c9dfa0', paint: forageHarvester },
   traktor_maehwerk: {
     w: 96, h: 64, beacon: [96 * 0.27, 32], badge: '#cfe3a1',
     paint: tractor({ body: '#ee7d1a', stripe: '#f8f4e6', rim: '#2b8fd9', rear: 'maeh', rearWide: 0 }),
@@ -357,6 +383,8 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('obsthof', makeOrchardIcon());
   scene.textures.addCanvas('getraenkemarkt', makeDrinksIcon());
   scene.textures.addCanvas('supermarkt', makeSupermarketIcon());
+  scene.textures.addCanvas('viehzucht', makeCattleIcon());
+  scene.textures.addCanvas('metzger', makeButcherIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
   scene.textures.addCanvas('solar', makeSolarIcon());
   scene.textures.addCanvas('wind', makeWindIcon());
@@ -430,6 +458,40 @@ function makeSupermarketIcon(): HTMLCanvasElement {
   for (const x of [28, 36, 44]) rc.line(x, 27, x - 1, 40, { stroke: '#cfe3f7', strokeWidth: 1.6, roughness: 0.2, seed: 266 + x });
   rc.line(23, 45, 49, 45, { stroke: INK, strokeWidth: 3, roughness: 0.3, seed: 267 });
   for (const x of [27, 45]) rc.circle(x, 51, 7, { fill: '#555', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.3, seed: 268 + x });
+  return canvas;
+}
+
+/** Kartensymbol der Viehzucht: Kuhkopf von vorn im runden Schild. */
+function makeCattleIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 300 });
+  rc.polygon([[24, 20], [17, 9], [28, 16]], { fill: '#e8dcb5', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.4, seed: 301 }); // Hörner
+  rc.polygon([[40, 20], [47, 9], [36, 16]], { fill: '#e8dcb5', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.4, seed: 302 });
+  for (const x of [15, 49]) rc.ellipse(x, 24, 15, 9, { fill: '#8a5a2b', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.4, seed: 303 + x }); // Ohren
+  rc.ellipse(32, 31, 30, 36, { fill: '#ffffff', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.4, seed: 304 }); // Kopf
+  rc.ellipse(39, 24, 12, 13, { fill: '#8a5a2b', fillStyle: 'solid', stroke: 'none', roughness: 0.6, seed: 305 }); // Fleck
+  for (const x of [25, 39]) rc.circle(x, 28, 4, { fill: INK, fillStyle: 'solid', stroke: 'none', roughness: 0.2, seed: 306 + x }); // Augen
+  rc.ellipse(32, 45, 30, 18, { fill: '#f4a79f', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.4, seed: 307 }); // Maul
+  for (const x of [26, 38]) rc.ellipse(x, 45, 4, 6, { fill: '#7a3b36', fillStyle: 'solid', stroke: 'none', roughness: 0.2, seed: 308 + x }); // Nüstern
+  return canvas;
+}
+
+/** Kartensymbol des Metzgers: Hackbeil und Wurst im runden Schild. */
+function makeButcherIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 320 });
+  rc.polygon([[13, 13], [40, 13], [40, 31], [16, 31]], { fill: '#cfd6db', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.4, seed: 321 }); // Klinge
+  rc.circle(19, 18, 4, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 1.2, roughness: 0.3, seed: 322 }); // Loch zum Aufhängen
+  box(rc, 40, 16, 15, 7, '#8a5a2b', 323, 0.3, 2); // Griff
+  rc.path('M 13 38 Q 32 50 51 38 Q 57 43 50 49 Q 32 61 14 49 Q 7 43 13 38 Z', { fill: '#c4473a', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.4, seed: 324 }); // Wurst
   return canvas;
 }
 

@@ -11,6 +11,7 @@ const PATHS = {
   chat: 'M3 4h18v12H11l-5 5v-5H3V4z M7 8h10 M7 12h6',
   info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v6 M12 7.500v0.500',
   karte: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z M9 4v14 M15 6v14',
+  pause: 'M8 5v14 M16 5v14',
 };
 export type IconName = keyof typeof PATHS;
 

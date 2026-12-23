@@ -11,6 +11,8 @@ export interface Chat {
   dock(slot: HTMLElement): void;
   /** Zurück zum Symbol unten rechts. */
   undock(): void;
+  /** Ganz entfernen: Im Einzelspieler gibt es niemanden zum Schreiben. */
+  remove(): void;
 }
 
 /** Hängt den Chat an `root`; das Symbol erscheint, sobald der Server den bisherigen Verlauf schickt. */
@@ -118,6 +120,10 @@ export function createChat(conn: Connection, root: HTMLElement, prefs: Prefs): C
       box.hidden = true;
       chat.hidden = false;
       mark();
+    },
+    remove() {
+      box.remove();
+      chat.remove();
     },
   };
 }

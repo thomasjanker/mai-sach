@@ -3,7 +3,8 @@ import type { FieldsEvent, GameStore } from '../core/store';
 import type { GameState } from '../core/types';
 import type { RivalIndex } from '../core/world';
 import { formatEuro } from '../core/format';
-import { button, el } from '../ui/dom';
+import { el } from '../ui/dom';
+import { showOverlay } from '../ui/overlay';
 import { ACTION_OPS, type ClientMsg, type LobbyMsg, type ServerMsg } from './protocol';
 import { savePrefs, type Prefs } from './prefs';
 
@@ -57,6 +58,13 @@ export class Connection {
         for (const fn of [...this.closers]) fn();
       };
     });
+  }
+
+  /** Endgültig trennen: Niemand wird mehr benachrichtigt, es gibt also keinen neuen Versuch. */
+  close(): void {
+    this.handlers.clear();
+    this.closers.clear();
+    this.ws.close();
   }
 
   send(msg: ClientMsg): void {
@@ -174,8 +182,7 @@ export function watchConnection(conn: Connection, prefs: Prefs): void {
 
   const show = (text: string | Node, action?: { label: string; run: () => void }) => {
     overlay?.remove();
-    overlay = el('div', { id: 'netstate' }, el('div', { class: 'panel card' }, el('div', {}, text), action ? button(action.label, action.run, { class: 'primary' }) : null));
-    (document.getElementById('ui') ?? document.body).appendChild(overlay);
+    overlay = showOverlay(text, action);
   };
   const hide = () => {
     overlay?.remove();

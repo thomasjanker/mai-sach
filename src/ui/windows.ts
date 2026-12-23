@@ -29,16 +29,18 @@ export interface WindowContent {
 }
 export type WindowId = 'saatgut' | 'maschinen' | 'fuhrpark' | 'felder' | 'lager' | 'rathaus' | 'statistik' | 'auswertung' | 'post' | 'einstellungen' | 'anleitung' | 'strom' | 'kraftwerke' | 'verteilung';
 
+/** Wie gespielt wird: mit anderen über den Server oder allein im Browser. */
+export type Sitzung =
+  /** `leave`: Spiel verlassen (Hof, Felder und Besitz werden frei); `endAll`: die Runde für alle beenden. */
+  | { art: 'mehr'; name: string; leave(): void; endAll(): void }
+  /** `leave`: zurück zur Startseite, der Spielstand bleibt. */
+  | { art: 'einzel'; leave(): void };
+
 export interface Ctx {
   store: GameStore;
   api: GameApi;
   closeWindow: () => void;
-  /** Name des eigenen Spielers. */
-  me: string;
-  /** Spiel verlassen (Hof, Felder und Besitz werden frei). */
-  leave: () => void;
-  /** Die Runde für alle beenden. */
-  endAll: () => void;
+  session: Sitzung;
 }
 
 const subs = (store: GameStore, list: [Parameters<GameStore['on']>[0], () => void][]): (() => void) => {
@@ -122,7 +124,8 @@ export function machineShopWindow(ctx: Ctx): WindowContent {
   };
   refresh();
   const body = el('div', {}, el('table', {}, tbody), msg,
-    el('p', { class: 'muted' }, 'Maschinen verlangen Guthaben ≥ Preis. Verkaufen lassen sie sich nicht.'));
+    el('p', { class: 'muted' }, 'Maschinen verlangen Guthaben ≥ Preis. Verkaufen lassen sie sich nicht.'),
+    el('p', { class: 'muted' }, 'Ein neuer Lieferwagen gehört zuerst zum Hof; ändern kannst du das in seinem Auswahlfeld.'));
   return { title: 'Maschinenhandel', body, dispose: subs(store, [['money', refresh], ['machines', refresh]]) };
 }
 
@@ -211,7 +214,7 @@ export function townHallWindow(ctx: Ctx): WindowContent {
         buy: () => store.buyKraftwerk(k.id),
       })));
     if (shown('tankstelle')) section('Tankstellen',
-      `Der Besitzer tankt dort für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter und verdient an Mitspielern und Autofahrern ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter.`, null,
+      `Der Besitzer tankt dort für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter und verdient an allen anderen, die dort tanken, ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter.`, null,
       store.map.stations.map((s) => kaufZeile({
         label: `Tankstelle ${s.name}`, sub: s.address,
         own: store.state.tankstellen.includes(s.id), holder: store.world.tankstelleOwner(s.id), price: TANKSTELLE.price,
@@ -324,7 +327,7 @@ export function mailWindow(ctx: Ctx): WindowContent {
 
 // ---------------- Einstellungen ----------------
 export function settingsWindow(ctx: Ctx): WindowContent {
-  const { store } = ctx;
+  const { store, session } = ctx;
   const s = store.state.settings;
   const check = (label: string, value: boolean, onChange: (v: boolean) => void) =>
     el('label', { class: 'setting' }, el('input', { type: 'checkbox', checked: value, onchange: (e: Event) => onChange((e.target as HTMLInputElement).checked) }), label);
@@ -334,13 +337,20 @@ export function settingsWindow(ctx: Ctx): WindowContent {
       el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.musicVolume, oninput: (e: Event) => store.updateSettings({ musicVolume: Number((e.target as HTMLInputElement).value) }) })),
     check('Klickgeräusche', s.sfx, (v) => store.updateSettings({ sfx: v })),
     check('Maschinengeräusche', s.machineSounds, (v) => store.updateSettings({ machineSounds: v })),
-    el('div', { class: 'setting' }, button('Spiel verlassen', () => {
-      if (confirm('Wirklich das Spiel verlassen? Hof, Felder, Maschinen, Kraftwerke und Betriebe werden für andere frei.')) ctx.leave();
-    })),
-    el('div', { class: 'setting' }, button('Spiel für alle beenden', () => {
-      if (confirm('Spiel für alle beenden? Die Runde endet sofort für alle Spieler.')
-        && confirm('Wirklich? Alle Höfe, Felder, Maschinen und Betriebe werden gelöscht, und alle sehen, dass du beendet hast.')) ctx.endAll();
-    })),
+    ...(session.art === 'einzel'
+      ? [
+        el('div', { class: 'setting' }, button('Zur Startseite', () => session.leave())),
+        el('div', { class: 'muted' }, 'Dein Spiel wird gespeichert.'),
+      ]
+      : [
+        el('div', { class: 'setting' }, button('Spiel verlassen', () => {
+          if (confirm('Wirklich das Spiel verlassen? Hof, Felder, Maschinen, Kraftwerke und Betriebe werden für andere frei.')) session.leave();
+        })),
+        el('div', { class: 'setting' }, button('Spiel für alle beenden', () => {
+          if (confirm('Spiel für alle beenden? Die Runde endet sofort für alle Spieler.')
+            && confirm('Wirklich? Alle Höfe, Felder, Maschinen und Betriebe werden gelöscht, und alle sehen, dass du beendet hast.')) session.endAll();
+        })),
+      ]),
     el('div', { class: 'credits' }, ...QUELLEN.map((q) => el('div', {}, q)), legalLinks()));
   append(body, []);
   return { title: 'Einstellungen', body };
@@ -361,6 +371,8 @@ export function fleetWindow(ctx: Ctx): WindowContent {
     const cargo = stockTotal(m.cargo) > 0 ? ` · Ladung: ${cargoText(m.cargo)}` : '';
     return `Tank: ${fuelText(m)}${cargo}${MACHINES[m.type].actions.includes('transport') ? ' · liefert nach deiner Verteilung' : ''}`;
   };
+  /** Maschinen und ihr Standort: ändert sich daran etwas, wird neu gezeichnet. */
+  const fleetSig = (): string => store.state.machines.map((m) => `${m.id}:${m.betrieb ?? ''}`).join(',');
   const statusEls = new Map<string, HTMLElement>();
   const fuelEls = new Map<string, HTMLElement>();
   const usageEls = new Map<string, ReturnType<typeof usageView>>();
@@ -371,7 +383,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
     fuelEls.clear();
     usageEls.clear();
     const machines = store.state.machines;
-    shownIds = machines.map((m) => m.id).join(',');
+    shownIds = fleetSig();
     if (!machines.length) content.appendChild(el('p', {}, 'Du besitzt keine Maschinen. Im Maschinenhandel kannst du welche kaufen.'));
     const stationList = el('div', { class: 'fleetfields' });
     for (const m of machines) {
@@ -385,7 +397,8 @@ export function fleetWindow(ctx: Ctx): WindowContent {
       usageEls.set(m.id, usage);
       const fields = store.fieldsOfMachine(m.id);
       const list = el('div', { class: 'fleetfields' });
-      if (!fields.length) list.appendChild(el('div', { class: 'muted' }, 'Keinem Feld dauerhaft zugeordnet'));
+      if (spec.actions.includes('transport')) list.appendChild(el('div', { class: 'muted' }, `Gehört zu: ${m.betrieb === null ? 'Hof' : store.abnehmerById(m.betrieb)?.label ?? 'Hof'}`));
+      else if (!fields.length) list.appendChild(el('div', { class: 'muted' }, 'Keinem Feld dauerhaft zugeordnet'));
       for (const f of fields) {
         const fs = store.state.fields[f.id]!;
         const acts = (Object.entries(fs.assigned) as [ActionId, string][]).filter(([, id]) => id === m.id).map(([a]) => a);
@@ -425,7 +438,7 @@ export function fleetWindow(ctx: Ctx): WindowContent {
   };
   render();
   const refreshStatus = () => {
-    if (store.state.machines.map((m) => m.id).join(',') !== shownIds) return render();
+    if (fleetSig() !== shownIds) return render();
     for (const m of store.state.machines) {
       const e = statusEls.get(m.id);
       if (e) e.textContent = machineStatus(store, m);
@@ -532,7 +545,7 @@ export function storageWindow(ctx: Ctx): WindowContent {
       ? 'In deinen Betrieben liegt gerade keine Ware.'
       : 'Du hast noch keinen Betrieb. Kaufen kannst du sie im Rathaus unter „Betriebe“.')]));
   };
-  const vans = store.state.machines.filter((m) => MACHINES[m.type].hauls).length;
+  const vans = store.state.machines.filter((m) => MACHINES[m.type].actions.includes('transport') && m.betrieb === null).length;
   const buyerSection = (kind: BuyerKind): HTMLElement[] => [
     el('h3', {}, BUYERS[kind].plural),
     el('div', { class: 'fleetfields' }, ...store.map.abnehmer.filter((b) => b.kind === kind).map((b) =>
@@ -554,8 +567,8 @@ export function storageWindow(ctx: Ctx): WindowContent {
     betriebe,
     ...BUYER_KINDS.filter((k) => BUYERS[k].goods.length).flatMap(buyerSection),
     el('p', { class: 'muted' }, vans
-      ? `Du hast ${vans} Lieferwagen. ${vans === 1 ? 'Er holt' : 'Jeder holt'} die Ware mit dem größten Vorrat und fährt sie nach deiner Verteilung zu den Abnehmern.`
-      : 'Du hast keinen Lieferwagen. Im Maschinenhandel gibt es welche.'));
+      ? `Dem Hof ${vans === 1 ? 'ist ein Lieferwagen' : `sind ${vans} Lieferwagen`} zugeordnet. ${vans === 1 ? 'Er holt' : 'Jeder holt'} die Ernte mit dem größten Vorrat und fährt sie nach deiner Verteilung zu den Abnehmern.`
+      : 'Dem Hof ist kein Lieferwagen zugeordnet: Die Ernten bleiben liegen.'));
   refresh();
   return { title: 'Lager am Hof', body, dispose: subs(store, [['storage', refresh]]) };
 }
@@ -628,7 +641,8 @@ export function statsWindow(ctx: Ctx): WindowContent {
       el('div', { class: 'row' }, el('span', {}, 'Ergebnis'), el('b', { class: result < 0 ? 'neg' : 'good' }, euro(result))));
     tables.replaceChildren(
       block('Einnahmen', INCOME_KEYS, totals, 1, 'in'),
-      block('Ausgaben', EXPENSE_KEYS, totals, -1, 'out'));
+      // Allein kauft niemand Ware bei Mitspielern: Die Zeile entfällt, die Summe bleibt
+      block('Ausgaben', ctx.session.art === 'einzel' ? EXPENSE_KEYS.filter((k) => k !== 'wareneinkauf') : EXPENSE_KEYS, totals, -1, 'out'));
   };
 
   const years = yearOf(store.state.day);
@@ -640,7 +654,7 @@ export function statsWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('div', { class: 'filters' }, 'Zeitraum:', select),
     summary, tables,
-    el('p', { class: 'muted' }, 'Mais, Heu, Gerste, Weizen, Kartoffeln, Holz und Obst zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot, Bier und Fruchtsaft erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
+    el('p', { class: 'muted' }, 'Mais, Heu, Gerste, Weizen, Raps, Kartoffeln und Holz zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot, Bier, Fruchtsaft, Milch und Fleisch erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
   return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
 }
 
@@ -721,7 +735,7 @@ export function auswertungWindow(ctx: Ctx): WindowContent {
   const hofName = (id: string) => `Hof in ${store.map.hoefe.find((h) => h.id === id)?.place ?? id}`;
   const render = () => {
     const rows = [
-      { me: true, name: ctx.me, hofId: store.state.hofId, score: scoreOf(store), away: null as number | null },
+      { me: true, name: ctx.session.art === 'mehr' ? ctx.session.name : '', hofId: store.state.hofId, score: scoreOf(store), away: null as number | null },
       ...store.world.rivals().map((r) => ({ me: false, name: r.name, hofId: r.hofId, score: r.score, away: r.awayMinutes })),
     ].sort((a, b) => b.score.vermoegen - a.score.vermoegen);
     const tb = el('tbody');

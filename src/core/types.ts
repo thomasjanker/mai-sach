@@ -70,6 +70,8 @@ export interface MachineState {
   usage: Usage; // Auslastung der letzten Tage
   cargo: Stock; // Ladung in t (eine Sorte)
   cargoFrom: string | null; // eigener Betrieb, aus dem die geladene Ware stammt
+  /** Lieferwagen: eigener Betrieb, zu dem er gehört; null: der Hof (alle anderen Maschinen immer null). */
+  betrieb: string | null;
   fuel: number; // Liter im Tank
   tankStop: TankStop | null;
   tankLeft: number; // verbleibende Tankzeit in Sekunden
@@ -97,7 +99,7 @@ export interface EnergieState {
 }
 
 export interface BetriebState {
-  /** Ware, die hier entsteht und auf den Lieferwagen wartet (Obst, Brot, Bier, Saft); sonst Vorrat für die Kundschaft (t). */
+  /** Ware, die hier entsteht und auf den Lieferwagen wartet (Brot, Bier, Saft, Milch, Fleisch); sonst Vorrat für die Kundschaft (t). */
   stock: Partial<Record<GoodId, number>>;
   /** Lieferungen von Mitspielern annehmen (sie werden dann bezahlt). */
   open: boolean;
@@ -115,7 +117,7 @@ export interface GameState {
   ledger: Record<number, Partial<Record<LedgerKey, number>>>;
   overdrawnWarned: boolean;
   seeds: Record<CropId, number>;
-  storage: Stock; // Lager am Hof in t: nur Ernten; Obst, Brot, Bier und Saft lagern in den Betrieben
+  storage: Stock; // Lager am Hof in t: nur Ernten; Produkte lagern in den Betrieben
   betriebe: Record<string, BetriebState>; // eigene Betriebe (Schlüssel: Abnehmer)
   /** Je Ware: Prozent je Ziel (gekaufter Betrieb oder „gemeinde“); nicht eingestellt = alles an die Gemeinde. */
   verteilung: Partial<Record<GoodId, Record<string, number>>>;

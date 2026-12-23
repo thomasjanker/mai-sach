@@ -39,6 +39,7 @@ export function aktionsPruefer(map: MapData): (op: ActionOp, args: unknown[]) =>
     cancelJob: [maschine],
     assignMachine: [feld, aufgabe, (v) => v === null || maschine(v)],
     setAnbau: [feld, (v) => v === null || frucht(v)],
+    setStandort: [maschine, (v) => v === null || betrieb(v)],
     markMailRead: [],
   };
   return (op, args) => (checks[op].every((c, i) => c(args[i])) ? args.slice(0, checks[op].length) : null);

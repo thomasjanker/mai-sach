@@ -1,7 +1,8 @@
 import {
-  BIOGAS, BUYERS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GEMUESEHOF, GETRAENKEMARKT, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, SUPERMARKT, VERARBEITUNG,
-  type ActionId, type BuyerKind, type CropId,
+  BIOGAS, BUYERS, CROPS, DAYS_PER_MONTH, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, VERARBEITUNG, VERKAUF,
+  type ActionId, type BuyerKind, type CropId, type GoodId,
 } from '../config/balance';
+import { isVerkauf } from '../core/betriebe';
 import { aufzaehlung, formatEuro, formatHa, formatKwh } from '../core/format';
 import { cargoGood } from '../core/stock';
 import { formatMonths } from '../core/clock';
@@ -13,10 +14,10 @@ import { el } from './dom';
 
 export const KIND_LABEL = { acker: 'Acker', wiese: 'Wiese', wald: 'Wald' } as const;
 export const ACTION_LABEL: Record<ActionId, string> = {
-  saeen: 'Säen', ernten: 'Ernten', roden: 'Roden', maehen: 'Mähen', abholzen: 'Abholzen', transport: 'Waren liefern',
+  saeen: 'Säen', ernten: 'Ernten', roden: 'Roden', haeckseln: 'Häckseln', maehen: 'Mähen', abholzen: 'Abholzen', transport: 'Waren liefern',
 };
 export const ACTION_VERB: Record<ActionId, string> = {
-  saeen: 'Sät', ernten: 'Erntet', roden: 'Rodet', maehen: 'Mäht', abholzen: 'Holzt ab', transport: 'Liefert Waren',
+  saeen: 'Sät', ernten: 'Erntet', roden: 'Rodet', haeckseln: 'Häckselt', maehen: 'Mäht', abholzen: 'Holzt ab', transport: 'Liefert Waren',
 };
 
 /** Mouse-over: wann eine Frucht gesät wird und wie lange sie bis zur Ernte braucht. */
@@ -58,14 +59,15 @@ export function machineStatus(store: GameStore, m: MachineState): string {
   const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';
   const fmt = (v: number) => v.toFixed(1).replace('.', ',');
   const good = cargoGood(m.cargo);
+  const zuhause = m.betrieb === null ? undefined : store.abnehmerById(m.betrieb)?.label;
   if (m.job?.pickup && m.status === 'anfahrt') return `Fährt zu ${store.abnehmerById(m.job.pickup)?.label}, um ${fmt(m.job.reserved)} t ${GOODS[m.job.good!].name} für ${store.abnehmerById(m.job.target ?? '')?.label} zu holen`;
   if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo[good!])} t ${GOODS[good!].name} zu ${store.abnehmerById(m.job.target ?? '')?.label}`;
-  if (m.status === 'rueckfahrt' && good) return `Fährt mit ${fmt(m.cargo[good])} t ${GOODS[good].name} zurück zum Hof`;
+  if (m.status === 'rueckfahrt' && good) return `Fährt mit ${fmt(m.cargo[good])} t ${GOODS[good].name} zurück ${zuhause ? `zu ${zuhause}` : 'zum Hof'}`;
   switch (m.status) {
-    case 'bereit': return 'Bereit am Hof';
+    case 'bereit': return zuhause ? `Bereit bei ${zuhause}` : 'Bereit am Hof';
     case 'anfahrt': return `Fährt zu ${fname}`;
     case 'arbeit': return `${ACTION_VERB[m.job!.action]} ${fname} – ${Math.min(100, Math.round((m.job!.workDone / Math.max(1, m.job!.workTotal)) * 100))} %`;
-    case 'rueckfahrt': return 'Fährt zum Hof';
+    case 'rueckfahrt': return zuhause ? `Fährt zurück zu ${zuhause}` : 'Fährt zum Hof';
     case 'zurTankstelle': return `Tank leer – fährt zur Tankstelle${m.tankStop ? ' ' + store.map.stations[m.tankStop.station]?.name : ''}`;
     case 'tankt': return `Tankt bei ${m.tankStop ? store.map.stations[m.tankStop.station]?.name : 'der Tankstelle'}`;
   }
@@ -98,16 +100,14 @@ export function betriebInfo(kind: BuyerKind, b: Pick<Abnehmer, 'produkt' | 'obst
   }
   if (kind === 'obsthof') {
     const sorten = b.obst ? [OBSTHOF.sorten[b.obst]] : Object.values(OBSTHOF.sorten);
-    return `In der Saison wachsen täglich ${sorten.map((s) => `${de(s.perDayT)} t ${s.name} (${formatMonths(s.months)})`).join(' oder ')}. Bis zu ${OBSTHOF.capT} t warten auf den Lieferwagen, den Rest kaufen Kunden ab Hof (${formatEuro(OBSTHOF.pricePerT)}/t).`;
+    return `In der Saison entstehen täglich ${sorten.map((s) => `${de(s.perDayT)} t Fruchtsaft (${s.name}, ${formatMonths(s.months)})`).join(' oder ')}; bis zu ${OBSTHOF.capT} t warten auf den Lieferwagen, den Rest kaufen Kunden ab Hof (${formatEuro(OBSTHOF.pricePerT)}/t).`;
   }
-  if (kind === 'gaststaette' || kind === 'supermarkt') {
-    const v = kind === 'gaststaette' ? GASTSTAETTE : SUPERMARKT;
+  if (isVerkauf(kind)) {
+    const v = VERKAUF[kind];
     const sale = BUYERS[kind].goods.map((g) => `${de(v.perDay[g]!)} t ${GOODS[g].name} (${formatEuro(v.guestPricePerT[g]!)}/t)`);
     return `${kind === 'gaststaette' ? 'Gäste' : 'Kunden'} kaufen täglich bis zu ${aufzaehlung(sale)}; Lager ${v.capT} t je Ware.`;
   }
   const v = VERARBEITUNG[kind];
-  const ausbeute = `Aus 1 t ${GOODS[v.input].name} werden ${de(v.productPerT)} t ${GOODS[v.product].name}.`;
-  return kind === 'getraenkemarkt'
-    ? `${ausbeute} Kunden kaufen davon im Markt täglich bis zu ${de(GETRAENKEMARKT.perDayT)} t (${formatEuro(GETRAENKEMARKT.pricePerT)}/t).`
-    : ausbeute;
+  const produkte = (Object.entries(v.products) as [GoodId, number][]).map(([p, je]) => `${de(je)} t ${GOODS[p].name}`);
+  return `Aus 1 t ${GOODS[v.input].name} werden ${aufzaehlung(produkte)}.`;
 }

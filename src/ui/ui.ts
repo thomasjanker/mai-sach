@@ -1,13 +1,13 @@
 import {
-  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GETRAENKEMARKT, GOODS, MACHINES, OBSTHOF, OVERRIPE_AFTER_DAYS,
-  FUEL_PRICE_PER_L, RAW_GOOD_IDS, TANKSTELLE, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
+  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GOODS, MACHINES, MP, OBSTHOF, OVERRIPE_AFTER_DAYS,
+  FUEL_PRICE_PER_L, RAW_GOOD_IDS, TANKSTELLE, isProduct, produkteVon, type ActionId, type CropId, type GoodId,
 } from '../config/balance';
-import { VORRAT_T, isVerarbeiter, kaufSperre } from '../core/betriebe';
+import { VORRAT_T, isVerarbeiter, kaufSperre, ladeWaren } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
-import { actionsForKind, checkAction, fieldStage, harvestAction, leaseYearEnd, missingMachine, relevantActions, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
-import { aufzaehlung, formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
+import { actionsForKind, checkAction, fieldStage, harvestAction, leaseYearEnd, maschineFuer, missingMachine, relevantActions, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
+import { abnehmerDativ, aufzaehlung, formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { seedShortages } from '../core/auto';
 import type { GameStore } from '../core/store';
@@ -20,18 +20,18 @@ import { utilization } from '../core/usage';
 import { usageMini, usageView } from './usage';
 import {
   auswertungWindow, fieldOverviewWindow, fleetWindow, helpWindow, kraftwerkeWindow, stromWindow, machineShopWindow, statsWindow, storageWindow, mailWindow, seedWindow, settingsWindow, townHallWindow,
-  verteilungWindow, type Ctx, type WindowContent, type WindowId,
+  verteilungWindow, type Ctx, type Sitzung, type WindowContent, type WindowId,
 } from './windows';
 import { verteilungForm } from './verteilung';
 import { blockierteWaren, isOwned } from '../core/verteilung';
 
-export function createUI(store: GameStore, api: GameApi, root: HTMLElement, session: { name: string; leave(): void; endAll(): void }): void {
+export function createUI(store: GameStore, api: GameApi, root: HTMLElement, session: Sitzung): void {
   root.replaceChildren();
   setClickHook(() => api.playSfx('click'));
 
   // ---------- Fenster ----------
   let win: { id: WindowId; el: HTMLElement; content: WindowContent } | null = null;
-  const ctx: Ctx = { store, api, closeWindow: () => closeWindow(), me: session.name, leave: () => session.leave(), endAll: () => session.endAll() };
+  const ctx: Ctx = { store, api, closeWindow: () => closeWindow(), session };
 
   function closeWindow(): boolean {
     if (!win) return false;
@@ -56,11 +56,31 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   // ---------- Oberleiste ----------
   const dateEl = el('span', { class: 'date' });
   const areaEl = el('span');
-  const revEl = el('span');
+  const revEl = el('span', { class: 'rev' });
   const moneyEl = el('span', { class: 'money' });
-  root.appendChild(el('div', { id: 'topbar', class: 'panel' },
-    el('span', { class: 'title' }, el('img', { class: 'crest', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }), 'Maisacher Leben'),
-    el('div', { class: 'mid' }, dateEl),
+  const einzel = session.art === 'einzel';
+  /** Nur im Einzelspieler: Tempo jederzeit umschalten (0 = Pause). */
+  let tempoEl: HTMLElement | null = null;
+  if (einzel) {
+    const knoepfe = [0, ...MP.speeds].map((s) => {
+      const b = button(s ? `${s}×` : icon('pause'), () => store.setSpeed(s), { title: s ? `Geschwindigkeit ${s}×` : 'Pause' });
+      if (!s) b.setAttribute('aria-label', 'Pause');
+      return [s, b] as const;
+    });
+    const refreshTempo = () => {
+      for (const [s, b] of knoepfe) {
+        const aktiv = store.state.speed === s;
+        b.classList.toggle('primary', aktiv);
+        b.setAttribute('aria-pressed', String(aktiv));
+      }
+    };
+    store.on('speed', refreshTempo);
+    refreshTempo();
+    tempoEl = el('div', { class: 'tempo', role: 'group', 'aria-label': 'Geschwindigkeit' }, ...knoepfe.map(([, b]) => b));
+  }
+  root.appendChild(el('div', { id: 'topbar', class: einzel ? 'panel einzel' : 'panel' },
+    el('span', { class: 'title' }, el('img', { class: 'crest', src: `${import.meta.env.BASE_URL}img/wappen-maisach.svg`, alt: 'Wappen der Gemeinde Maisach' }), el('span', { class: 'name' }, 'Maisacher Leben')),
+    el('div', { class: 'mid' }, dateEl, tempoEl),
     el('div', { class: 'right' }, areaEl, revEl, moneyEl, button('?', () => openWindow('anleitung'), { title: 'Anleitung' }), button('⚙', () => openWindow('einstellungen'), { title: 'Einstellungen' }))));
   const refreshBar = () => {
     const s = store.state;
@@ -173,7 +193,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   root.append(el('div', { id: 'iconbar' },
     menuButtons.verwaltung, menuButtons.hof, menuButtons.energie,
     iconButton('statistik', 'Statistik', () => openWindow('statistik')),
-    iconButton('auswertung', 'Auswertung', () => openWindow('auswertung')),
+    einzel ? null : iconButton('auswertung', 'Auswertung', () => openWindow('auswertung')),
     mailBtn), menu);
   const refreshBadge = () => {
     const n = store.unreadCount();
@@ -254,7 +274,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   };
   let machineFuelEl: HTMLElement | null = null;
   let machineUsage: ReturnType<typeof usageView> | null = null;
-  let machineShown: { id: string; status: string } | null = null;
+  let machineShown: { id: string; status: string; betrieb: string | null } | null = null;
   let buyShown: { button: HTMLButtonElement; price: number; locked: string | null } | null = null;
   /** Kaufknopf eines Betriebs an den Kontostand anpassen, ohne das Auswahlfeld neu zu zeichnen. */
   const refreshBuy = () => {
@@ -287,7 +307,8 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
     const box = el('div', { class: 'anbau' }, el('h4', {}, 'Anbau'), el('label', {}, 'Jedes Jahr:', select));
     if (fs.anbau) {
       const c = CROPS[fs.anbau];
-      box.appendChild(el('div', { class: 'muted' }, `Aussaat ${formatMonths(c.sowMonths)}, reif ${c.growDays} Tage später. Gesät wird, sobald das Feld in dieser Zeit brach ist.${harvestAction(fs.anbau) === 'roden' ? ' Geerntet wird mit dem Kartoffelroder.' : ''}`));
+      const ernte = harvestAction(fs.anbau);
+      box.appendChild(el('div', { class: 'muted' }, `Aussaat ${formatMonths(c.sowMonths)}, reif ${c.growDays} Tage später. Gesät wird, sobald das Feld in dieser Zeit brach ist.${ernte === 'ernten' ? '' : ` Geerntet wird mit dem ${MACHINES[maschineFuer(ernte)].name}.`}`));
     } else if (fs.assigned.saeen) box.appendChild(el('div', { class: 'err' }, 'Ohne Frucht wird nicht gesät.'));
     return box;
   };
@@ -385,17 +406,26 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       const spec = MACHINES[m.type];
       machineStatusEl = el('div', {}, machineStatusText());
       machineFuelEl = el('span', { class: m.fuel / spec.tank < 0.2 ? 'neg' : '' }, fuelText(m));
-      machineShown = { id: m.id, status: m.status };
+      machineShown = { id: m.id, status: m.status, betrieb: m.betrieb };
       const mine = store.fieldsOfMachine(m.id);
+      const hauler = spec.actions.includes('transport');
+      /** Lieferwagen gehören zum Hof oder zu einem eigenen Betrieb, der Ware ausliefert; Feldmaschinen arbeiten auf zugeordneten Feldern. */
+      const standort = (): HTMLElement => {
+        const select = el('select', { 'aria-label': 'Gehört zu', onchange: (e: Event) => {
+          const r = store.setStandort(m.id, (e.target as HTMLSelectElement).value || null);
+          api.playSfx(r.ok ? 'confirm' : 'error');
+        } }, el('option', { value: '' }, 'Hof'),
+        ...store.map.abnehmer.filter((b) => store.state.betriebe[b.id] && produkteVon(b.kind).length).map((b) => el('option', { value: b.id }, b.label)));
+        select.value = m.betrieb ?? '';
+        return el('label', {}, 'Gehört zu: ', select);
+      };
       sel.append(el('h3', {}, spec.name), machineStatusEl,
         el('div', { class: 'row' }, el('span', {}, 'Tank'), machineFuelEl),
         (machineUsage = usageView(m)).el,
-        el('div', {}, mine.length ? `Automatisch auf: ${mine.map((f) => f.name).join(', ')}` : 'Keinem Feld dauerhaft zugeordnet'));
-      const hauler = spec.actions.includes('transport');
+        hauler ? standort() : el('div', {}, mine.length ? `Automatisch auf: ${mine.map((f) => f.name).join(', ')}` : 'Keinem Feld dauerhaft zugeordnet'));
       if (stockTotal(m.cargo) > 0) sel.appendChild(el('div', {}, `Ladung: ${cargoText(m.cargo)}`));
-      const hauls = spec.hauls ?? [];
       sel.appendChild(el('div', { class: 'muted' }, hauler
-        ? `${spec.name} liefert ${hauls.map((g) => GOODS[g].name).join(', ').replace(/, ([^,]*)$/, ' und $1')} von selbst.`
+        ? `Fährt ${aufzaehlung(ladeWaren(store, m.betrieb).map((g) => GOODS[g].name))} von selbst.`
         : 'Klicke auf eines deiner Felder, um die Maschine dem Feld dauerhaft zuzuordnen.'));
       if (hauler) {
         sel.append(el('div', { class: 'muted' }, 'Wohin er liefert, bestimmt deine Verteilung.'),
@@ -426,11 +456,15 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       sel.appendChild(el('div', {}, betriebInfo(b.kind, b)));
       if (own) {
         const vorrat = (g: GoodId, grenze?: number) => row(`${GOODS[g].name}-Vorrat`, `${formatHa(own.stock[g] ?? 0)}${grenze ? ` von ${grenze}` : ''} t`);
-        if (isVerarbeiter(b.kind)) sel.appendChild(vorrat(VERARBEITUNG[b.kind].product));
-        else if (b.kind === 'obsthof') sel.appendChild(vorrat('obst', OBSTHOF.capT));
+        if (isVerarbeiter(b.kind)) for (const g of produkteVon(b.kind)) sel.appendChild(vorrat(g));
+        else if (b.kind === 'obsthof') sel.appendChild(vorrat('saft', OBSTHOF.capT));
         else if (VORRAT_T[b.kind]) for (const g of goods) sel.appendChild(vorrat(g, VORRAT_T[b.kind]));
-        if (b.kind === 'getraenkemarkt') sel.appendChild(el('div', { class: 'muted' }, `${GETRAENKEMARKT.reserveT} t bleiben für die Kunden im Markt, den Rest bringt der Lieferwagen zu Gaststätten und Supermärkten.`));
-        if (goods.length) sel.appendChild(el('label', { class: 'setting' },
+        if (produkteVon(b.kind).length) {
+          const wagen = store.state.machines.filter((m) => m.betrieb === b.id).length;
+          sel.appendChild(row('Lieferwagen', String(wagen)));
+          if (!wagen) sel.appendChild(el('div', { class: 'neg' }, 'Kein Lieferwagen zugeordnet: Die Ware wird nicht abgeholt.'));
+        }
+        if (goods.length && !einzel) sel.appendChild(el('label', { class: 'setting' },
           el('input', {
             type: 'checkbox', checked: own.open,
             onchange: (e: Event) => {
@@ -459,7 +493,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       const names = (list: GoodId[]) => aufzaehlung(list.map((g) => GOODS[g].name));
       const quellen = [[goods.filter((g) => !isProduct(g)), 'aus dem Lager'], [goods.filter(isProduct), 'aus deinen Betrieben']] as const;
       sel.appendChild(el('div', { class: 'muted' }, b.kind === 'obsthof'
-        ? 'Ernten musst du hier nichts. Der Lieferwagen bringt das Obst nach deiner Verteilung zu Getränkemarkt und Supermärkten.'
+        ? `Ernten musst du hier nichts. Der Lieferwagen bringt den Fruchtsaft nach deiner Verteilung zu ${abnehmerDativ(['saft'])}.`
         : b.kind === 'holzbetrieb'
           ? 'Der Harvester bringt das Holz direkt aus dem Wald hierher, so viel wie deine Verteilung vorsieht.'
           : `Der Lieferwagen bringt ${quellen.filter(([list]) => list.length).map(([list, woher]) => `${names(list)} ${woher}`).join(' sowie ')} hierher, so viel wie deine Verteilung vorsieht.`));
@@ -472,7 +506,7 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       sel.append(el('h3', {}, `Tankstelle ${t.name}`), el('div', { class: 'muted' }, t.address),
         own ? el('div', { class: 'good' }, 'Gehört dir.') : el('div', {}, holder ? `Gehört ${holder.name}.` : 'Gehört niemandem.'),
         row(own ? 'Dein Spritpreis' : 'Spritpreis', `${formatEuroL(own ? TANKSTELLE.einkaufPerL : FUEL_PRICE_PER_L)}/l`),
-        el('div', { class: 'muted' }, `Der Besitzer tankt für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter. An Mitspielern und Autofahrern aus dem Ort verdient er ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter.`),
+        el('div', { class: 'muted' }, `Der Besitzer tankt für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter. An allen anderen, die dort tanken, verdient er ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)} je Liter.`),
         el('div', { class: 'muted' }, 'Wo deine Fahrzeuge tanken, stellst du in der Verteilung ein.'));
       if (!own && !holder) {
         const price = TANKSTELLE.price;
@@ -561,13 +595,13 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
   store.on('storage', () => {
     const s = store.selection;
     if (s?.type === 'abnehmer') renderSelection(); // Lager des Betriebs
-    if (s?.type === 'machine' && MACHINES[store.state.machines.find((x) => x.id === s.id)?.type ?? 'traktor_saat'].actions.includes('transport')) renderSelection();
+    if (s?.type === 'machine' && MACHINES[store.state.machines.find((x) => x.id === s.id)?.type ?? 'traktor_saat'].actions.includes('transport')) refreshSelection();
   });
   store.on('machines', () => {
     const s = store.selection;
     if (s?.type !== 'machine') return;
     const m = store.state.machines.find((x) => x.id === s.id);
-    if (!m || !machineShown || machineShown.id !== m.id || machineShown.status !== m.status) renderSelection();
+    if (!m || !machineShown || machineShown.id !== m.id || machineShown.status !== m.status || machineShown.betrieb !== m.betrieb) refreshSelection();
     else if (machineStatusEl) {
       machineStatusEl.textContent = machineStatusText();
       machineUsage?.update(m);

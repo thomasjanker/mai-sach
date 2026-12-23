@@ -587,12 +587,13 @@ const shops: MapData['abnehmer'] = SHOP_SITES.map((s) => {
 
 // ---------- Holzbetriebe ----------
 // Adressen laut Firmenseiten und Branchenverzeichnissen (unternehmensauskunft.com, goettler-holzhandlung.de, holzwerk-maedler.de),
-// Positionen aus OpenStreetMap: way/222630691 (Deisenhofen 12), node/1700548712 (Weiler Prack), node/8014748410 (Schreinerei Schedlbauer),
-// way/8111078 (Merianstraße; die Hausnummer fehlt in OSM).
+// Positionen aus OpenStreetMap: way/222630691 (Deisenhofen 12), node/1700548712 (Weiler Prack), way/8111078 (Merianstraße; die Hausnummer fehlt
+// in OSM). Die Schreinerei Schedlbauer liegt laut Nutzer in der Sonnenstraße (Adresse: nächste Hausnummer in OSM, 6 m entfernt);
+// node/8014748410 in der Aufkirchner Straße ist ihr Ladengeschäft.
 const HOLZ_SITES = [
   { id: 'walch', label: 'Holzwerk Walch', name: 'Holzwerk Walch', address: 'Deisenhofen 12, 82216 Maisach', produkt: 'brennholz' as const, lat: 48.2525219, lon: 11.2279514 },
   { id: 'goettler', label: 'Holzhandlung Göttler', name: 'Göttler Holzhandlung – Holzmontage', address: 'Prack 2, 82216 Maisach', produkt: 'brennholz' as const, lat: 48.2683434, lon: 11.2394682 },
-  { id: 'schedlbauer', label: 'Schreinerei Schedlbauer', name: 'Schreinerei Erwin Schedlbauer', address: 'Aufkirchner Straße 4, 82216 Maisach', produkt: 'moebel' as const, lat: 48.2156866, lon: 11.2573767 },
+  { id: 'schedlbauer', label: 'Schreinerei Schedlbauer', name: 'Schreinerei Erwin Schedlbauer', address: 'Sonnenstraße 1, 82216 Maisach', produkt: 'moebel' as const, lat: 48.213724906078376, lon: 11.259417757079872 },
   { id: 'maedler', label: 'Holzwerk Maedler', name: 'Holzwerk Thomas Maedler', address: 'Merianstraße 7b, 82216 Gernlinden', produkt: 'moebel' as const, lat: 48.2115073, lon: 11.2994987 },
 ];
 const holz: MapData['abnehmer'] = HOLZ_SITES.map((s) => {
@@ -666,7 +667,34 @@ const pferde: MapData['abnehmer'] = PFERDE_SITES.map((s) => {
   console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
   return { id: s.id, kind: 'pferdehof' as const, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
 });
-const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz, ...pferde, ...gemuese, ...obst, ...maerkte];
+// ---------- Viehzucht und Metzger ----------
+// Belege je Eintrag:
+// leonbacher: biohof-leonbacher.de; die Hausnummer fehlt in OSM, daher der Stall way/1186326881 neben der Biogasanlage Leonbacher.
+// widmann-vieh, widmann-metzgerei: hofladen-widmann.de; way/222381163 und way/222381142.
+// hartl: kreisbote.de, 15.01.2016 (119 Milchkühe, neuer Stall 2014), firmenwissen.de (Adresse); way/222381146.
+// strauss: Erlebnisbauernhof-Verzeichnis des StMELF (Schwerpunkt Milchvieh); Stall way/228504776, 49 m nach Norden gerückt (dort liegt
+// schon der wählbare Hof Germerswang).
+// muellerhof: regionales-bayern.de (Schweinezucht: 25 Mutterschweine, rund 500 Ferkel und Mastschweine); Lage laut hofladen-karte.de.
+// braumiller: braumiller-hof.de; node/2506071936 (heißt dort noch Metzgerei Dunkel).
+// haeuserer: da-häuserer.de; node/7177209474, 38 m nach Norden gerückt (im selben Haus ist die Bäckerei Bömmel).
+const FLEISCH_SITES = [
+  { id: 'leonbacher', kind: 'viehzucht' as const, label: 'Biohof Leonbacher', name: 'Biohof Leonbacher', address: 'Kirchfeldstraße 18, 82216 Maisach', lat: 48.2283232, lon: 11.2389607 },
+  { id: 'widmann-vieh', kind: 'viehzucht' as const, label: 'Viehhof Widmann', name: 'Familie Widmann – Mutterkuhhaltung', address: 'Fußberg 4, 82216 Maisach', lat: 48.2470947, lon: 11.2898542 },
+  { id: 'hartl', kind: 'viehzucht' as const, label: 'Milchhof Hartl', name: 'Andreas Hartl Landwirtschaft', address: 'Thal 1, 82216 Maisach', lat: 48.2501384, lon: 11.299069 },
+  { id: 'strauss', kind: 'viehzucht' as const, label: 'Bauernhof Strauß', name: 'Erlebnisbauernhof beim Strauß', address: 'Kohlstattstraße 1, 82216 Germerswang', lat: 48.22425, lon: 11.2192406 },
+  { id: 'muellerhof', kind: 'viehzucht' as const, label: 'Müllerhof', name: 'Müllerhof – Johannes Müller', address: 'Mammendorfer Straße 4, 82216 Malching', lat: 48.21052, lon: 11.21255 },
+  { id: 'braumiller', kind: 'metzger' as const, label: 'Hofmetzgerei Braumiller', name: 'Hofmetzgerei Braumiller', address: 'Hauptstraße 12, 82216 Maisach', lat: 48.2171591, lon: 11.260567 },
+  { id: 'haeuserer', kind: 'metzger' as const, label: 'Metzgerei Häuserer', name: 'Metzgerei Häuserer', address: 'Brucker Straße 3, 82216 Gernlinden', lat: 48.2119, lon: 11.2973402 },
+  { id: 'widmann-metzgerei', kind: 'metzger' as const, label: 'Metzgerei Widmann', name: 'Hofladen & Metzgerei Widmann', address: 'Fußberg 4, 82216 Maisach', lat: 48.2464364, lon: 11.2895017 },
+];
+const fleischer: MapData['abnehmer'] = FLEISCH_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const node = rg.nearestNode(x, y);
+  console.log(`${s.label}: ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
+  return { id: s.id, kind: s.kind, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
+});
+
+const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz, ...pferde, ...gemuese, ...obst, ...maerkte, ...fleischer];
 
 // ---------- Kraftwerke ----------
 // Solarparks und Windkraftanlage laut OpenStreetMap (power=plant / power=generator, Overpass-Abfrage Dezember 2026); das Marktstammdatenregister

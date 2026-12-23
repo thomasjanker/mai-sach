@@ -3,7 +3,7 @@ import { runDailyTick } from './daily';
 import { newFieldState } from './fields';
 import { ledgerTotals } from './ledger';
 import { createNewGame } from './newGame';
-import { Simulation } from './sim';
+import { Simulation, parkPosition } from './sim';
 import { GameStore } from './store';
 import { makeTestMap } from './testMap';
 import { blockierteWaren, bookTrip, nextTarget, nurEigene } from './verteilung';
@@ -27,11 +27,17 @@ function runUntil(cond: () => boolean, maxSteps = 40000) {
   expect(cond()).toBe(true);
 }
 
-/** Eigene Bäckerei mit 14 t Brot, dazu der Lieferwagen vom Start. */
+/** Der Lieferwagen vom Start, fest dem Betrieb zugeordnet. */
+const truckOf = (betrieb: string) => {
+  const m = machine('m3');
+  m.betrieb = betrieb;
+  return m;
+};
+/** Eigene Bäckerei mit 14 t Brot und ihr Lieferwagen. */
 const bakeryWithTruck = () => {
   own('back1');
   store.state.betriebe['back1']!.stock.brot = 14;
-  return machine('m3');
+  return truckOf('back1');
 };
 
 describe('eigene Betriebe', () => {
@@ -80,10 +86,23 @@ describe('eigene Betriebe', () => {
     expect(ledgerTotals(store.state).gaeste).toBeCloseTo(0.1 * 600, 6);
   });
 
-  it.each([['back1', 'lieferwagen', 2], ['brau', 'lieferwagen', 2], ['gem1', 'roder', 1], ['obst1', 'roder', 0]] as const)('Kauf von %s: danach %s × %i', (id, type, count) => {
+  it.each(['back1', 'brau', 'obst1', 'vieh1'])('Kauf von %s: ein Lieferwagen kommt dazu, der dorthin gehört und dort parkt', (id) => {
     store.state.money = 1e6;
     expect(store.buyBetrieb(id)).toEqual({ ok: true });
-    expect(store.state.machines.filter((m) => m.type === type)).toHaveLength(count);
+    expect(store.state.machines.filter((m) => m.type === 'lieferwagen')).toHaveLength(2);
+    const van = store.state.machines.at(-1)!;
+    expect(van.betrieb).toBe(id);
+    expect([van.x, van.y]).toEqual(parkPosition(store.abnehmerById(id)!, 0));
+  });
+
+  it('Gemüsehof bringt einen Roder; Betriebe, die nichts ausliefern, kein Fahrzeug', () => {
+    store.state.money = 1e7;
+    for (const id of ['back1', 'obst1']) store.buyBetrieb(id);
+    const vorher = store.state.machines.length;
+    for (const id of ['gast1', 'super1', 'metz1', 'saft1']) expect(store.buyBetrieb(id)).toEqual({ ok: true });
+    expect(store.state.machines).toHaveLength(vorher);
+    expect(store.buyBetrieb('gem1')).toEqual({ ok: true });
+    expect(store.state.machines.at(-1)).toMatchObject({ type: 'roder', betrieb: null });
   });
 
   it('Hofladen des eigenen Gemüsehofs: Kunden kaufen täglich Kartoffeln aus dem Vorrat', () => {
@@ -97,86 +116,77 @@ describe('eigene Betriebe', () => {
   });
 
   describe('Obsthof', () => {
-    /** Kirschgarten (Juni und Juli je Tag 0,21 t) ohne Lieferwagen; liefert die Einnahmen ab Hof an diesem Tag. */
+    /** Kirschgarten (Juni und Juli je Tag 0,16 t Saft) ohne Lieferwagen; liefert die Einnahmen ab Hof an diesem Tag. */
     const tag = (day: number): number => {
       const before = ledgerTotals(store.state).abhof;
       store.state.day = day;
       runDailyTick(store, day);
       return ledgerTotals(store.state).abhof - before;
     };
-    const obst = () => store.state.betriebe['obst1']!.stock.obst ?? 0;
+    const saft = () => store.state.betriebe['obst1']!.stock.saft ?? 0;
     beforeEach(() => {
       store.state.machines = store.state.machines.filter((m) => m.type !== 'lieferwagen');
       own('obst1');
     });
 
-    it('nimmt laut Verteilung niemand das Obst, kaufen es Kunden in der Erntezeit gleich ab Hof', () => {
-      expect(store.setVerteilung('obst', {})).toEqual({ ok: true });
-      for (const [day, income] of [[149, 0], [150, 315], [209, 315], [210, 0]] as const) { // 30. Mai, 1. Juni, 30. Juli, 1. August
+    it('nimmt laut Verteilung niemand den Saft, kaufen ihn Kunden in der Erntezeit gleich ab Hof', () => {
+      expect(store.setVerteilung('saft', {})).toEqual({ ok: true });
+      for (const [day, income] of [[149, 0], [150, 320], [209, 320], [210, 0]] as const) { // 30. Mai, 1. Juni, 30. Juli, 1. August
         expect(tag(day)).toBeCloseTo(income, 6);
       }
-      expect(obst()).toBe(0);
+      expect(saft()).toBe(0);
     });
 
-    it('sonst warten bis zu 5 t auf den Lieferwagen, der Überschuss und nach der Saison der Rest gehen ab Hof weg', () => {
+    it('sonst warten bis zu 4 t auf den Lieferwagen, der Überschuss und nach der Saison der Rest gehen ab Hof weg', () => {
       let income = 0;
-      for (let day = 150; day < 150 + 23; day++) income += tag(day); // 23 × 0,21 t = 4,83 t
+      for (let day = 150; day < 150 + 23; day++) income += tag(day); // 23 × 0,16 t = 3,68 t
       expect(income).toBe(0);
-      expect(obst()).toBeCloseTo(4.83, 6);
-      expect(tag(173)).toBeCloseTo(0.04 * 1500, 6);
-      expect(obst()).toBe(5);
-      expect(tag(210)).toBeCloseTo(5 * 1500, 6); // 1. August
-      expect(obst()).toBe(0);
+      expect(saft()).toBeCloseTo(3.68, 6);
+      expect(tag(173) + tag(174) + tag(175)).toBeCloseTo(0.16 * 2000, 6);
+      expect(saft()).toBe(4);
+      expect(tag(210)).toBeCloseTo(4 * 2000, 6); // 1. August
+      expect(saft()).toBe(0);
     });
   });
 
-  it('das Obst fährt der Lieferwagen vom Obsthof reihum zu Getränkemarkt und Supermarkt, dort zahlt die Gemeinde', () => {
+  it('der Lieferwagen des Obsthofs bringt den Saft reihum zu Gaststätten, Getränkemarkt und Supermarkt, dort zahlt die Gemeinde', () => {
     own('obst1');
+    const van = truckOf('obst1');
     const money = store.state.money;
-    for (const target of ['saft1', 'super1']) {
-      store.state.betriebe['obst1']!.stock.obst = 4;
-      expect(store.startTransport('m3')).toEqual({ ok: true });
-      expect(machine('m3').job).toMatchObject({ pickup: 'obst1', target, good: 'obst' });
-      runUntil(() => machine('m3').status === 'bereit');
+    for (const target of ['gast1', 'gast2', 'saft1', 'super1']) {
+      store.state.betriebe['obst1']!.stock.saft = 4;
+      expect(store.startTransport(van.id)).toEqual({ ok: true });
+      expect(van.job).toMatchObject({ pickup: 'obst1', target, good: 'saft' });
+      runUntil(() => van.status === 'bereit');
     }
-    expect(store.state.money - money).toBeCloseTo(8 * 1800, 6);
-    expect(ledgerTotals(store.state).obst).toBeCloseTo(8 * 1800, 6);
+    expect(store.state.money - money).toBeCloseTo(16 * 3200, 6);
+    expect(ledgerTotals(store.state).saft).toBeCloseTo(16 * 3200, 6);
   });
 
-  it('im eigenen Getränkemarkt wird aus Obst Saft; 2 t bleiben für die Kunden, den Rest holt der Lieferwagen', () => {
+  it('im eigenen Getränkemarkt kaufen Kunden täglich Saft, den der Obsthof liefert', () => {
     own('obst1', 'saft1');
-    store.setVerteilung('obst', { saft1: 100 });
-    store.setVerteilung('saft', {});
-    store.state.betriebe['obst1']!.stock.obst = 8;
-    const saft = () => store.state.betriebe['saft1']!.stock.saft ?? 0;
-    const money = store.state.money;
-    store.startTransport('m3');
-    runUntil(() => saft() > 0);
-    expect(saft()).toBeCloseTo(6, 6);
-    expect(store.state.money).toBe(money); // Geld gibt es erst für den Saft
-    runUntil(() => machine('m3').status === 'bereit');
-    store.state.betriebe['saft1']!.stock.saft = 6; // unterwegs kann ein Tag vergangen sein
-    expect(store.setVerteilung('saft', { gemeinde: 100 })).toEqual({ ok: true });
-    expect(store.startTransport('m3')).toEqual({ ok: true });
-    expect(machine('m3').job).toMatchObject({ pickup: 'saft1', target: 'gast1', good: 'saft', reserved: 4 });
-    runUntil(() => machine('m3').status === 'bereit');
-    expect(ledgerTotals(store.state).saft).toBeCloseTo(4 * 3200, 6);
-    expect(store.startTransport('m3').ok).toBe(false); // der Rest ist für die Kunden im Markt
-    const [kunden, rest] = [ledgerTotals(store.state).getraenkemarkt, saft()];
+    const van = truckOf('obst1');
+    store.setVerteilung('saft', { saft1: 100 });
+    store.state.betriebe['obst1']!.stock.saft = 4;
+    expect(store.startTransport(van.id)).toEqual({ ok: true });
+    runUntil(() => van.status === 'bereit');
+    expect(ledgerTotals(store.state).saft).toBe(0); // Geld gibt es erst von den Kunden
+    const stock = store.state.betriebe['saft1']!.stock;
+    const [kunden, vorrat] = [ledgerTotals(store.state).getraenkemarkt, stock.saft!];
     runDailyTick(store, store.state.day);
-    expect(ledgerTotals(store.state).getraenkemarkt - kunden).toBeCloseTo(0.03 * 4500, 6);
-    expect(saft()).toBeCloseTo(rest - 0.03, 6);
+    expect(ledgerTotals(store.state).getraenkemarkt - kunden).toBeCloseTo(0.05 * 4500, 6);
+    expect(stock.saft).toBeCloseTo(vorrat - 0.05, 6);
   });
 
   it('im eigenen Supermarkt kaufen Kunden täglich alle fünf Waren aus dem Vorrat, fehlt eine, bringt sie nichts', () => {
     own('super1');
-    const stock = (store.state.betriebe['super1']!.stock = { obst: 1, saft: 1, kartoffel: 1, brot: 1 } as Record<string, number>);
-    const alles = 0.06 * 3000 + 0.03 * 4500 + 0.6 * 280 + 0.2 * 750;
+    const stock = (store.state.betriebe['super1']!.stock = { saft: 1, kartoffel: 1, brot: 1, milch: 1 } as Record<string, number>);
+    const alles = 0.03 * 4500 + 0.6 * 280 + 0.2 * 750 + 0.3 * 1000;
     runDailyTick(store, store.state.day);
     expect(ledgerTotals(store.state).supermarkt).toBeCloseTo(alles, 6);
     stock.bier = 0.1; // weniger, als die Kunden wollen
     runDailyTick(store, store.state.day);
-    expect(ledgerTotals(store.state).supermarkt).toBeCloseTo(alles + 0.06 * 3000 + 0.03 * 4500 + 0.4 * 280 + 0.2 * 750 + 0.1 * 550, 6);
+    expect(ledgerTotals(store.state).supermarkt).toBeCloseTo(alles + 0.03 * 4500 + 0.4 * 280 + 0.2 * 750 + 0.3 * 1000 + 0.1 * 550, 6);
     expect(stock.bier).toBeCloseTo(0, 6);
   });
 
@@ -189,16 +199,13 @@ describe('eigene Betriebe', () => {
     expect(nextTarget(store, 'brot', 5)?.b.id).toBe('super1');
   });
 
-  it('den Getränkemarkt gibt es erst mit einem Obsthof, danach auch Gaststätten; ein Lieferwagen ist dabei', () => {
+  it('den Getränkemarkt gibt es erst mit einem Obsthof', () => {
     store.state.money = 1e6;
     expect(store.buyBetrieb('saft1')).toEqual({ ok: false, reason: 'Den Getränkemarkt gibt es erst mit einem eigenen Obsthof' });
     expect(store.state.money).toBe(1e6);
     expect(store.buyBetrieb('obst1')).toEqual({ ok: true });
     expect(store.buyBetrieb('saft1')).toEqual({ ok: true });
-    expect(store.state.machines.filter((m) => m.type === 'lieferwagen')).toHaveLength(2);
-    expect(store.buyBetrieb('gast1')).toEqual({ ok: true });
-    expect(store.buyBetrieb('super1')).toEqual({ ok: true });
-    expect(store.state.money).toBe(1e6 - 60000 - 150000 - 40000 - 500000);
+    expect(store.state.money).toBe(1e6 - 120000 - 40000);
   });
 
   it('eigene Biogasanlage: das Gas geht ins Gasnetz und wird sofort bezahlt', () => {
@@ -214,12 +221,81 @@ describe('eigene Betriebe', () => {
     expect(store.state.mail[0]!.text).toContain('10.000 kWh Biogas ins Gasnetz eingespeist');
   });
 
-  it.each(['back1', 'brau'])('Gaststätten gibt es erst mit %s', (verarbeiter) => {
+  const gastSperre = { ok: false, reason: 'Gaststätten gibt es erst mit einer eigenen Bäckerei, der Brauerei oder einem Obsthof' };
+
+  it.each(['back1', 'brau', 'obst1'])('Gaststätten gibt es erst mit %s', (quelle) => {
     store.state.money = 1e6;
-    expect(store.buyBetrieb('gast1')).toEqual({ ok: false, reason: 'Gaststätten gibt es erst mit einer eigenen Bäckerei, der Brauerei oder dem Getränkemarkt' });
+    expect(store.buyBetrieb('gast1')).toEqual(gastSperre);
     expect(store.state.money).toBe(1e6);
-    expect(store.buyBetrieb(verarbeiter)).toEqual({ ok: true });
+    expect(store.buyBetrieb(quelle)).toEqual({ ok: true });
     expect(store.buyBetrieb('gast1')).toEqual({ ok: true });
+  });
+
+  it('eine Viehzucht schaltet Gaststätten nicht frei', () => {
+    store.state.money = 1e6;
+    store.buyBetrieb('vieh1');
+    expect(store.buyBetrieb('gast1')).toEqual(gastSperre);
+  });
+});
+
+describe('feste Lieferwagen', () => {
+  const at = (m: { x: number; y: number; parkSlot: number }, ort: { x: number; y: number }) =>
+    expect([m.x, m.y]).toEqual(parkPosition(ort, m.parkSlot));
+
+  it('der Wagen des Hofs lässt das Brot liegen, der der Bäckerei den Weizen am Hof', () => {
+    own('back1');
+    store.state.betriebe['back1']!.stock.brot = 14;
+    expect(store.startTransport('m3').ok).toBe(false);
+    store.state.betriebe['back1']!.stock.brot = 0;
+    store.state.storage.weizen = 20;
+    expect(store.startTransport(truckOf('back1').id).ok).toBe(false);
+    expect(store.state.storage.weizen).toBe(20);
+  });
+
+  it('umstellen: Der freie Wagen fährt zum neuen Standplatz und zurück', () => {
+    own('back1');
+    const van = machine('m3');
+    expect(store.setStandort('m3', 'back1')).toEqual({ ok: true });
+    expect(van).toMatchObject({ betrieb: 'back1', parkSlot: 0, status: 'rueckfahrt' });
+    runUntil(() => van.status === 'bereit');
+    at(van, store.abnehmerById('back1')!);
+    expect(store.setStandort('m3', null)).toEqual({ ok: true });
+    expect(van.parkSlot).toBe(2); // neben Traktor und Mähdrescher
+    runUntil(() => van.status === 'bereit');
+    at(van, store.hof);
+  });
+
+  it('während der Lieferung umgestellt: Er liefert noch ab und fährt dann zum neuen Standort', () => {
+    own('back1');
+    const van = machine('m3');
+    store.state.storage.mais = 5;
+    store.startTransport('m3');
+    expect(store.setStandort('m3', 'back1')).toEqual({ ok: true });
+    expect(van.status).toBe('anfahrt');
+    runUntil(() => van.status === 'bereit');
+    expect(ledgerTotals(store.state).mais).toBeCloseTo(5 * 200, 6);
+    at(van, store.abnehmerById('back1')!);
+  });
+
+  it('beim Tanken auf der Rückfahrt umgestellt: Er kommt am neuen Standort an', () => {
+    own('back1');
+    const van = machine('m3');
+    store.state.storage.mais = 5;
+    store.startTransport('m3');
+    runUntil(() => van.status === 'rueckfahrt');
+    van.fuel = 0;
+    runUntil(() => van.status === 'tankt');
+    expect(store.setStandort('m3', 'back1')).toEqual({ ok: true });
+    runUntil(() => van.status === 'bereit');
+    at(van, store.abnehmerById('back1')!);
+  });
+
+  it('nur eigene Betriebe, die etwas ausliefern, und nur Lieferwagen', () => {
+    own('super1', 'back1');
+    expect(store.setStandort('m3', 'back2')).toEqual({ ok: false, reason: 'Der Betrieb gehört dir nicht' });
+    expect(store.setStandort('m3', 'super1')).toEqual({ ok: false, reason: 'Dort gibt es nichts abzuholen' });
+    expect(store.setStandort('m2', 'back1')).toEqual({ ok: false, reason: 'Nur Lieferwagen lassen sich zuordnen' });
+    expect(machine('m3').betrieb).toBeNull();
   });
 });
 

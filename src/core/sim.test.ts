@@ -21,7 +21,8 @@ function runUntil(cond: () => boolean, maxSteps = 5000) {
 }
 
 describe('Ernte', () => {
-  it('Erlös, Brache, Rückkehr zum Hof', () => {
+  it('Raps ins Lager ohne Erlös, Brache, Rückkehr zum Hof', () => {
+    store.state.machines = store.state.machines.filter((x) => x.id !== 'm3'); // sonst führe der Lieferwagen den Raps gleich weg
     const fs = store.state.fields['a1']!;
     fs.crop = 'raps';
     fs.sownAt = store.state.day - 330;
@@ -29,8 +30,8 @@ describe('Ernte', () => {
     expect(store.assignJob('m2', 'a1', null)).toEqual({ ok: true });
     const money0 = store.state.money;
     runUntil(() => m.status === 'bereit');
-    const gain = store.state.money - money0;
-    expect(gain).toBe(1710); // Fahren und Arbeiten kosten nichts, nur das Tanken
+    expect(store.state.money).toBe(money0); // Fahren und Arbeiten kosten nichts, nur das Tanken
+    expect(store.state.storage.raps).toBeCloseTo(3.8, 6);
     expect(fs.crop).toBeNull();
     expect(fs.lockedBy).toBeNull();
     const [px, py] = parkPosition(store.hof, m.parkSlot);

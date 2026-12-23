@@ -3,6 +3,7 @@ import { BETRIEB_PRICE, CHAT, MP, START_DAY, START_MONEY } from '../src/config/b
 import { ledgerTotals } from '../src/core/ledger';
 import { blockierteWaren, nextTarget } from '../src/core/verteilung';
 import type { MapData } from '../src/core/mapTypes';
+import { emptyStock } from '../src/core/stock';
 import { makeTestMap } from '../src/core/testMap';
 import { World } from './world';
 
@@ -657,7 +658,7 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
     const st = w2.byId(a.id)!.state;
     expect(w2.phase).toBe('laeuft');
-    expect(st.storage).toEqual({ mais: 1, heu: 16, gerste: 0, weizen: 0, kartoffel: 0, holz: 0, obst: 0, bier: 0, brot: 0, saft: 0 });
+    expect(st.storage).toEqual({ ...emptyStock(), mais: 1, heu: 16 });
     expect(st.verteilung).toEqual({ mais: { nord: 100 } });
     expect(st.guthaben).toEqual({});
     expect(st.ledger).toEqual({ 1: { heu: 300 } });
@@ -666,7 +667,7 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     expect(Math.hypot(t.x, t.y)).toBeLessThan(100);
     expect(Object.values(st.fields).every((fs) => fs.heu === 0)).toBe(true);
     expect([st.tankstellen, st.tankwahl]).toEqual([[], null]);
-    expect(w2.serialize().version).toBe(10);
+    expect(w2.serialize().version).toBe(11);
   });
 });
 
@@ -716,10 +717,78 @@ describe('Speicherstand ohne Obst und Fruchtsaft (Version 9)', () => {
     const st = w2.byId(a.id)!.state;
     expect(w2.phase).toBe('laeuft');
     expect(st.ledger).toEqual({ 1: { abhof: 640, brot: 100 } });
-    expect([st.storage.obst, st.storage.saft, ...st.machines.map((m) => m.cargo.obst + m.cargo.saft)]).toEqual([0, 0, 0, 0, 0]);
+    expect([st.storage.saft, ...st.machines.map((m) => m.cargo.saft)]).toEqual([0, 0, 0, 0, 0]); // der Obsthof bekam einen Wagen dazu
+    expect('obst' in st.storage).toBe(false);
     expect(st.gemeindeZuletzt).toEqual({});
     st.day = 150; // 1. Juni: Kirschzeit
     w2.byId(a.id)!.sim.update(0.1);
     expect(Number.isFinite(st.money)).toBe(true);
+  });
+});
+
+describe('Speicherstand ohne Viehzucht und feste Lieferwagen (Version 10)', () => {
+  it('Obst wird Saft, der Getränkemarkt wird erstattet, jeder Wagen bekommt seinen Platz; die Runde läuft weiter', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    start(w);
+    const data = JSON.parse(JSON.stringify(w.serialize()));
+    data.version = 10;
+    const s = data.players[0].state;
+    const van = s.machines.find((m: { id: string }) => m.id === 'm3');
+    s.machines.push({ ...structuredClone(van), id: 'm4', parkSlot: 3 });
+    s.nextMachineId = 5;
+    for (const m of s.machines) delete m.betrieb;
+    for (const stock of [s.storage, ...s.machines.map((m: { cargo: object }) => m.cargo)]) {
+      delete stock.raps;
+      delete stock.milch;
+      delete stock.fleisch;
+      stock.obst = 0;
+    }
+    const unterwegs = s.machines.at(-1);
+    Object.assign(unterwegs, {
+      status: 'anfahrt', x: 150, y: 20, path: [200, 50, 0], cargoFrom: 'obst1',
+      job: { action: 'transport', fieldId: '', crop: null, reserved: 4, workTotal: 0, workDone: 0, target: 'saft1', good: 'obst' },
+    });
+    unterwegs.cargo.obst = 4;
+    s.betriebe = { back1: { stock: {}, open: true }, obst1: { stock: { obst: 4 }, open: true }, saft1: { stock: { saft: 1 }, open: true } };
+    s.ledger = { 1: { obst: 1000, saft: 500 } };
+    s.verteilung = { obst: { saft1: 100 } };
+    s.guthaben = { obst: { saft1: 2 } };
+    s.fields.a1.anbau = 'mais';
+    const posts = s.mail.length;
+    const money = s.money;
+
+    const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
+    const st = w2.byId(a.id)!.state;
+    expect(st.betriebe['obst1']!.stock).toEqual({ saft: 3 });
+    expect(st.machines.find((m) => m.id === 'm4')).toMatchObject({ betrieb: 'obst1', cargo: { saft: 3 }, job: { good: 'saft', reserved: 3 } });
+    expect(st.money - money).toBe(110000);
+    expect(st.ledger).toEqual({ 1: { saft: 1500, betriebe: 110000 } });
+    expect(st.verteilung).toEqual({ saft: { saft1: 100 } });
+    expect(st.guthaben).toEqual({});
+    expect(st.machines.filter((m) => m.type === 'lieferwagen').map((m) => m.betrieb ?? 'Hof').sort()).toEqual(['Hof', 'back1', 'obst1']);
+    expect(st.fields['a1']!.anbau).toBeNull();
+    expect(st.mail).toHaveLength(posts + 1);
+    expect(st.mail[0]!.text).toContain('Maishäcksler');
+    expect(st.mail[0]!.text).toContain('110.000');
+    for (let i = 0; i < 610; i++) w2.tick(0.25); // gut 60 Tage
+    expect(st.day).toBeGreaterThanOrEqual(120);
+    expect(Number.isFinite(st.money)).toBe(true);
+    expect(st.machines.every((m) => Number.isFinite(m.x) && Number.isFinite(m.y))).toBe(true);
+
+    const w3 = World.load(mapWithHoefe(), JSON.parse(JSON.stringify(w2.serialize())), { speed: 4, now: 0 });
+    const again = w3.byId(a.id)!.state;
+    expect(again.money).toBe(st.money);
+    expect(again.machines).toHaveLength(st.machines.length);
+  });
+});
+
+describe('Lieferwagen zuordnen', () => {
+  it('unbekannte Kennungen wie „__proto__“ werden abgelehnt', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    start(w);
+    expect(w.act(a.id, 1, 'setStandort', ['m3', '__proto__'])).toEqual({ ok: false, reason: 'Ungültige Aktion' });
+    expect(w.act(a.id, 2, 'setStandort', ['m3', null])).toEqual({ ok: true });
   });
 });

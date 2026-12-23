@@ -89,7 +89,8 @@ export class WorldScene extends Phaser.Scene {
     this.api = this.makeApi();
     this.onReady(this.api);
 
-    this.time.addEvent({ delay: 30000, loop: true, callback: () => this.persist() });
+    // Nicht `this.time`: Die Phaser-Uhr steht im Hintergrund-Tab, dort würde nicht gespeichert.
+    window.setInterval(() => this.persist(), 30000);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.persist());
     window.addEventListener('pagehide', () => this.persist());
     this.scale.on('resize', () => this.clampZoom());
@@ -449,7 +450,7 @@ export class WorldScene extends Phaser.Scene {
   update(): void {
     // rawDelta: Phaser glättet `delta` bei < 5 fps auf 16 ms, das würde die Simulation verlangsamen
     const dt = this.game.loop.rawDelta / 1000;
-    this.fahrten.update(dt);
+    if (this.store.state.speed > 0) this.fahrten.update(dt); // in der Pause liefe die Anzeige ihrem Puffer voraus
     const cam = this.cameras.main;
     const store = this.store;
 

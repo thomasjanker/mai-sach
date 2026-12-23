@@ -1,7 +1,7 @@
 # Maisacher Leben
 
-Mehrspieler-Landwirtschaftssimulator im Browser auf Basis der echten Karte der Gemeinde Maisach bei München (OpenStreetMap).
-Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigenen Maschinen und bauen ihren Betrieb aus, jeder an seinem Computer in derselben Welt.
+Landwirtschaftssimulator im Browser auf Basis der echten Karte der Gemeinde Maisach bei München (OpenStreetMap), allein oder zu mehreren.
+Du pachtest Felder rund um deinen Hof, säst und erntest mit eigenen Maschinen und baust deinen Betrieb aus, im Mehrspieler mit bis zu zehn Spielern, jeder an seinem Computer in derselben Welt.
 
 ![Maisacher Leben: Acker mit Kartoffeln, im Auswahlfeld Fruchtwahl und zugeordnete Maschinen mit Auslastung](docs/screenshot.jpg)
 
@@ -46,10 +46,11 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 - **Tanken:** Jede Maschine hat einen Tank. Ist er leer, fährt sie selbst zu einer der drei Tankstellen in Maisach, tankt (1,80 € je Liter) und arbeitet an der gleichen Stelle weiter. In der Verteilung legst du fest, ob das die nächste oder immer eine bestimmte ist.
 - **Tankstellen:** Jede lässt sich für 80.000 € kaufen. Der Besitzer tankt dort für 1,20 € je Liter und verdient an jedem Liter von Mitspielern und Autofahrern aus dem Ort (120 l je Tag) 60 ct.
 - **Geld:** Start mit 30.000 €, Dispo bis 20.000 €. Maschinen lassen sich nicht verkaufen. Das Fenster „Statistik“ zeigt Einnahmen (je Ware, Gäste, Reitstunden, Hofladen, Obst ab Hof, Getränkemarkt, Supermärkte, Biogas, Strom, Tankstellen) und Ausgaben (Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe, Kraftwerke) je Spieljahr.
+- **Einzelspieler:** Auf der Startseite wählst du „Einzelspieler“ oder „Mehrspieler“. Allein spielst du ohne Ziel und ohne Ende; das Spiel rechnet ganz im Browser und speichert nur dort (ein Spielstand je Browser). Das Tempo stellst du jederzeit in der Oberleiste um: Pause, 4×, 6× oder 8×. Auch dafür braucht es einen Einladungslink; ist er geprüft, wird die Verbindung zum Server getrennt.
 - **Mehrspieler:** Bis zu 10 Spieler spielen an getrennten Computern in derselben Welt, alles wird live abgeglichen. Angemeldet wird mit einem persönlichen Einladungslink und einem Namen; der Browser merkt sich beides. Ein Link ist ein Spieler: Auf einem zweiten Gerät geöffnet, spielt man dort im selben Hof weiter. Jedes Feld, jeder Betrieb, jedes Kraftwerk und jede Tankstelle gehört immer nur einem Spieler. Maschinen der Mitspieler erscheinen halbtransparent, deren Felder rot. Das Fenster „Auswertung“ vergleicht alle nach Vermögen (Geld plus halber Kaufpreis von Maschinen, Kraftwerken, Betrieben und Tankstellen sowie Wert der Lager und des Saatguts).
 - **Chat:** Das Symbol unten rechts öffnet den Textchat mit allen Mitspielern, im Warteraum und im Spiel; bei neuen Nachrichten blinkt es. Auf der Startseite steht der Chat immer offen; dort kann auch mitschreiben, wer noch nicht mitspielt (ohne Namen, als „(Gast)“). Die letzten 100 Nachrichten bleiben bis zum Ende der Runde erhalten, auch nach Neuladen oder Serverneustart.
 - **Runde beenden:** Jeder Spieler kann in den Einstellungen mit „Spiel für alle beenden“ (zweifach bestätigt) die Runde beenden. Alle sehen, wer das war, und die Schlusswertung; danach beginnt eine neue Runde im Warteraum.
-- **Zeit:** Im Warteraum wählt ihr 4×, 6× oder 8× (1 Spieltag = 2,5, 1,7 oder 1,3 Sekunden); jeder kann das ändern, die letzte Wahl gilt. Keine Pause. Ist kein Spieler verbunden, steht die Welt still.
+- **Zeit im Mehrspieler:** Im Warteraum wählt ihr 4×, 6× oder 8× (1 Spieltag = 2,5, 1,7 oder 1,3 Sekunden); jeder kann das ändern, die letzte Wahl gilt. Keine Pause. Ist kein Spieler verbunden, steht die Welt still.
 - **Ausscheiden:** Wer 30 Minuten getrennt ist, scheidet aus: Hof, Felder, Betriebe, Kraftwerke und Tankstellen werden frei, und wer zurückkommt, fängt neu an. Wer nur kurz getrennt ist, setzt nach dem Wiederverbinden im eigenen Hof fort. „Spiel verlassen“ in den Einstellungen gibt alles sofort frei. Eine Anleitung gibt es auf dem Startbildschirm und im Spiel (`?`).
 
 ## Steuerung
@@ -70,7 +71,7 @@ Bis zu zehn Spieler pachten Felder rund um ihren Hof, säen und ernten mit eigen
 
 ## Entwicklung
 
-Phaser 4, TypeScript und Vite im Browser, dazu ein Node-Server (`ws`). Der Server ist maßgeblich: Er rechnet die Simulation aller Spieler, prüft jede Aktion, speichert die Welt alle 30 Sekunden und beim Beenden in `data/server/world.json` und schickt jedem Client viermal pro Sekunde dessen Spielstand und die Mitspieler. Der Browser zeigt an und schickt Aktionen. `src/core/` läuft auf beiden Seiten.
+Phaser 4, TypeScript und Vite im Browser, dazu ein Node-Server (`ws`). Im Mehrspieler ist der Server maßgeblich: Er rechnet die Simulation aller Spieler, prüft jede Aktion, speichert die Welt alle 30 Sekunden und beim Beenden in `data/server/world.json` und schickt jedem Client viermal pro Sekunde dessen Spielstand und die Mitspieler. Der Browser zeigt an und schickt Aktionen. `src/core/` läuft auf beiden Seiten; im Einzelspieler rechnet der Browser damit allein (`src/einzel.ts`).
 
 ```
 npm install

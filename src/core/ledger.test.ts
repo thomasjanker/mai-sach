@@ -31,13 +31,18 @@ describe('Wirtschaftsstatistik', () => {
     expect(store.buyMachine('lieferwagen')).toEqual({ ok: true });
     expect(store.leaseField('w1')).toEqual({ ok: true });
     const bought = store.state.machines.at(-1)!;
-    // Raps wird beim Ernten bezahlt, Weizen erst bei der Lieferung an eine Bäckerei
+    // Raps und Weizen werden erst bei der Lieferung bezahlt
+    store.setVerteilung('raps', {}); // erst ernten, dann liefern
     const a1 = store.state.fields['a1']!;
     a1.crop = 'raps';
     a1.sownAt = store.state.day - 330;
     store.assignJob('m2', 'a1', null);
     runUntil(() => store.state.machines.find((m) => m.id === 'm2')!.status === 'bereit');
+    expect(ledgerTotals(store.state).raps).toBe(0);
     store.state.storage.weizen = 5;
+    store.startTransport(bought.id);
+    runUntil(() => bought.status === 'bereit');
+    store.setVerteilung('raps', { gemeinde: 100 });
     store.startTransport(bought.id);
     runUntil(() => bought.status === 'bereit');
 

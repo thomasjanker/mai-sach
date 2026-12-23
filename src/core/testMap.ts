@@ -39,6 +39,8 @@ export function makeTestMap(): MapData {
       { id: 'obst1', kind: 'obsthof', obst: 'kirschen', label: 'Kirschgarten Eins', name: 'Eins', address: 'Obstweg 1', x: 150, y: 45, node: 1 },
       { id: 'saft1', kind: 'getraenkemarkt', label: 'Getränkemarkt Eins', name: 'Eins', address: 'Saftweg 1', x: 200, y: 50, node: 2 },
       { id: 'super1', kind: 'supermarkt', label: 'Supermarkt Eins', name: 'Eins', address: 'Marktweg 1', x: 150, y: 50, node: 1 },
+      { id: 'vieh1', kind: 'viehzucht', label: 'Viehzucht Eins', name: 'Eins', address: 'Stallweg 1', x: 150, y: 55, node: 1 },
+      { id: 'metz1', kind: 'metzger', label: 'Metzger Eins', name: 'Eins', address: 'Wurstweg 1', x: 200, y: 55, node: 2 },
     ],
     kraftwerke: [
       { id: 'sol1', kind: 'solar', label: 'Solarfeld Eins', name: 'Solar Eins', kw: 10, x: 60, y: 60 },

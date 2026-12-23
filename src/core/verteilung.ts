@@ -87,11 +87,11 @@ export function bookTrip(store: GameStore, good: GoodId, ziel: Ziel, tonnes: num
 /** Ware, die liegen bleibt, weil keines der eingestellten Ziele sie annimmt. */
 export interface Blockiert { good: GoodId; tonnes: number; gruende: string[]; annehmer: Abnehmer[] }
 
-/** Sackgassen. Nicht dazu zählen 0 % (gewollt), eigene Ziele (die leeren sich von selbst) und Obst (das kaufen sonst Kunden ab Hof). */
+/** Sackgassen. Nicht dazu zählen 0 % (gewollt), eigene Ziele (die leeren sich von selbst) und Saft (den kaufen sonst Kunden ab Hof). */
 export function blockierteWaren(store: GameStore): Blockiert[] {
   const out: Blockiert[] = [];
   for (const good of GOOD_IDS) {
-    if (good === 'obst') continue;
+    if (good === 'saft') continue;
     const have = available(store, good);
     if (have < MIN_AUTO_LOAD_T) continue;
     const load = Math.min(MACHINES.lieferwagen.loadT!, have);

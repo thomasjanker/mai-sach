@@ -21,3 +21,7 @@ export const aufzaehlung = (list: string[]): string => (list.length > 1 ? `${lis
 /** Wer diese Ware annimmt, z. B. „Gaststätten und Supermärkte“; mit `unter` nur die Arten, die darin vorkommen. */
 export const abnehmerArten = (good: GoodId, unter?: { kind: BuyerKind }[]): string =>
   aufzaehlung(BUYER_KINDS.filter((k) => BUYERS[k].goods.includes(good) && (!unter || unter.some((b) => b.kind === k))).map((k) => BUYERS[k].plural));
+
+/** Wohin man diese Waren bringt, im Dativ: „zu …“ „Gaststätten und Supermärkten“. */
+export const abnehmerDativ = (goods: GoodId[]): string =>
+  aufzaehlung(BUYER_KINDS.filter((k) => goods.some((g) => BUYERS[k].goods.includes(g))).map((k) => BUYERS[k].plural.replace(/([^ns])$/, '$1n')));

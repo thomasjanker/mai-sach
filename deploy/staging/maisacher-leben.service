@@ -11,7 +11,8 @@ Environment=PORT=8080
 Environment=DATA_DIR=/var/lib/maisacher-leben
 # nginx auf derselben VM nennt den Besucher. Port 8080 ist zusätzlich im Heimnetz offen, das genügt zum Testen
 Environment=TRUST_PROXY=1
-Environment=NUR_MIT_EINLADUNG=1
+# Zum Ausprobieren: ohne Einladungen (NUR_MIT_EINLADUNG fehlt) und mit reichlich Geld für jeden neuen Spieler
+Environment=STARTGELD=100000000
 ExecStart=/opt/node/bin/node server/main.mjs
 Restart=on-failure
 

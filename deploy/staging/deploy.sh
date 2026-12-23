@@ -25,9 +25,6 @@ cp -r public/map "$paket/public"
 tar -C "$paket" --owner=0 --group=0 -czf - dist server public \
   | "${SSH[@]}" 'mkdir -p /opt/maisacher-leben && cd /opt/maisacher-leben && rm -rf ./* && tar -xzf -'
 "${SSH[@]}" 'install -m 644 /dev/stdin /etc/systemd/system/maisacher-leben.service' < deploy/staging/maisacher-leben.service
-"${SSH[@]}" 'install -m 755 /dev/stdin /usr/local/bin/einladung' < deploy/host/einladung
-printf 'ORDNER=/var/lib/maisacher-leben\nADRESSE=http://%s:8080\n' "${HOST#*@}" \
-  | "${SSH[@]}" 'install -D -m 644 /dev/stdin /etc/maisacher/einladung.conf'
 "${SSH[@]}" 'systemctl daemon-reload && systemctl enable maisacher-leben && systemctl restart maisacher-leben'
 
 sleep 3

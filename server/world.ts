@@ -1,4 +1,4 @@
-import { CHAT, FUEL_PRICE_PER_L, GOODS, MACHINES, MP, START_DAY, TANKSTELLE, type MachineTypeId } from '../src/config/balance';
+import { CHAT, FUEL_PRICE_PER_L, GOODS, MACHINES, MP, START_DAY, START_MONEY, TANKSTELLE, type MachineTypeId } from '../src/config/balance';
 import { betriebAccepts, processDelivery } from '../src/core/betriebe';
 import { formatEuro } from '../src/core/format';
 import { hofOf } from '../src/core/hof';
@@ -116,7 +116,7 @@ export interface Player {
 }
 
 /** speed: Startwert; hat Vorrang vor dem gespeicherten. */
-export interface WorldOptions { speed?: number; now: number; maxPlayers?: number }
+export interface WorldOptions { speed?: number; startMoney?: number; now: number; maxPlayers?: number }
 
 export type JoinResult = { ok: true; player: Player } | { ok: false; reason: string };
 
@@ -140,15 +140,17 @@ export class World {
   speed: number;
   private readonly startSpeed: number;
   readonly maxPlayers: number;
+  private readonly startMoney: number;
   private players: Player[] = [];
   private readonly pruefeArgs: ReturnType<typeof aktionsPruefer>;
   /** Chat der laufenden Runde (Warteraum und Spiel), älteste zuerst. */
   chat: ChatLine[] = [];
 
-  constructor(readonly map: MapData, opts: Pick<WorldOptions, 'speed' | 'maxPlayers'>) {
+  constructor(readonly map: MapData, opts: Pick<WorldOptions, 'speed' | 'startMoney' | 'maxPlayers'>) {
     this.startSpeed = opts.speed ?? MP.speed;
     this.speed = this.startSpeed;
     this.maxPlayers = opts.maxPlayers ?? MP.maxPlayers;
+    this.startMoney = opts.startMoney ?? START_MONEY;
     this.pruefeArgs = aktionsPruefer(map);
   }
 
@@ -269,6 +271,7 @@ export class World {
     const state = createNewGame(this.map, hofId, this.day, { fields });
     state.dayFrac = this.dayFrac;
     state.speed = this.speed;
+    state.money = this.startMoney;
     const player = this.makePlayer(`p${this.nextPlayerId++}`, crypto.randomUUID(), name, state, true, now, einladung);
     this.players.push(player);
     return { ok: true, player };

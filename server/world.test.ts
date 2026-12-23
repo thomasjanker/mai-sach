@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BETRIEB_PRICE, CHAT, MP, START_DAY } from '../src/config/balance';
+import { BETRIEB_PRICE, CHAT, MP, START_DAY, START_MONEY } from '../src/config/balance';
 import { ledgerTotals } from '../src/core/ledger';
 import { blockierteWaren, nextTarget } from '../src/core/verteilung';
 import type { MapData } from '../src/core/mapTypes';
@@ -53,6 +53,13 @@ describe('Beitritt', () => {
   });
   it('Standard sind 10 Spieler', () => {
     expect(newWorld().maxPlayers).toBe(MP.maxPlayers);
+  });
+  it('Startguthaben: 30.000 €, oder was die Umgebung vorgibt, auch nach einem Neustart des Servers', () => {
+    expect(join(newWorld(), 'Anna', 'testdorf').state.money).toBe(START_MONEY);
+    const w = World.load(mapWithHoefe(), null, { startMoney: 100_000_000, now: 0 });
+    expect(join(w, 'Anna', 'testdorf').state.money).toBe(100_000_000);
+    const w2 = World.load(mapWithHoefe(), JSON.parse(JSON.stringify(w.serialize())), { startMoney: 100_000_000, now: 0 });
+    expect(join(w2, 'Bernd', 'zweidorf').state.money).toBe(100_000_000);
   });
 });
 

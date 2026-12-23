@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Einladungslinks verwalten; liegt auf Server und Staging unter /usr/local/bin.
+# Einladungslinks verwalten; liegt auf dem Server unter /usr/local/bin.
 #   einladung          Liste ansehen
 #   einladung NAME     neue Einladung anlegen und den Link ausgeben
 # Ändern und löschen: die Datei bearbeiten, der laufende Server liest sie selbst neu.
@@ -8,8 +8,6 @@ set -euo pipefail
 
 ORDNER=/opt/maisacher-leben/data
 ADRESSE=https://maisacher-leben.de
-# Staging überschreibt beides
-if [ -e /etc/maisacher/einladung.conf ]; then . /etc/maisacher/einladung.conf; fi
 datei="$ORDNER/einladungen.txt"
 
 if [ "$#" = 0 ]; then

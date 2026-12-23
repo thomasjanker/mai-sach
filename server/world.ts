@@ -18,7 +18,7 @@ import { aktionsPruefer } from './aktionen';
 export type Phase = LobbyMsg['phase'];
 export interface SavedPlayer { id: string; token: string; name: string; einladung?: string | null; lastSeen: number; ready: boolean; state: GameState }
 /** Speicherstände, die sich laden lassen; ältere werden verworfen. */
-export const SAVE_VERSIONS = [7, 8, 9] as const;
+export const SAVE_VERSIONS = [7, 8, 9, 10] as const;
 export interface SavedWorld { version: (typeof SAVE_VERSIONS)[number]; phase: Phase; day: number; dayFrac: number; speed: number; nextPlayerId: number; players: SavedPlayer[]; chat?: ChatLine[] }
 
 /**
@@ -85,6 +85,17 @@ function eineFahrzeugklasse(state: GameState): void {
     id: state.nextMailId++, day: state.day, read: false,
     text: `Es gibt nur noch eine Größe je Fahrzeug, und Lieferwagen ersetzen die Laster. Für deine großen Maschinen und Laster bekommst du die Preisdifferenz zurück: +${formatEuro(refund)}.`,
   });
+}
+
+/** Speicherstand 9 → 10: Obst und Fruchtsaft als Waren; der Obstverkauf ab Hof hat jetzt eine eigene Zeile in der Statistik. */
+function obstUndSaft(state: GameState): void {
+  for (const stock of [state.storage, ...state.machines.map((m) => m.cargo)]) Object.assign(stock, { obst: 0, saft: 0 });
+  for (const jahr of Object.values(state.ledger)) {
+    if (jahr.obst === undefined) continue;
+    jahr.abhof = jahr.obst;
+    delete jahr.obst;
+  }
+  state.gemeindeZuletzt = {}; // war je Art des Abnehmers, jetzt je Ware
 }
 
 export interface Player {
@@ -154,6 +165,7 @@ export class World {
     for (const sp of data.players) {
       if (data.version === 7) grasZuHeu(map, sp.state);
       if (data.version < 9) eineFahrzeugklasse(sp.state);
+      if (data.version < 10) obstUndSaft(sp.state);
       sp.state.tankstellen ??= []; // Spielstände von vor den Tankstellen
       sp.state.tankwahl ??= null;
       // Früher ließen sich Maschinen verkaufen: Der Erlös mindert jetzt die Ausgaben für Maschinen
@@ -178,7 +190,7 @@ export class World {
 
   serialize(): SavedWorld {
     return {
-      version: 9,
+      version: 10,
       phase: this.phase,
       day: this.day,
       dayFrac: this.dayFrac,

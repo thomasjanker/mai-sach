@@ -1,14 +1,14 @@
 import {
-  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
+  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BIOGAS, BUYERS, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, GASTSTAETTE, GEMUESEHOF, GETRAENKEMARKT, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, SUPERMARKT, TANKSTELLE, VERARBEITUNG, FUEL_PRICE_PER_L,
   type ActionId, type BuyerKind, type CropId, type GoodId, type MachineTypeId,
 } from '../config/balance';
 import { dispatchAll, dispatchMachine } from './auto';
 import { kaufSperre } from './betriebe';
-import { GEMEINDE, anteile, buyersOf, type Anteile } from './verteilung';
+import { GEMEINDE, anteile, buyersOf, nimmt, type Anteile } from './verteilung';
 import { formatDate, formatMonths } from './clock';
 import { plantPrice } from './energy';
 import { actionsForKind, anbauSperre, leaseYearEnd, newFieldState, rentPerYear } from './fields';
-import { formatEuro, formatEuroL } from './format';
+import { aufzaehlung, formatEuro, formatEuroL } from './format';
 import { hofOf } from './hof';
 import { recordLedger, type LedgerKey } from './ledger';
 import type { Abnehmer, FieldDef, HofDef, Kraftwerk, MapData } from './mapTypes';
@@ -42,13 +42,20 @@ function betriebWelcome(b: Abnehmer): string {
   }
   if (kind === 'obsthof') {
     const s = OBSTHOF.sorten[b.obst!];
-    return `Hier wachsen ${s.name}. In der Saison (${formatMonths(s.months)}) kaufen die Kunden jeden Tag ${s.perDayT.toLocaleString('de-DE')} t direkt ab Hof für ${formatEuro(s.pricePerT)} je t. Du musst nichts ernten oder liefern.`;
+    return `Hier wachsen ${s.name}, in der Saison (${formatMonths(s.months)}) jeden Tag ${s.perDayT.toLocaleString('de-DE')} t. Der Lieferwagen bringt das Obst nach deiner Verteilung zu Getränkemarkt und Supermärkten (${formatEuro(GOODS.obst.pricePerT)} je t). Was liegen bleibt, kaufen Kunden ab Hof für ${formatEuro(OBSTHOF.pricePerT)} je t. Ernten musst du nichts. Jetzt kannst du auch den Getränkemarkt kaufen und Fruchtsaft pressen.`;
   }
-  if (kind === 'gaststaette') {
-    return `Der Lieferwagen bringt Brot und Bier dorthin: Die Gäste kaufen täglich bis zu ${GASTSTAETTE.perDay.bier!.toLocaleString('de-DE')} t Bier und ${GASTSTAETTE.perDay.brot!.toLocaleString('de-DE')} t Brot aus dem Vorrat (Lager: ${GASTSTAETTE.capT} t je Ware).`;
+  if (kind === 'gaststaette' || kind === 'supermarkt') {
+    const v = kind === 'gaststaette' ? GASTSTAETTE : SUPERMARKT;
+    const waren = BUYERS[kind].goods.map((g) => `${v.perDay[g]!.toLocaleString('de-DE')} t ${GOODS[g].name}`);
+    return `Der Lieferwagen bringt die Ware dorthin, wenn deine Verteilung das vorsieht. Die ${kind === 'gaststaette' ? 'Gäste' : 'Kunden'} kaufen täglich bis zu ${aufzaehlung(waren)} aus dem Vorrat (Lager: ${v.capT} t je Ware).`;
   }
   const v = VERARBEITUNG[kind];
-  return `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT} t je t) und bringt erst beim Verkauf in den Gaststätten Geld. `
+  const ausbeute = `${GOODS[v.input].name} wird dort zu ${GOODS[v.product].name} (${v.productPerT.toLocaleString('de-DE')} t je t)`;
+  if (kind === 'getraenkemarkt') {
+    return `${ausbeute}. Im Markt kaufen Kunden täglich bis zu ${GETRAENKEMARKT.perDayT.toLocaleString('de-DE')} t für ${formatEuro(GETRAENKEMARKT.pricePerT)} je t, dafür bleiben ${GETRAENKEMARKT.reserveT} t stehen. `
+      + 'Ein Lieferwagen war dabei: Was darüber hinausgeht, bringt er zu Gaststätten und Supermärkten.';
+  }
+  return `${ausbeute} und bringt erst beim Verkauf in Gaststätten und Supermärkten Geld. `
     + `Ein Lieferwagen war dabei: Er holt ${kind === 'brauerei' ? 'das Bier' : 'das Brot'} von selbst hier ab.`;
 }
 
@@ -314,7 +321,7 @@ export class GameStore {
   setVerteilung(good: GoodId, shares: Anteile): Result {
     if (!GOOD_IDS.includes(good) || typeof shares !== 'object' || !shares) return { ok: false, reason: 'Unbekannte Ware' };
     const entries = Object.entries(shares).filter(([, pct]) => pct !== 0);
-    if (entries.some(([key]) => key !== GEMEINDE && this.abnehmerById(key)?.kind !== GOODS[good].buyer)) return { ok: false, reason: 'Unbekanntes Ziel' };
+    if (entries.some(([key]) => { const b = this.abnehmerById(key); return key !== GEMEINDE && !(b && nimmt(b, good)); })) return { ok: false, reason: 'Unbekanntes Ziel' };
     if (entries.some(([, pct]) => !Number.isInteger(pct) || pct < 0 || pct > 100)) return { ok: false, reason: 'Anteile sind ganze Prozente von 0 bis 100' };
     const sum = entries.reduce((a, [, pct]) => a + pct, 0);
     if (sum !== 0 && sum !== 100) return { ok: false, reason: `Die Anteile für ${GOODS[good].name} müssen zusammen 100 % ergeben` };

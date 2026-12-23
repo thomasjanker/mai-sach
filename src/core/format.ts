@@ -1,3 +1,5 @@
+import { BUYERS, BUYER_KINDS, type BuyerKind, type GoodId } from '../config/balance';
+
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 export const formatEuro = (v: number): string => eur.format(Math.round(v));
 
@@ -12,3 +14,10 @@ export const formatEuroL = (v: number): string => `${num2.format(v)} €`;
 
 const num0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 export const formatKwh = (v: number): string => `${num0.format(Math.round(v))} kWh`;
+
+/** „Mais, Heu und Gerste“ */
+export const aufzaehlung = (list: string[]): string => (list.length > 1 ? `${list.slice(0, -1).join(', ')} und ${list.at(-1)}` : list[0] ?? '');
+
+/** Wer diese Ware annimmt, z. B. „Gaststätten und Supermärkte“; mit `unter` nur die Arten, die darin vorkommen. */
+export const abnehmerArten = (good: GoodId, unter?: { kind: BuyerKind }[]): string =>
+  aufzaehlung(BUYER_KINDS.filter((k) => BUYERS[k].goods.includes(good) && (!unter || unter.some((b) => b.kind === k))).map((k) => BUYERS[k].plural));

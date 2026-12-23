@@ -1,13 +1,13 @@
 import {
-  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GASTSTAETTE, GEMUESEHOF, GOODS, MACHINES, OVERRIPE_AFTER_DAYS, PFERDEHOF, PRODUCT_IDS,
+  BETRIEB_FAHRZEUG, BETRIEB_PRICE, BLOCKED_REPEAT_DAYS, BUYERS, CROPS, CROP_IDS, ENERGIE, GETRAENKEMARKT, GOODS, MACHINES, OBSTHOF, OVERRIPE_AFTER_DAYS,
   FUEL_PRICE_PER_L, RAW_GOOD_IDS, TANKSTELLE, VERARBEITUNG, isProduct, type ActionId, type CropId, type GoodId,
 } from '../config/balance';
-import { kaufSperre, ownsVerarbeiter } from '../core/betriebe';
+import { VORRAT_T, isVerarbeiter, kaufSperre } from '../core/betriebe';
 import { stockTotal } from '../core/stock';
 import { formatDate, formatMonths, monthName, monthOf } from '../core/clock';
 import type { FieldState } from '../core/types';
 import { actionsForKind, checkAction, fieldStage, harvestAction, leaseYearEnd, missingMachine, relevantActions, ripeDay, rentPerYear, yieldFactor } from '../core/fields';
-import { formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
+import { aufzaehlung, formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { seedShortages } from '../core/auto';
 import type { GameStore } from '../core/store';
@@ -425,16 +425,11 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
       if (goods.length) sel.appendChild(el('div', { class: 'muted' }, 'Das zahlt der Betrieb bei jeder Lieferung, außer an deinen eigenen.'));
       sel.appendChild(el('div', {}, betriebInfo(b.kind, b)));
       if (own) {
-        if (b.kind === 'baeckerei' || b.kind === 'brauerei') {
-          const v = VERARBEITUNG[b.kind];
-          sel.appendChild(row(`${GOODS[v.product].name}-Lager`, `${formatHa(own.stock[v.product] ?? 0)} t`));
-        } else if (b.kind === 'gaststaette') {
-          for (const g of PRODUCT_IDS) sel.appendChild(row(`${GOODS[g].name}-Vorrat`, `${formatHa(own.stock[g] ?? 0)} von ${GASTSTAETTE.capT} t`));
-        } else if (b.kind === 'pferdehof') {
-          sel.appendChild(row('Heu-Vorrat', `${formatHa(own.stock.heu ?? 0)} von ${PFERDEHOF.capT} t`));
-        } else if (b.kind === 'gemuesehof') {
-          sel.appendChild(row('Kartoffel-Vorrat', `${formatHa(own.stock.kartoffel ?? 0)} von ${GEMUESEHOF.capT} t`));
-        }
+        const vorrat = (g: GoodId, grenze?: number) => row(`${GOODS[g].name}-Vorrat`, `${formatHa(own.stock[g] ?? 0)}${grenze ? ` von ${grenze}` : ''} t`);
+        if (isVerarbeiter(b.kind)) sel.appendChild(vorrat(VERARBEITUNG[b.kind].product));
+        else if (b.kind === 'obsthof') sel.appendChild(vorrat('obst', OBSTHOF.capT));
+        else if (VORRAT_T[b.kind]) for (const g of goods) sel.appendChild(vorrat(g, VORRAT_T[b.kind]));
+        if (b.kind === 'getraenkemarkt') sel.appendChild(el('div', { class: 'muted' }, `${GETRAENKEMARKT.reserveT} t bleiben für die Kunden im Markt, den Rest bringt der Lieferwagen zu Gaststätten und Supermärkten.`));
         if (goods.length) sel.appendChild(el('label', { class: 'setting' },
           el('input', {
             type: 'checkbox', checked: own.open,
@@ -461,15 +456,13 @@ export function createUI(store: GameStore, api: GameApi, root: HTMLElement, sess
         if (fahrzeug) sel.appendChild(el('div', { class: 'muted' }, `Ein ${MACHINES[fahrzeug].name} ist im Preis enthalten.`));
         sel.appendChild(msg);
       }
-      sel.appendChild(el('div', { class: 'muted' }, !goods.length
-        ? 'Du musst hier nichts ernten oder liefern.'
+      const names = (list: GoodId[]) => aufzaehlung(list.map((g) => GOODS[g].name));
+      const quellen = [[goods.filter((g) => !isProduct(g)), 'aus dem Lager'], [goods.filter(isProduct), 'aus deinen Betrieben']] as const;
+      sel.appendChild(el('div', { class: 'muted' }, b.kind === 'obsthof'
+        ? 'Ernten musst du hier nichts. Der Lieferwagen bringt das Obst nach deiner Verteilung zu Getränkemarkt und Supermärkten.'
         : b.kind === 'holzbetrieb'
-        ? 'Der Harvester bringt das Holz direkt aus dem Wald hierher, so viel wie deine Verteilung vorsieht.'
-        : b.kind !== 'gaststaette'
-        ? `Der Lieferwagen bringt ${goods.map((g) => GOODS[g].name).join(' und ')} aus dem Lager hierher, so viel wie deine Verteilung vorsieht.`
-        : ownsVerarbeiter(store.state, store.map)
-          ? 'Der Lieferwagen bringt Brot und Bier aus deinen Betrieben hierher, so viel wie deine Verteilung vorsieht.'
-          : 'Brot und Bier gibt es erst mit einer eigenen Bäckerei oder Brauerei.'));
+          ? 'Der Harvester bringt das Holz direkt aus dem Wald hierher, so viel wie deine Verteilung vorsieht.'
+          : `Der Lieferwagen bringt ${quellen.filter(([list]) => list.length).map(([list, woher]) => `${names(list)} ${woher}`).join(' sowie ')} hierher, so viel wie deine Verteilung vorsieht.`));
     } else if (s.type === 'tankstelle') {
       const t = store.map.stations.find((x) => x.id === s.id);
       if (!t) { sel.style.display = 'none'; return; }

@@ -28,53 +28,71 @@ export const CROPS: Record<
 export const MONTHS_PER_YEAR = 12;
 export const CROP_IDS = Object.keys(CROPS) as CropId[];
 
-/** Waren: Ernten und Holz bringt man zum Abnehmer, Brot und Bier entstehen in Bäckerei und Brauerei; bezahlt wird beim Abnehmer (Festpreis in € je t). */
-export type GoodId = 'mais' | 'heu' | 'gerste' | 'weizen' | 'kartoffel' | 'holz' | 'bier' | 'brot';
-export type BuyerKind = 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette' | 'holzbetrieb' | 'pferdehof' | 'gemuesehof' | 'obsthof';
-export const GOODS: Record<GoodId, { name: string; short: string; buyer: BuyerKind; pricePerT: number; color: string }> = {
-  mais: { name: 'Mais', short: 'M', buyer: 'biogas', pricePerT: 200, color: '#f0cd5c' },
-  heu: { name: 'Heu', short: 'He', buyer: 'pferdehof', pricePerT: 200, color: '#d3bd5f' },
-  gerste: { name: 'Gerste', short: 'G', buyer: 'brauerei', pricePerT: 240, color: '#ead57f' },
-  weizen: { name: 'Weizen', short: 'W', buyer: 'baeckerei', pricePerT: 260, color: '#d9962b' },
-  kartoffel: { name: 'Kartoffeln', short: 'K', buyer: 'gemuesehof', pricePerT: 130, color: '#c9a56b' },
-  holz: { name: 'Holz', short: 'H', buyer: 'holzbetrieb', pricePerT: 75, color: '#8a5a2b' },
-  bier: { name: 'Bier', short: 'Bi', buyer: 'gaststaette', pricePerT: 300, color: '#e8a317' },
-  brot: { name: 'Brot', short: 'Br', buyer: 'gaststaette', pricePerT: 400, color: '#b5763a' },
+/**
+ * Waren: Ernten und Holz bringt man zum Abnehmer, Obst, Bier, Brot und Saft entstehen in eigenen Betrieben (PRODUKT_QUELLE).
+ * Bezahlt wird beim Abnehmer (Festpreis in € je t); welcher Betrieb was annimmt, steht in BUYERS.
+ */
+export type GoodId = 'mais' | 'heu' | 'gerste' | 'weizen' | 'kartoffel' | 'holz' | 'obst' | 'bier' | 'brot' | 'saft';
+export type BuyerKind =
+  | 'biogas' | 'brauerei' | 'baeckerei' | 'gaststaette' | 'holzbetrieb' | 'pferdehof' | 'gemuesehof' | 'obsthof' | 'getraenkemarkt' | 'supermarkt';
+export const GOODS: Record<GoodId, { name: string; short: string; pricePerT: number; color: string }> = {
+  mais: { name: 'Mais', short: 'M', pricePerT: 200, color: '#f0cd5c' },
+  heu: { name: 'Heu', short: 'He', pricePerT: 200, color: '#d3bd5f' },
+  gerste: { name: 'Gerste', short: 'G', pricePerT: 240, color: '#ead57f' },
+  weizen: { name: 'Weizen', short: 'W', pricePerT: 260, color: '#d9962b' },
+  kartoffel: { name: 'Kartoffeln', short: 'K', pricePerT: 130, color: '#c9a56b' },
+  holz: { name: 'Holz', short: 'H', pricePerT: 75, color: '#8a5a2b' },
+  obst: { name: 'Obst', short: 'O', pricePerT: 1800, color: '#d9382b' },
+  bier: { name: 'Bier', short: 'Bi', pricePerT: 300, color: '#e8a317' },
+  brot: { name: 'Brot', short: 'Br', pricePerT: 400, color: '#b5763a' },
+  saft: { name: 'Fruchtsaft', short: 'S', pricePerT: 3200, color: '#f08a1c' },
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 /** Waren im Lager am Hof (Holz nur, wenn es unterwegs niemand annimmt). */
 export const RAW_GOOD_IDS: GoodId[] = ['mais', 'heu', 'gerste', 'weizen', 'kartoffel', 'holz'];
-/** Waren, die erst in Bäckerei oder Brauerei entstehen. */
-export const PRODUCT_IDS: GoodId[] = ['bier', 'brot'];
-export const isProduct = (g: GoodId): boolean => g === 'bier' || g === 'brot';
+/** Waren, die in eigenen Betrieben entstehen und dort auf den Lieferwagen warten: Art des Betriebs je Ware. */
+export const PRODUKT_QUELLE: Partial<Record<GoodId, BuyerKind>> = { obst: 'obsthof', bier: 'brauerei', brot: 'baeckerei', saft: 'getraenkemarkt' };
+export const isProduct = (g: GoodId): boolean => g in PRODUKT_QUELLE;
 export const isGood = (crop: CropId): crop is CropId & GoodId => crop in GOODS;
 /** goods: Waren, die der Betrieb annimmt; ein Obsthof bekommt nichts geliefert, dort wächst das Obst selbst. */
 export const BUYERS: Record<BuyerKind, { name: string; plural: string; goods: GoodId[] }> = {
   biogas: { name: 'Biogasanlage', plural: 'Biogasanlagen', goods: ['mais'] },
   brauerei: { name: 'Brauerei', plural: 'Brauereien', goods: ['gerste'] },
   baeckerei: { name: 'Bäckerei', plural: 'Bäckereien', goods: ['weizen'] },
-  gaststaette: { name: 'Gaststätte', plural: 'Gaststätten', goods: ['bier', 'brot'] },
+  gaststaette: { name: 'Gaststätte', plural: 'Gaststätten', goods: ['bier', 'brot', 'saft'] },
   holzbetrieb: { name: 'Holzbetrieb', plural: 'Holzbetriebe', goods: ['holz'] },
   pferdehof: { name: 'Pferdehof', plural: 'Pferdehöfe', goods: ['heu'] },
   gemuesehof: { name: 'Gemüsehof', plural: 'Gemüsehöfe', goods: ['kartoffel'] },
   obsthof: { name: 'Obsthof', plural: 'Obsthöfe', goods: [] },
+  getraenkemarkt: { name: 'Getränkemarkt', plural: 'Getränkemärkte', goods: ['obst'] },
+  supermarkt: { name: 'Supermarkt', plural: 'Supermärkte', goods: ['obst', 'saft', 'kartoffel', 'brot', 'bier'] },
 };
 export const BUYER_KINDS = Object.keys(BUYERS) as BuyerKind[];
 
 /** Kaufbare Betriebe: Kaufpreis und Verarbeitung. */
-export type VerarbeiterKind = 'baeckerei' | 'brauerei';
+export type VerarbeiterKind = 'baeckerei' | 'brauerei' | 'getraenkemarkt';
 /** Biogasanlage: Mais wird zu Biogas (kWh je t), das ins Gasnetz eingespeist und vom Netzbetreiber bezahlt wird. */
 export const BIOGAS = { price: 40000, kwhPerT: { mais: 1000 } as Partial<Record<GoodId, number>>, gasPricePerKwh: 0.3 };
 export const VERARBEITUNG: Record<VerarbeiterKind, { price: number; input: GoodId; product: GoodId; productPerT: number }> = {
   baeckerei: { price: 150000, input: 'weizen', product: 'brot', productPerT: 1.3 },
   brauerei: { price: 250000, input: 'gerste', product: 'bier', productPerT: 3 },
+  getraenkemarkt: { price: 150000, input: 'obst', product: 'saft', productPerT: 0.75 },
 };
-/** In der eigenen Gaststätte kaufen die Gäste täglich aus dem Vorrat (Lagergrenze je Ware: capT). */
-export const GASTSTAETTE = {
+/** Im eigenen Getränkemarkt kaufen Kunden täglich Saft; reserveT bleibt dafür stehen, nur was darüber liegt, holt der Lieferwagen. */
+export const GETRAENKEMARKT = { perDayT: 0.03, pricePerT: 4500, reserveT: 2 };
+/** Betriebe, in denen Kunden täglich mehrere Waren aus dem Vorrat kaufen (Lagergrenze je Ware: capT). */
+export interface Verkauf { price: number; capT: number; perDay: Partial<Record<GoodId, number>>; guestPricePerT: Partial<Record<GoodId, number>> }
+export const GASTSTAETTE: Verkauf = {
   price: 40000,
   capT: 10,
-  perDay: { bier: 0.1, brot: 0.08 } as Partial<Record<GoodId, number>>,
-  guestPricePerT: { bier: 600, brot: 800 } as Partial<Record<GoodId, number>>,
+  perDay: { bier: 0.1, brot: 0.08, saft: 0.02 },
+  guestPricePerT: { bier: 600, brot: 800, saft: 5500 },
+};
+export const SUPERMARKT: Verkauf = {
+  price: 500000,
+  capT: 15,
+  perDay: { obst: 0.06, saft: 0.03, kartoffel: 0.6, brot: 0.2, bier: 0.25 },
+  guestPricePerT: { obst: 3000, saft: 4500, kartoffel: 280, brot: 750, bier: 550 },
 };
 /** Holzbetrieb: Aus dem angelieferten Holz wird je nach Betrieb Brennholz oder Möbel (t je t Holz), das Kunden gleich dort kaufen. */
 export type HolzProdukt = 'brennholz' | 'moebel';
@@ -89,14 +107,19 @@ export const HOLZBETRIEB: { price: number; produkte: Record<HolzProdukt, { name:
 export const PFERDEHOF = { price: 40000, capT: 30, perDayT: 0.1, pricePerT: 500 };
 /** Im Hofladen des eigenen Gemüsehofs kaufen Kunden täglich Kartoffeln aus dem Vorrat. */
 export const GEMUESEHOF = { price: 90000, capT: 40, perDayT: 0.4, pricePerT: 260 };
-/** Obsthof: In den Erntemonaten (0 = Januar) kaufen Kunden jeden Tag die Tagesernte ab Hof. */
+/**
+ * Obsthof: In den Erntemonaten (0 = Januar) kommt jeden Tag die Tagesernte dazu. Bis capT wartet sie auf den Lieferwagen;
+ * was darüber hinausgeht, nach der Saison übrig ist oder laut Verteilung niemand annimmt, kaufen Kunden ab Hof (pricePerT).
+ */
 export type ObstSorte = 'aepfel' | 'kirschen' | 'blaubeeren';
-export const OBSTHOF: { price: number; sorten: Record<ObstSorte, { name: string; months: number[]; perDayT: number; pricePerT: number }> } = {
+export const OBSTHOF: { price: number; capT: number; pricePerT: number; sorten: Record<ObstSorte, { name: string; months: number[]; perDayT: number }> } = {
   price: 60000,
+  capT: 5,
+  pricePerT: 1500,
   sorten: {
-    aepfel: { name: 'Äpfel', months: [8, 9, 10], perDayT: 0.15, pricePerT: 1500 },
-    kirschen: { name: 'Kirschen', months: [5, 6], perDayT: 0.08, pricePerT: 4000 },
-    blaubeeren: { name: 'Blaubeeren', months: [6, 7], perDayT: 0.05, pricePerT: 7000 },
+    aepfel: { name: 'Äpfel', months: [8, 9, 10], perDayT: 0.15 },
+    kirschen: { name: 'Kirschen', months: [5, 6], perDayT: 0.21 },
+    blaubeeren: { name: 'Blaubeeren', months: [6, 7], perDayT: 0.23 },
   },
 };
 export const BETRIEB_PRICE: Record<BuyerKind, number> = {
@@ -108,6 +131,8 @@ export const BETRIEB_PRICE: Record<BuyerKind, number> = {
   pferdehof: PFERDEHOF.price,
   gemuesehof: GEMUESEHOF.price,
   obsthof: OBSTHOF.price,
+  getraenkemarkt: VERARBEITUNG.getraenkemarkt.price,
+  supermarkt: SUPERMARKT.price,
 };
 
 /** Wiesen: yieldT ist das Heu je ha und Schnitt; es trocknet dryDays Tage auf der Wiese, bevor es ins Lager kommt. */
@@ -125,10 +150,10 @@ export const MACHINES: Record<
   roder: { name: 'Kartoffelroder', price: 35000, actions: ['roden'], haPerDay: 1.0, roadSpeed: 45, sprite: 'roder', tank: 180, fuelPerKm: 4 },
   traktor_maehwerk: { name: 'Traktor mit Mähwerk', price: 22000, actions: ['maehen'], haPerDay: 1.0, roadSpeed: 55, sprite: 'traktor_maehwerk', tank: 50, fuelPerKm: 1.2 },
   harvester: { name: 'Forst-Harvester', price: 35000, actions: ['abholzen'], haPerDay: 0.2, roadSpeed: 30, sprite: 'harvester', tank: 140, fuelPerKm: 3 },
-  lieferwagen: { name: 'Lieferwagen', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 60, sprite: 'lieferwagen', tank: 120, fuelPerKm: 2.4, loadT: 12, hauls: ['mais', 'heu', 'gerste', 'weizen', 'kartoffel', 'holz', 'bier', 'brot'] },
+  lieferwagen: { name: 'Lieferwagen', price: 55000, actions: ['transport'], haPerDay: 2.0, roadSpeed: 60, sprite: 'lieferwagen', tank: 120, fuelPerKm: 2.4, loadT: 12, hauls: ['mais', 'heu', 'gerste', 'weizen', 'kartoffel', 'holz', 'obst', 'bier', 'brot', 'saft'] },
 };
 /** Fahrzeug, das beim Kauf eines Betriebs dabei ist. */
-export const BETRIEB_FAHRZEUG: Partial<Record<BuyerKind, MachineTypeId>> = { baeckerei: 'lieferwagen', brauerei: 'lieferwagen', gemuesehof: 'roder' };
+export const BETRIEB_FAHRZEUG: Partial<Record<BuyerKind, MachineTypeId>> = { baeckerei: 'lieferwagen', brauerei: 'lieferwagen', getraenkemarkt: 'lieferwagen', gemuesehof: 'roder' };
 /** Kraftstoff: Verbrauch je km Fahrt (bei Feldarbeit ×FUEL_WORK_FACTOR), Preis, Dauer des Tankens in Echtzeit-Sekunden bei 1×. */
 export const FUEL_WORK_FACTOR = 2;
 export const FUEL_PRICE_PER_L = 1.8;

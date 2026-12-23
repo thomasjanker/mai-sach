@@ -1,4 +1,5 @@
-import { BUYERS, GOODS, type GoodId } from '../config/balance';
+import { GOODS, type GoodId } from '../config/balance';
+import { abnehmerArten } from '../core/format';
 import type { GameStore } from '../core/store';
 import { GEMEINDE, anteile, buyersOf, nurEigene, type Anteile } from '../core/verteilung';
 import { button, el } from './dom';
@@ -24,7 +25,6 @@ export function verteilungForm(store: GameStore, goods: GoodId[], onSaved: () =>
   }, { class: 'primary' });
 
   const blocks = goods.map((good) => {
-    const kind = GOODS[good].buyer;
     const now = anteile(store, good);
     const own = nurEigene(store, good);
     // Vorbelegt wird nach einem eigenen Kauf und solange für die Ware noch nie etwas gespeichert wurde.
@@ -35,7 +35,7 @@ export function verteilungForm(store: GameStore, goods: GoodId[], onSaved: () =>
       return { key: b.id, label: `${b.label} (${holder ? holder.name : 'deine'})` };
     });
     if (free.length) {
-      targets.push({ key: GEMEINDE, label: free.length === 1 ? `Gemeinde: ${free[0]!.label}` : `Gemeinde (${free.length} ${BUYERS[kind].plural}, reihum)` });
+      targets.push({ key: GEMEINDE, label: free.length === 1 ? `Gemeinde: ${free[0]!.label}` : `Gemeinde (${free.length} ${abnehmerArten(good, free)}, reihum)` });
     }
     const sum = el('div', { class: 'muted' });
     const inputs = targets.map((t) => ({ key: t.key, label: t.label, input: el('input', { type: 'number', min: 0, max: 100, step: 5, value: (prefill ?? now)[t.key] ?? 0 }) }));

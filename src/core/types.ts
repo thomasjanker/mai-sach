@@ -1,5 +1,5 @@
 import type { LedgerKey } from './ledger';
-import type { ActionId, BuyerKind, CropId, GoodId, MachineTypeId } from '../config/balance';
+import type { ActionId, CropId, GoodId, MachineTypeId } from '../config/balance';
 
 /** Lagerbestand oder Ladung in t je Ware. */
 export type Stock = Record<GoodId, number>;
@@ -97,7 +97,7 @@ export interface EnergieState {
 }
 
 export interface BetriebState {
-  /** Bäckerei/Brauerei: fertiges Brot bzw. Bier, das auf den Lieferwagen wartet; sonst Vorrat für die Kundschaft (t). */
+  /** Ware, die hier entsteht und auf den Lieferwagen wartet (Obst, Brot, Bier, Saft); sonst Vorrat für die Kundschaft (t). */
   stock: Partial<Record<GoodId, number>>;
   /** Lieferungen von Mitspielern annehmen (sie werden dann bezahlt). */
   open: boolean;
@@ -115,12 +115,12 @@ export interface GameState {
   ledger: Record<number, Partial<Record<LedgerKey, number>>>;
   overdrawnWarned: boolean;
   seeds: Record<CropId, number>;
-  storage: Stock; // Lager am Hof in t: nur Ernten; Brot und Bier lagern in den Betrieben
+  storage: Stock; // Lager am Hof in t: nur Ernten; Obst, Brot, Bier und Saft lagern in den Betrieben
   betriebe: Record<string, BetriebState>; // eigene Betriebe (Schlüssel: Abnehmer)
   /** Je Ware: Prozent je Ziel (gekaufter Betrieb oder „gemeinde“); nicht eingestellt = alles an die Gemeinde. */
   verteilung: Partial<Record<GoodId, Record<string, number>>>;
   guthaben: Partial<Record<GoodId, Record<string, number>>>; // je Ziel noch zustehende Tonnen (negativ: Vorsprung)
-  gemeindeZuletzt: Partial<Record<BuyerKind, string>>; // je Art der zuletzt belieferte unverkaufte Abnehmer
+  gemeindeZuletzt: Partial<Record<GoodId, string>>; // je Ware der zuletzt belieferte unverkaufte Abnehmer
   verteilungOffen: string[]; // neu gekaufte Betriebe, zu denen die Verteilung noch nicht gezeigt wurde
   energie: EnergieState;
   tankstellen: string[]; // eigene Tankstellen (Kennungen aus der Karte)

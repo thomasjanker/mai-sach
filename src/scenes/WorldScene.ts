@@ -285,7 +285,13 @@ export class WorldScene extends Phaser.Scene {
       this.audio.sfx('select');
       return;
     }
-    const buyer = store.map.abnehmer.find((b) => Math.hypot(b.x - wx, b.y - wy) <= (STATION_PX / 2) / this.cameras.main.zoom);
+    // Manche Betriebe liegen dicht beieinander (Edeka und Bäckerei im selben Haus): Der nächste zählt
+    let buyer: (typeof store.map.abnehmer)[number] | null = null;
+    let nearest = (STATION_PX / 2) / this.cameras.main.zoom;
+    for (const b of store.map.abnehmer) {
+      const d = Math.hypot(b.x - wx, b.y - wy);
+      if (d <= nearest) [buyer, nearest] = [b, d];
+    }
     if (buyer) {
       store.select({ type: 'abnehmer', id: buyer.id });
       this.audio.sfx('select');

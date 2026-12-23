@@ -630,6 +630,25 @@ const obst: MapData['abnehmer'] = OBST_SITES.map((s) => {
   return { id: s.id, kind: 'obsthof' as const, obst: s.obst, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node: rg.nearestNode(x, y) };
 });
 
+// ---------- Getränkemarkt und Supermärkte ----------
+// Adressen laut rewe.de, orterer.de und Filialverzeichnissen (kaufda.de, meinprospekt.de), Positionen aus OpenStreetMap: node/339339188 (Orterer),
+// node/5603583021 (Edeka, 45 m nach Norden gerückt: Im selben Haus ist die Backstube Wünsche), node/1864351474 (Rewe), node/8695317570 (Aldi Süd),
+// way/113819006 (Lidl), node/2520365854 (Netto City).
+const MARKT_SITES = [
+  { id: 'orterer', kind: 'getraenkemarkt' as const, label: 'Getränkemarkt Orterer', name: 'Orterer Getränkemarkt', address: 'Estinger Straße 1, 82216 Maisach', lat: 48.2173188, lon: 11.2651998 },
+  { id: 'edeka', kind: 'supermarkt' as const, label: 'Edeka', name: 'Edeka', address: 'Bahnhofstraße 10, 82216 Maisach', lat: 48.216355, lon: 11.258531 },
+  { id: 'rewe', kind: 'supermarkt' as const, label: 'Rewe', name: 'Rewe', address: 'Am Straßerwinkel 4, 82216 Maisach', lat: 48.2142176, lon: 11.2697607 },
+  { id: 'aldi', kind: 'supermarkt' as const, label: 'Aldi Süd', name: 'Aldi Süd', address: 'Am Straßerwinkel 4, 82216 Maisach', lat: 48.2147516, lon: 11.2702386 },
+  { id: 'lidl', kind: 'supermarkt' as const, label: 'Lidl', name: 'Lidl', address: 'Maisacher Straße 61, 82216 Gernlinden', lat: 48.2122965, lon: 11.2831852 },
+  { id: 'netto', kind: 'supermarkt' as const, label: 'Netto City', name: 'Netto City', address: 'Brucker Straße 2c, 82216 Gernlinden', lat: 48.2115042, lon: 11.2967606 },
+];
+const maerkte: MapData['abnehmer'] = MARKT_SITES.map((s) => {
+  const x = px(s.lon), y = py(s.lat);
+  const node = rg.nearestNode(x, y);
+  console.log(`${s.label}: ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
+  return { id: s.id, kind: s.kind, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
+});
+
 // ---------- Pferdehöfe ----------
 // Adressen laut den Websites der Betriebe (psv-gut-gernlinden.de, walleshauser.com, reitstall-maisach.de, reitstall-reil.de, reitschule-lederer.de),
 // Positionen aus OpenStreetMap: way/172062705 (Gut Gernlinden 1), way/614481896 (Islandpferdehof), node/2294758651 (Mühlfeldstraße 45;
@@ -647,7 +666,7 @@ const pferde: MapData['abnehmer'] = PFERDE_SITES.map((s) => {
   console.log(`${s.label}: ${s.name}, ${s.address} (${r1(x)}, ${r1(y)}), Knoten ${node}, Abstand zum Knoten ${Math.round(Math.hypot(rg.nodeX(node) - x, rg.nodeY(node) - y))} m`);
   return { id: s.id, kind: 'pferdehof' as const, label: s.label, name: s.name, address: s.address, x: r1(x), y: r1(y), node };
 });
-const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz, ...pferde, ...gemuese, ...obst];
+const abnehmer: MapData['abnehmer'] = [...biogas, ...shops, ...holz, ...pferde, ...gemuese, ...obst, ...maerkte];
 
 // ---------- Kraftwerke ----------
 // Solarparks und Windkraftanlage laut OpenStreetMap (power=plant / power=generator, Overpass-Abfrage Dezember 2026); das Marktstammdatenregister

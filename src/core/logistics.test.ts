@@ -213,7 +213,7 @@ describe('eigene Brauerei', () => {
     expect(loadedOnTheWay).toBe(true); // danach beladen weiter zur Gaststätte
     expect(store.state.money - money).toBeCloseTo(24 * GOODS.bier.pricePerT, 6);
     expect(ledgerTotals(store.state).bier).toBeCloseTo(24 * GOODS.bier.pricePerT, 6);
-    expect(store.state.gemeindeZuletzt.gaststaette).toBe('gast2'); // erste Fuhre gast1, zweite gast2
+    expect(store.state.gemeindeZuletzt.bier).toBe('gast2'); // erste Fuhre gast1, zweite gast2
     expect(store.state.mail.some((m) => m.text.includes('12,0 t Bier bei Gaststätte Eins abgeliefert'))).toBe(true);
   });
 

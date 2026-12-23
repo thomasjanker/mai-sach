@@ -355,6 +355,8 @@ export function createSprites(scene: Phaser.Scene): void {
   scene.textures.addCanvas('pferdehof', makeHorseFarmIcon());
   scene.textures.addCanvas('gemuesehof', makeVegetableFarmIcon());
   scene.textures.addCanvas('obsthof', makeOrchardIcon());
+  scene.textures.addCanvas('getraenkemarkt', makeDrinksIcon());
+  scene.textures.addCanvas('supermarkt', makeSupermarketIcon());
   scene.textures.addCanvas('rathaus', makeTownhallIcon());
   scene.textures.addCanvas('solar', makeSolarIcon());
   scene.textures.addCanvas('wind', makeWindIcon());
@@ -391,6 +393,43 @@ function makeOrchardIcon(): HTMLCanvasElement {
   for (const [x, y] of [[44, 38], [49, 30]] as const) {
     rc.circle(x, y, 10, { fill: '#3f4f9e', fillStyle: 'solid', stroke: INK, strokeWidth: 1.8, roughness: 0.4, seed: 245 + x }); // Beeren
   }
+  return canvas;
+}
+
+/** Kartensymbol des Getränkemarkts: Saftflasche und volles Glas im runden Schild. */
+function makeDrinksIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 250 });
+  box(rc, 21, 9, 8, 5, '#3f8f3a', 251, 0.3, 1.6); // Verschluss
+  rc.polygon([[21, 14], [29, 14], [29, 21], [34, 28], [34, 52], [16, 52], [16, 28], [21, 21]], { fill: '#f08a1c', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.4, seed: 252 }); // Flasche
+  box(rc, 16, 33, 18, 11, '#fbf6ea', 253, 0.3, 1.6); // Etikett
+  rc.circle(25, 38.5, 7, { fill: '#d9382b', fillStyle: 'solid', stroke: INK, strokeWidth: 1.2, roughness: 0.4, seed: 254 });
+  rc.polygon([[38, 31], [53, 31], [51, 52], [40, 52]], { fill: '#eef5f9', fillStyle: 'solid', stroke: INK, strokeWidth: 2, roughness: 0.4, seed: 255 }); // Glas
+  rc.polygon([[39, 37], [52, 37], [50.5, 51], [40.5, 51]], { fill: '#f7a83a', fillStyle: 'solid', stroke: 'none', roughness: 0.3, seed: 256 });
+  rc.line(46, 40, 50, 22, { stroke: '#2b8fd9', strokeWidth: 2.4, roughness: 0.3, seed: 257 }); // Strohhalm
+  return canvas;
+}
+
+/** Kartensymbol des Supermarkts: voller Einkaufswagen im runden Schild. */
+function makeSupermarketIcon(): HTMLCanvasElement {
+  const S = BADGE_TEXTURE_PX;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const rc = rough.canvas(canvas);
+  rc.circle(S / 2, S / 2, S - 6, { fill: '#f7f0dc', fillStyle: 'solid', stroke: INK, strokeWidth: 3, roughness: 0.8, seed: 260 });
+  rc.ellipse(40, 21, 9, 20, { fill: '#d9a45a', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.4, seed: 261 }); // Brot
+  rc.circle(30, 23, 12, { fill: '#d9382b', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.4, seed: 262 }); // Apfel
+  rc.line(8, 20, 16, 20, { stroke: INK, strokeWidth: 3, roughness: 0.3, seed: 263 }); // Griff
+  rc.line(16, 20, 23, 45, { stroke: INK, strokeWidth: 3, roughness: 0.3, seed: 264 });
+  rc.polygon([[18, 26], [54, 26], [48, 41], [22, 41]], { fill: '#2b8fd9', fillStyle: 'solid', stroke: INK, strokeWidth: 2.2, roughness: 0.4, seed: 265 }); // Korb
+  for (const x of [28, 36, 44]) rc.line(x, 27, x - 1, 40, { stroke: '#cfe3f7', strokeWidth: 1.6, roughness: 0.2, seed: 266 + x });
+  rc.line(23, 45, 49, 45, { stroke: INK, strokeWidth: 3, roughness: 0.3, seed: 267 });
+  for (const x of [27, 45]) rc.circle(x, 51, 7, { fill: '#555', fillStyle: 'solid', stroke: INK, strokeWidth: 1.6, roughness: 0.3, seed: 268 + x });
   return canvas;
 }
 

@@ -650,7 +650,7 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
     const st = w2.byId(a.id)!.state;
     expect(w2.phase).toBe('laeuft');
-    expect(st.storage).toEqual({ mais: 1, heu: 16, gerste: 0, weizen: 0, kartoffel: 0, holz: 0, bier: 0, brot: 0 });
+    expect(st.storage).toEqual({ mais: 1, heu: 16, gerste: 0, weizen: 0, kartoffel: 0, holz: 0, obst: 0, bier: 0, brot: 0, saft: 0 });
     expect(st.verteilung).toEqual({ mais: { nord: 100 } });
     expect(st.guthaben).toEqual({});
     expect(st.ledger).toEqual({ 1: { heu: 300 } });
@@ -659,7 +659,7 @@ describe('Speicherstand mit Gras (Version 7)', () => {
     expect(Math.hypot(t.x, t.y)).toBeLessThan(100);
     expect(Object.values(st.fields).every((fs) => fs.heu === 0)).toBe(true);
     expect([st.tankstellen, st.tankwahl]).toEqual([[], null]);
-    expect(w2.serialize().version).toBe(9);
+    expect(w2.serialize().version).toBe(10);
   });
 });
 
@@ -687,5 +687,32 @@ describe('Speicherstand mit zwei Fahrzeuggrößen (Version 8)', () => {
     expect([st.storage.kartoffel, st.seeds.kartoffel, st.machines[2]!.cargo.kartoffel]).toEqual([0, 0, 0]);
     const w3 = World.load(mapWithHoefe(), JSON.parse(JSON.stringify(w2.serialize())), { speed: 4, now: 0 });
     expect(w3.byId(a.id)!.state.money).toBe(st.money); // nur einmal
+  });
+});
+
+describe('Speicherstand ohne Obst und Fruchtsaft (Version 9)', () => {
+  it('die laufende Runde geht weiter, der Obstverkauf ab Hof behält seine Einnahmen', () => {
+    const w = newWorld();
+    const a = join(w, 'Anna', 'testdorf');
+    start(w);
+    const data = JSON.parse(JSON.stringify(w.serialize()));
+    data.version = 9;
+    const s = data.players[0].state;
+    for (const stock of [s.storage, ...s.machines.map((m: { cargo: object }) => m.cargo)]) {
+      delete stock.obst;
+      delete stock.saft;
+    }
+    s.ledger = { 1: { obst: 640, brot: 100 } };
+    s.gemeindeZuletzt = { gaststaette: 'gast1' };
+    s.betriebe = { obst1: { stock: {}, open: true } };
+    const w2 = World.load(mapWithHoefe(), data, { speed: 4, now: 0 });
+    const st = w2.byId(a.id)!.state;
+    expect(w2.phase).toBe('laeuft');
+    expect(st.ledger).toEqual({ 1: { abhof: 640, brot: 100 } });
+    expect([st.storage.obst, st.storage.saft, ...st.machines.map((m) => m.cargo.obst + m.cargo.saft)]).toEqual([0, 0, 0, 0, 0]);
+    expect(st.gemeindeZuletzt).toEqual({});
+    st.day = 150; // 1. Juni: Kirschzeit
+    w2.byId(a.id)!.sim.update(0.1);
+    expect(Number.isFinite(st.money)).toBe(true);
   });
 });

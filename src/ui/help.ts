@@ -1,10 +1,10 @@
 import {
   BETRIEB_PRICE, BIOGAS, BUYERS, BUYER_KINDS, CHAT, CROPS, CROP_IDS, DISPO_LIMIT, ENERGIE, FUEL_PRICE_PER_L, TANKSTELLE,
-  GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS, MP, OBSTHOF, PFERDEHOF, RENT_PER_HA_YEAR,
+  GASTSTAETTE, GEMUESEHOF, GETRAENKEMARKT, GOODS, GOOD_IDS, GRAS, HOLZBETRIEB, MACHINES, MACHINE_IDS, MP, OBSTHOF, PFERDEHOF, RENT_PER_HA_YEAR, SUPERMARKT,
   type ActionId, type MachineTypeId,
 } from '../config/balance';
 import { harvestAction } from '../core/fields';
-import { formatEuro, formatEuroL } from '../core/format';
+import { abnehmerArten, formatEuro, formatEuroL } from '../core/format';
 import { spriteImage } from '../render/sprites';
 import { el, svgNode } from './dom';
 import { ACTION_LABEL, betriebInfo, machinePreview } from './labels';
@@ -22,7 +22,7 @@ const ct = (euro: number): string => `${(euro * 100).toFixed(0)} ct`;
 
 /** Schaubild der Warenketten mit Preisen und den Maschinen für jeden Schritt; alle Werte aus der Konfiguration. */
 function chainDiagram(): SVGSVGElement {
-  const svg = svgNode('svg', { viewBox: '0 0 1240 640', class: 'chains', role: 'img', 'aria-label': 'Schaubild der Warenketten mit Preisen und Maschinen' });
+  const svg = svgNode('svg', { viewBox: '0 0 1240 900', class: 'chains', role: 'img', 'aria-label': 'Schaubild der Warenketten mit Preisen und Maschinen' });
   const marker = svgNode('marker', { id: 'chain-arrow', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' });
   marker.appendChild(svgNode('path', { d: 'M0 0L10 5L0 10Z', fill: '#4a3b28' }));
   const defs = svgNode('defs', {});
@@ -76,9 +76,16 @@ function chainDiagram(): SVGSVGElement {
   box(1060, 230, 160, 60, 'Holzbetrieb', formatEuro(BETRIEB_PRICE.holzbetrieb));
   box(1060, 380, 160, 60, 'Kunden');
   box(10, 570, 180, 60, 'Solar / Wind', `ab ${formatEuro(ENERGIE.pricePerKw.solar)}/kW`);
-  box(330, 570, 150, 60, 'Stromnetz');
-  box(620, 570, 180, 60, 'Obsthof', formatEuro(BETRIEB_PRICE.obsthof));
-  box(1060, 570, 160, 60, 'Kunden');
+  box(330, 570, 130, 60, 'Stromnetz');
+  box(520, 570, 480, 60, 'Obsthof', formatEuro(BETRIEB_PRICE.obsthof));
+  box(1060, 570, 160, 60, 'Kunden', `ab Hof ${formatEuro(OBSTHOF.pricePerT)}/t`);
+  box(170, 730, 180, 60, 'Gaststätte', formatEuro(BETRIEB_PRICE.gaststaette));
+  box(520, 730, 200, 60, 'Getränkemarkt', formatEuro(BETRIEB_PRICE.getraenkemarkt));
+  box(820, 730, 180, 60, 'Supermarkt', formatEuro(BETRIEB_PRICE.supermarkt));
+  box(1060, 730, 160, 60, 'Kartoffeln', 'Brot, Bier');
+  box(170, 840, 180, 50, 'Gäste');
+  box(520, 840, 200, 50, 'Kunden');
+  box(820, 840, 180, 50, 'Kunden');
 
   steps(30, 80, 228, 'heu', ['traktor_maehwerk', 'mähen'], ['lieferwagen', 'liefern']);
   steps(280, 80, 228, 'mais', ['traktor_saat', 'säen'], ['maehdrescher', 'ernten'], ['lieferwagen', 'liefern']);
@@ -92,7 +99,15 @@ function chainDiagram(): SVGSVGElement {
   arrow(650, 440, 650, 488, `Bier ${formatEuro(GASTSTAETTE.guestPricePerT.bier!)}/t · Brot ${formatEuro(GASTSTAETTE.guestPricePerT.brot!)}/t`, 656, 469);
   const perKwh = (euro: number): string => `${euro.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €/kWh`;
   arrow(190, 600, 328, 600, perKwh(ENERGIE.feedInPricePerKwh), 259, 590, 'middle');
-  arrow(800, 600, 1058, 600, `${Object.values(OBSTHOF.sorten).map((s) => s.name).join(', ')} ab Hof`, 929, 590, 'middle');
+  arrow(1000, 600, 1058, 600, '', 0, 0);
+  steps(540, 630, 728, 'obst', ['lieferwagen', 'liefern']);
+  steps(840, 630, 728, 'obst', ['lieferwagen', 'liefern']);
+  arrow(520, 760, 352, 760, priced('saft'), 435, 750, 'middle');
+  arrow(720, 760, 818, 760, GOODS.saft.name, 768, 750, 'middle');
+  arrow(1060, 760, 1002, 760, '', 0, 0);
+  arrow(190, 790, 190, 838, `${GOODS.saft.name} ${formatEuro(GASTSTAETTE.guestPricePerT.saft!)}/t`, 198, 819);
+  arrow(540, 790, 540, 838, `${GOODS.saft.name} ${formatEuro(GETRAENKEMARKT.pricePerT)}/t`, 548, 819);
+  arrow(840, 790, 840, 838, `z. B. ${GOODS.obst.name} ${formatEuro(SUPERMARKT.guestPricePerT.obst!)}/t`, 848, 819);
   arrow(895, 290, 895, 378, `Hofladen ${formatEuro(GEMUESEHOF.pricePerT)}/t`, 903, 340);
   arrow(280, 290, 280, 378, perKwh(BIOGAS.gasPricePerKwh), 288, 340);
   const { brennholz, moebel } = HOLZBETRIEB.produkte;
@@ -120,7 +135,7 @@ function machineTable(): HTMLElement {
 }
 
 function chainSection(): HTMLElement {
-  const goods = GOOD_IDS.map((g) => [GOODS[g].name, BUYERS[GOODS[g].buyer].plural, formatEuro(GOODS[g].pricePerT)]);
+  const goods = GOOD_IDS.map((g) => [GOODS[g].name, abnehmerArten(g), formatEuro(GOODS[g].pricePerT)]);
   return section('Warenketten und Preise',
     chainDiagram(),
     p('Neben den Pfeilen steht, welche Maschine für welchen Schritt gebraucht wird:'),
@@ -128,10 +143,11 @@ function chainSection(): HTMLElement {
     list(
       'Mais → Biogasanlage → Biogas ins Gasnetz.',
       'Wiese → Heu → Pferdehof → Reitstunden.',
-      'Weizen → Bäckerei → Brot → Gaststätte → Gäste.',
-      'Gerste → Brauerei → Bier → Gaststätte → Gäste.',
-      'Kartoffeln → Gemüsehof → Hofladen → Kunden.',
-      'Obst und Beeren vom Obsthof → Kunden, die ab Hof kaufen. Liefern musst du nichts.',
+      'Weizen → Bäckerei → Brot → Gaststätte oder Supermarkt → Gäste und Kunden.',
+      'Gerste → Brauerei → Bier → Gaststätte oder Supermarkt → Gäste und Kunden.',
+      'Kartoffeln → Gemüsehof (Hofladen) oder Supermarkt → Kunden.',
+      'Obsthof → Obst → Supermarkt → Kunden. Was liegen bleibt, kaufen Kunden ab Hof.',
+      'Obsthof → Obst → Getränkemarkt → Fruchtsaft → Kunden im Markt, Gaststätten und Supermärkte.',
       'Holz → Holzbetrieb → Brennholz oder Möbel → Kunden. Der Harvester liefert direkt.',
       'Solarfelder und Windkraft → Strom an den Netzbetreiber.',
       'Lieferst du an einen Betrieb, der dir nicht gehört, wirst du gleich bezahlt: vom Mitspieler, dem er gehört, sonst von der Gemeinde. Lieferst du in deinen eigenen Betrieb, verdienst du erst, wenn das Produkt verkauft ist. Jeder Besitzer kann die Annahme von Mitspielern abschalten.',
@@ -197,8 +213,8 @@ export function helpContent(): HTMLElement {
     section('Lager, Abnehmer und Lieferung',
       list(
         'Mais, Heu, Gerste, Weizen und Kartoffeln bringen beim Ernten und Mähen kein Geld. Sie kommen ins Lager am Hof (Knopf „Lager“ in der Bauernhofverwaltung), das Heu erst nach dem Trocknen. Raps wird gleich verkauft, Holz erst beim Holzbetrieb bezahlt.',
-        `Bezahlt wird erst beim Abnehmer: Mais (${formatEuro(GOODS.mais.pricePerT)} je Tonne) an einer Biogasanlage, Heu (${formatEuro(GOODS.heu.pricePerT)}) bei einem Pferdehof, Gerste in der Brauerei (${formatEuro(GOODS.gerste.pricePerT)}), Weizen in einer Bäckerei (${formatEuro(GOODS.weizen.pricePerT)}), Kartoffeln bei einem Gemüsehof (${formatEuro(GOODS.kartoffel.pricePerT)}) und Holz bei einem Holzbetrieb (${formatEuro(GOODS.holz.pricePerT)}).`,
-        'Biogasanlagen, Pferdehöfe, Brauerei, Bäckereien, Gaststätten, Holzbetriebe, Gemüsehöfe und Obsthöfe sind auf der Karte markiert, im Lager-Fenster stehen Name und Adresse der Abnehmer.',
+        `Bezahlt wird erst beim Abnehmer: Mais (${formatEuro(GOODS.mais.pricePerT)} je Tonne) an einer Biogasanlage, Heu (${formatEuro(GOODS.heu.pricePerT)}) bei einem Pferdehof, Gerste in der Brauerei (${formatEuro(GOODS.gerste.pricePerT)}), Weizen in einer Bäckerei (${formatEuro(GOODS.weizen.pricePerT)}), Kartoffeln bei einem Gemüsehof oder Supermarkt (${formatEuro(GOODS.kartoffel.pricePerT)}) und Holz bei einem Holzbetrieb (${formatEuro(GOODS.holz.pricePerT)}).`,
+        'Alle Betriebe sind auf der Karte markiert, im Lager-Fenster stehen Name und Adresse der Abnehmer.',
         `Dorthin fährt der Lieferwagen. Einer steht gratis auf dem Hof, weitere gibt es im Maschinenhandel. Er fasst ${MACHINES.lieferwagen.loadT} t und lädt immer nur eine Sorte, zuerst die mit dem größten Vorrat.`,
         'Wohin er liefert, bestimmt deine Verteilung. Er fährt von selbst los, sobald genug im Lager liegt.',
       )),
@@ -207,17 +223,19 @@ export function helpContent(): HTMLElement {
         'Unter „Verteilung“ (in der Verwaltung) legst du für jede Ware fest, welcher Anteil wohin geht: eine Zeile je gekauftem Betrieb, deinem oder dem eines Mitspielers, und eine Zeile „Gemeinde“ für alle unverkauften, die reihum drankommen. Zusammen müssen es 100 % sein; bei 0 % wird die Ware nicht geliefert.',
         'Die Verteilung gilt für alle deine Fahrzeuge und wirkt ab der nächsten Abfahrt. Das Spiel ändert sie nie von selbst. Anfangs geht alles an die Gemeinde.',
         'Kaufst du oder ein Mitspieler einen Betrieb, öffnet sich die Verteilung zum Anpassen. Hast du selbst gekauft, sind dort nur noch deine eigenen Betriebe vorbelegt; das gilt, sobald du „Speichern“ drückst. Betriebe von Mitspielern stehen auf 0 %. Kaufst du die Brauerei, gibt es für Gerste keine Gemeinde mehr: Sie steht dann bei dir auf 100 %. Kauft sie ein Mitspieler, stell deine Gerste auf seine Brauerei, sonst bleibt sie liegen.',
-        'Nimmt ein Ziel gerade nichts an (Lager voll, Annahme abgeschaltet, Besitzer kann nicht zahlen), geht die Ladung an die anderen Ziele. Nimmt keines an, bleibt die Ware liegen. Dann meldet sich ein Fenster „Ware bleibt liegen“ mit dem Grund. Sind nur deine eigenen Gaststätten eingestellt und voll, warten Brot und Bier, bis deine Gäste wieder Platz geschaffen haben.',
+        'Nimmt ein Ziel gerade nichts an (Lager voll, Annahme abgeschaltet, Besitzer kann nicht zahlen), geht die Ladung an die anderen Ziele. Nimmt keines an, bleibt die Ware liegen. Dann meldet sich ein Fenster „Ware bleibt liegen“ mit dem Grund. Sind nur deine eigenen Gaststätten oder Supermärkte eingestellt und voll, wartet die Ware, bis deine Kunden wieder Platz geschaffen haben. Obst bleibt nie liegen: Das kaufen dann Kunden ab Hof.',
       )),
     section('Eigene Betriebe',
       list(
-        'Biogasanlagen, Pferdehöfe, Bäckereien, die Brauerei, Gaststätten, Holzbetriebe, Gemüsehöfe und Obsthöfe kannst du kaufen: im Rathaus unter „Betriebe“ (dort lässt sich die Liste nach Art filtern) oder mit einem Klick auf den Betrieb in der Karte. Jeder Betrieb gehört nur einem Spieler. Gaststätten gibt es erst, wenn dir eine Bäckerei oder die Brauerei gehört.',
+        'Biogasanlagen, Pferdehöfe, Bäckereien, die Brauerei, Gaststätten, Holzbetriebe, Gemüsehöfe, Obsthöfe, den Getränkemarkt und Supermärkte kannst du kaufen: im Rathaus unter „Betriebe“ (dort lässt sich die Liste nach Art filtern) oder mit einem Klick auf den Betrieb in der Karte. Jeder Betrieb gehört nur einem Spieler. Gaststätten gibt es erst, wenn dir eine Bäckerei, die Brauerei oder der Getränkemarkt gehört, den Getränkemarkt erst mit einem eigenen Obsthof.',
         `In deiner Biogasanlage wird aus Mais Biogas, das sofort ins Gasnetz eingespeist und bezahlt wird (${ct(BIOGAS.gasPricePerKwh)} je kWh). In deiner Bäckerei wird aus Weizen Brot, in deiner Brauerei aus Gerste Bier; dabei bringt die Ware selbst kein Geld, erst das verkaufte Produkt.`,
         `Auf deinem Pferdehof kannst du mit Heu Reitstunden anbieten: Jeden Tag werden bis zu ${PFERDEHOF.perDayT.toLocaleString('de-DE')} t aus dem Vorrat verfüttert, und die Reitstunden bringen ${formatEuro(PFERDEHOF.pricePerT)} je verfütterter Tonne. Ins Lager passen ${PFERDEHOF.capT} t; von Oktober bis April wird nicht gemäht, dafür brauchst du Vorrat.`,
         `Im Hofladen deines Gemüsehofs kaufen die Kunden jeden Tag bis zu ${GEMUESEHOF.perDayT.toLocaleString('de-DE')} t Kartoffeln aus dem Vorrat, für ${formatEuro(GEMUESEHOF.pricePerT)} je Tonne. Ins Lager passen ${GEMUESEHOF.capT} t. Beim Kauf ist ein Kartoffelroder dabei.`,
-        `Auf deinem Obsthof wachsen Äpfel, Kirschen oder Blaubeeren. ${betriebInfo('obsthof')} Ernten oder liefern musst du dort nichts.`,
+        `Auf deinem Obsthof wachsen Äpfel, Kirschen oder Blaubeeren, im Spiel alle als „Obst“. ${betriebInfo('obsthof')} Ernten musst du nichts. Getränkemarkt und Supermärkte zahlen mehr als die Kunden ab Hof (${formatEuro(GOODS.obst.pricePerT)} je Tonne); wie viel wohin geht, stellst du in der Verteilung ein.`,
+        `In deinem Getränkemarkt wird aus Obst Fruchtsaft. ${GETRAENKEMARKT.reserveT} t bleiben immer für die Kunden im Markt stehen (${formatEuro(GETRAENKEMARKT.pricePerT)} je Tonne), den Rest bringt der Lieferwagen zu Gaststätten und Supermärkten. Beim Kauf ist ein Lieferwagen dabei.`,
+        `Der Supermarkt ist der teuerste Betrieb (${formatEuro(SUPERMARKT.price)}) und verkauft fünf Waren. ${betriebInfo('supermarkt')} Je mehr verschiedene Waren du lieferst, desto mehr verdienst du.`,
         'In deinem Holzbetrieb wird aus dem angelieferten Holz Brennholz oder Möbel. Beides wird gleich bei der Lieferung verkauft.',
-        'Auch Brot und Bier fährt der Lieferwagen: Er holt sie von selbst in deinem Betrieb ab und bringt sie nach deiner Verteilung zu den Gaststätten. Zu jeder Bäckerei und zur Brauerei gehört ein Lieferwagen.',
+        'Auch Obst, Brot, Bier und Fruchtsaft fährt der Lieferwagen: Er holt sie von selbst in deinem Betrieb ab und bringt sie nach deiner Verteilung zu den Abnehmern. Zu jeder Bäckerei, zur Brauerei und zum Getränkemarkt gehört ein Lieferwagen.',
         `In deiner eigenen Gaststätte kaufen die Gäste jeden Tag aus dem Vorrat und bringen mehr als eine Gaststätte, die dir nicht gehört. Je Ware passen ${GASTSTAETTE.capT} t ins Lager, ein volles Lager nimmt nichts mehr an.`,
         'Im Auswahlfeld deines Betriebs schaltest du „Lieferungen von Mitspielern annehmen“ ein oder aus. Lieferungen von Mitspielern bezahlst du zum festen Preis von deinem Konto und verarbeitest die Ware selbst. Reicht dein Guthaben nicht, nimmt der Betrieb sie nicht an.',
       )),
@@ -232,7 +250,7 @@ export function helpContent(): HTMLElement {
       p(`Tankstellen kannst du kaufen (${formatEuro(TANKSTELLE.price)}, im Rathaus unter „Betriebe“ oder mit einem Klick auf die Tankstelle). An deiner eigenen tankst du für ${formatEuroL(TANKSTELLE.einkaufPerL)} je Liter. An jedem Liter, den Mitspieler oder Autofahrer aus dem Ort dort tanken, verdienst du ${formatEuroL(FUEL_PRICE_PER_L - TANKSTELLE.einkaufPerL)}.`)),
     section('Geld',
       p(`Du startest mit etwas Kapital. Das Konto darf bis ${formatEuro(-DISPO_LIMIT)} ins Minus (Dispo). Saatgut lässt sich dann noch kaufen, Maschinen und neue Pachten erst wieder mit Guthaben. Ist das Konto zu weit überzogen, wird die Pacht gekündigt.`),
-      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Reitstunden, Hofladen, Obst, Biogas, Brennholz und Möbeln, Strom und Tankstellen, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
+      p('Im Fenster „Statistik“ siehst du, woher das Geld kommt und wohin es geht: Einnahmen je Ware, von Gästen, aus Reitstunden, Hofladen, Obst ab Hof, Getränkemarkt, Supermärkten, Biogas, Brennholz und Möbeln, Strom und Tankstellen, Ausgaben für Pacht, Saatgut, Kraftstoff, Maschinen, Betriebe und Kraftwerke, je Spieljahr oder insgesamt.')),
     section('Mehrspieler und Auswertung',
       list(
         `Mitspielen geht nur mit einem Einladungslink. Öffne ihn einmal, dann merkt ihn sich dein Browser, und du kommst auch über die Hauptseite ins Spiel. Öffnest du ihn auf einem anderen Gerät, spielst du dort im selben Hof weiter. Nach der Anmeldung landest du im Warteraum. Dort stehen alle, die mitspielen wollen. Die Runde beginnt, sobald alle auf „Start“ gedrückt haben. Wer andere länger als ${MP.startFristMinutes} Minuten darauf warten lässt, verliert seinen Platz. Während eine Runde läuft, kann niemand neu dazukommen.`,

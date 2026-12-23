@@ -1,8 +1,8 @@
 import {
-  BIOGAS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GEMUESEHOF, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, VERARBEITUNG,
+  BIOGAS, BUYERS, CROPS, DAYS_PER_MONTH, GASTSTAETTE, GEMUESEHOF, GETRAENKEMARKT, GOODS, GOOD_IDS, HOLZBETRIEB, MACHINES, OBSTHOF, PFERDEHOF, SUPERMARKT, VERARBEITUNG,
   type ActionId, type BuyerKind, type CropId,
 } from '../config/balance';
-import { formatEuro, formatHa, formatKwh } from '../core/format';
+import { aufzaehlung, formatEuro, formatHa, formatKwh } from '../core/format';
 import { cargoGood } from '../core/stock';
 import { formatMonths } from '../core/clock';
 import type { Abnehmer, FieldDef } from '../core/mapTypes';
@@ -58,7 +58,7 @@ export function machineStatus(store: GameStore, m: MachineState): string {
   const fname = m.job ? store.fieldById.get(m.job.fieldId)?.name ?? '' : '';
   const fmt = (v: number) => v.toFixed(1).replace('.', ',');
   const good = cargoGood(m.cargo);
-  if (m.job?.pickup && m.status === 'anfahrt') return `Fährt zur ${store.abnehmerById(m.job.pickup)?.label}, um ${fmt(m.job.reserved)} t ${GOODS[m.job.good!].name} für ${store.abnehmerById(m.job.target ?? '')?.label} zu holen`;
+  if (m.job?.pickup && m.status === 'anfahrt') return `Fährt zu ${store.abnehmerById(m.job.pickup)?.label}, um ${fmt(m.job.reserved)} t ${GOODS[m.job.good!].name} für ${store.abnehmerById(m.job.target ?? '')?.label} zu holen`;
   if (m.job?.action === 'transport' && m.status === 'anfahrt') return `Fährt ${fmt(m.cargo[good!])} t ${GOODS[good!].name} zu ${store.abnehmerById(m.job.target ?? '')?.label}`;
   if (m.status === 'rueckfahrt' && good) return `Fährt mit ${fmt(m.cargo[good])} t ${GOODS[good].name} zurück zum Hof`;
   switch (m.status) {
@@ -98,12 +98,16 @@ export function betriebInfo(kind: BuyerKind, b: Pick<Abnehmer, 'produkt' | 'obst
   }
   if (kind === 'obsthof') {
     const sorten = b.obst ? [OBSTHOF.sorten[b.obst]] : Object.values(OBSTHOF.sorten);
-    return `Kunden kaufen in der Saison täglich ab Hof: ${sorten.map((s) => `${de(s.perDayT)} t ${s.name} (${formatMonths(s.months)}, ${formatEuro(s.pricePerT)}/t)`).join(b.obst ? '' : ' oder ')}.`;
+    return `In der Saison wachsen täglich ${sorten.map((s) => `${de(s.perDayT)} t ${s.name} (${formatMonths(s.months)})`).join(' oder ')}. Bis zu ${OBSTHOF.capT} t warten auf den Lieferwagen, den Rest kaufen Kunden ab Hof (${formatEuro(OBSTHOF.pricePerT)}/t).`;
   }
-  if (kind === 'gaststaette') {
-    const sale = (['bier', 'brot'] as const).map((g) => `${de(GASTSTAETTE.perDay[g]!)} t ${GOODS[g].name} (${formatEuro(GASTSTAETTE.guestPricePerT[g]!)}/t)`).join(' und ');
-    return `Gäste kaufen täglich bis zu ${sale}; Lager ${GASTSTAETTE.capT} t je Ware.`;
+  if (kind === 'gaststaette' || kind === 'supermarkt') {
+    const v = kind === 'gaststaette' ? GASTSTAETTE : SUPERMARKT;
+    const sale = BUYERS[kind].goods.map((g) => `${de(v.perDay[g]!)} t ${GOODS[g].name} (${formatEuro(v.guestPricePerT[g]!)}/t)`);
+    return `${kind === 'gaststaette' ? 'Gäste' : 'Kunden'} kaufen täglich bis zu ${aufzaehlung(sale)}; Lager ${v.capT} t je Ware.`;
   }
   const v = VERARBEITUNG[kind];
-  return `Aus 1 t ${GOODS[v.input].name} werden ${de(v.productPerT)} t ${GOODS[v.product].name}.`;
+  const ausbeute = `Aus 1 t ${GOODS[v.input].name} werden ${de(v.productPerT)} t ${GOODS[v.product].name}.`;
+  return kind === 'getraenkemarkt'
+    ? `${ausbeute} Kunden kaufen davon im Markt täglich bis zu ${de(GETRAENKEMARKT.perDayT)} t (${formatEuro(GETRAENKEMARKT.pricePerT)}/t).`
+    : ausbeute;
 }

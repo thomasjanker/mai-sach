@@ -6,7 +6,7 @@ import { kaufSperre } from '../core/betriebe';
 import { formatDate, formatMonths, monthName, yearOf } from '../core/clock';
 import { EXPENSE_KEYS, INCOME_KEYS, LEDGER_LABEL, ledgerTotals, type LedgerKey } from '../core/ledger';
 import { anbauSperre, fieldStage, leaseYearEnd, relevantActions, rentPerYear } from '../core/fields';
-import { formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
+import { abnehmerArten, aufzaehlung, formatEuro, formatEuroL, formatHa, formatKwh } from '../core/format';
 import { dailyYield, plantPrice, yearlyYield } from '../core/energy';
 import { stockTotal } from '../core/stock';
 import type { FieldKind } from '../core/mapTypes';
@@ -539,7 +539,7 @@ export function storageWindow(ctx: Ctx): WindowContent {
       el('div', { class: 'fleetfield' },
         el('span', {}, el('b', {}, b.label), el('div', { class: 'muted' }, `${b.name}, ${b.address}`)),
         el('div', { class: 'btnrow' }, showBuyer(b))))),
-    el('p', {}, `Hier bekommst du ${BUYERS[kind].goods.map((g) => `${formatEuro(GOODS[g].pricePerT)} je t ${GOODS[g].name}`).join(' und ')}.`),
+    el('p', {}, `Hier bekommst du ${aufzaehlung(BUYERS[kind].goods.map((g) => `${formatEuro(GOODS[g].pricePerT)} je t ${GOODS[g].name}`))}.`),
   ];
   const body = el('div', {},
     el('table', {},
@@ -549,7 +549,7 @@ export function storageWindow(ctx: Ctx): WindowContent {
             ? 'Der Harvester bringt es direkt zum Holzbetrieb. Nur wenn es dort niemand annimmt, kommt es ins Lager, und der Lieferwagen fährt es später hin.'
             : g === 'heu'
               ? `Trocknet nach dem Mähen ${GRAS.dryDays} Tage auf der Wiese, kommt dann ins Lager und wird erst beim Pferdehof bezahlt.`
-              : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${BUYERS[GOODS[g].buyer].plural}.`))))),
+              : `Bringt beim Ernten kein Geld, kommt ins Lager und wird erst beim Abnehmer bezahlt: ${abnehmerArten(g)}.`))))),
     el('h3', {}, 'In deinen Betrieben'),
     betriebe,
     ...BUYER_KINDS.filter((k) => BUYERS[k].goods.length).flatMap(buyerSection),
@@ -640,7 +640,7 @@ export function statsWindow(ctx: Ctx): WindowContent {
   const body = el('div', {},
     el('div', { class: 'filters' }, 'Zeitraum:', select),
     summary, tables,
-    el('p', { class: 'muted' }, 'Mais, Heu, Gerste, Weizen, Kartoffeln und Holz zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot und Bier erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
+    el('p', { class: 'muted' }, 'Mais, Heu, Gerste, Weizen, Kartoffeln, Holz und Obst zählen erst, wenn sie beim Abnehmer abgeliefert sind, Brot, Bier und Fruchtsaft erst beim Verkauf. Gebucht wird im Spieljahr der Lieferung oder des Verkaufs.'));
   return { title: 'Wirtschaft', body, dispose: subs(store, [['money', render]]) };
 }
 
